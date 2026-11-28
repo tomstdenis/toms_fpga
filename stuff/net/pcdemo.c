@@ -34,7 +34,7 @@ static int set_interface_attribs(int speed)
 
     // Setup timing: non-blocking read with 0.5s timeout
     tty.c_cc[VMIN]  = 0;
-    tty.c_cc[VTIME] = 10;
+    tty.c_cc[VTIME] = 1;
 
     if (tcsetattr(fd, TCSANOW, &tty) != 0) return -1;
     return 0;
@@ -101,6 +101,7 @@ void random_payload(struct net_frame *f)
 void run_host(void)
 {
     struct net_frame f;
+    uint8_t x;
 
     fd = open("/dev/ttyUSB0", O_RDWR);
     if (fd < 0) {
@@ -116,42 +117,65 @@ void run_host(void)
         memset(&f, 0, sizeof f);
         random_payload(&f);
         f.cmd = NET_CMD_PING;
-        printf("HOST: net_send_frame(PING) == %d\n", net_send_frame(&f, 0x01));
+        printf("#1. HOST: net_send_frame(PING) == %d\n", net_send_frame(&f, 0x01, 100));
         print_frame("HOST: Sending ping: ", &f);
 
         // #2. send a ping but the other side should wait and we expect a failure
         random_payload(&f);
         f.cmd = NET_CMD_PING;
-        printf("HOST: net_send_frame(PING) (expect timeout) == %d\n", net_send_frame(&f, 0x01));
+        printf("#2. HOST: net_send_frame(PING) (expect timeout) == %d\n", net_send_frame(&f, 0x01, 100));
         print_frame("HOST: Sending ping: ", &f);
 
         // we should get an ACK (the command timed out above)
-        while (net_recv_frame(&f) < 0);
+        while (net_recv_frame(&f, 100) < 0);
         print_frame("HOST: Received ack: ", &f);
 
         // #3. Send a broadcast
         random_payload(&f);
         f.cmd = 0x12; // random app command 
-        printf("HOST: net_send_frame(bcast) == %d\n", net_send_frame(&f, NET_ADDR_BROADCAST));
+        printf("#3. HOST: net_send_frame(bcast) == %d\n", net_send_frame(&f, NET_ADDR_BROADCAST, 100));
         print_frame("HOST: Sending bcast: ", &f);
-
-        // force sleep here since there's no reply to a bcast
-        sleep(1);
+        
+        usleep(30000); // wait for frame to be sent since we're not waiting on an ACK
 
         // #4. Send a turbo command
         random_payload(&f);
         f.cmd = 0x87; // turbo command
-        printf("HOST: net_send_frame(turbo) == %d\n", net_send_frame(&f, 0x01));
+        printf("#4. HOST: net_send_frame(turbo) == %d\n", net_send_frame(&f, 0x01, 100));
         print_frame("HOST: Sending turbo: ", &f);
 
-        while (net_recv_frame(&f) < 0);
-        print_frame("HOST: Received turbo command reply: ", &f);
+        if (net_recv_frame(&f, 500) == 0 && f.cmd == 0x88) {
+			print_frame("HOST: Received turbo command reply: ", &f);
+		} else {
+			printf("HOST: Did not receive turbo reply...\n");
+			return;
+		}
+        
+        // #5. Send 100 pings back to back
+        for (x = 0; x < 100; x++) {
+			uint64_t t;
+			int y;
+			random_payload(&f);
+			f.payload[0] = x;
+			f.cmd = NET_CMD_PING;
+			t = net_millis();
+			printf("#5. HOST: net_send_frame(PING #%d) == %d, ", x, y = net_send_frame(&f, 0x01, 100));
+			printf("%u ms\n", (unsigned)(net_millis() - t));
+			//usleep(50000); // 50ms wait
+			
+			if (y < 0) {
+				printf("HOST: sending ping failed...\n");
+				return;
+			}
+		}
 }
 
 // we're running as device side of things
 void run_device(void)
 {
     struct net_frame f;
+    uint8_t x;
+    
     net_addr = 0x01; // we're a device
     fd = open("/dev/ttyUSB1", O_RDWR);
     if (fd < 0) {
@@ -164,39 +188,51 @@ void run_device(void)
 
     // run test/demo
         // #1. we should get a ping first
-        if (net_recv_frame(&f) == 0) {
-            print_frame("DEV: Got ping packet: ", &f);
+        if (net_recv_frame(&f, 100) == 0) {
+            print_frame("#1. DEV: Got ping packet: ", &f);
         } else {
-            print_frame("DEV: did not receive ping: ", &f);
+            print_frame("#1. DEV: did not receive ping: ", &f);
             return;
         }
 
         // #2. next we wait before receiving the next frame to trigger a timeout
         sleep(4);
-        if (net_recv_frame(&f) == 0) {
-            print_frame("DEV: Got ping packet: ", &f);
+        if (net_recv_frame(&f, 100) == 0) {
+            print_frame("#2. DEV: Got ping packet: ", &f);
         } else {
-            print_frame("DEV: did not receive ping: ", &f);
+            print_frame("#2. DEV: did not receive ping: ", &f);
             return;
         }
 
         // #3. Receive broadcast
-        if (net_recv_frame(&f) == 0) {
-            print_frame("DEV: Got bcast packet: ", &f);
+        if (net_recv_frame(&f, 100) == 0) {
+            print_frame("#3. DEV: Got bcast packet: ", &f);
         } else {
-            print_frame("DEV: did not receive bcast: ", &f);
+            print_frame("#3. DEV: did not receive bcast: ", &f);
             return;
         }
 
         // #4. Should be turbo code
-        if (net_recv_frame(&f) == 0 && f.cmd == 0x87) {
-            print_frame("DEV: Got turbo command packet: ", &f);
+        if (net_recv_frame(&f, 100) == 0 && f.cmd == 0x87) {
+            print_frame("#4. DEV: Got turbo command packet: ", &f);
             // reply, in this case we just echo back
-            net_send_frame(&f, f.src_addr);
+            f.cmd = 0x88;
+            net_send_frame(&f, f.src_addr, 100);
         } else {
-            print_frame("DEV: did not receive turbo: ", &f);
+            print_frame("#4. DEV: did not receive turbo: ", &f);
             return;
         }
+
+        // #5. 100 pings please
+        for (x = 0; x < 100; x++) {
+			if (net_recv_frame(&f, 100) == 0 && f.payload[0] == x) {
+				print_frame("#5. DEV: Got ping packet: ", &f);
+			} else {
+				print_frame("#5. DEV: did not receive valid ping: ", &f);
+				printf("#5. DEV: expected a packet numbered: %02x\n", x);
+				return;
+			}
+		}
 }
 
 int main(void)
@@ -205,9 +241,11 @@ int main(void)
         uint64_t t = net_millis();
         run_host();
         printf("Took %lu ms to run host side of demo\n", (unsigned long)(net_millis() - t));
+        printf("HOST: done.\n");
         sleep(1);
     } else {
         run_device();
+        printf("DEV: done.\n");
         sleep(1);
     }
     return 0;

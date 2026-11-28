@@ -87,13 +87,12 @@ int net_check_crc8(struct net_frame *f)
     return (net_compute_crc8(f) == f->crc8) ? 0 : -1;
 }
 
-int net_recv_frame(struct net_frame *f);
+int net_recv_frame(struct net_frame *f, unsigned long timeout);
 
 // send a frame
-int net_send_frame(struct net_frame *f, uint8_t dst_addr)
+int net_send_frame(struct net_frame *f, uint8_t dst_addr, unsigned long timeout)
 {
     uint8_t *p, x;
-    unsigned long tgt_ms;
     struct net_frame tf;
 
     f->sync     = NET_SYNC_VALUE;
@@ -111,22 +110,19 @@ int net_send_frame(struct net_frame *f, uint8_t dst_addr)
     // if the cmd doesn't have the 7th bit set AND if it's not ACK/NAK or broadcast we expect an ACK
     if (f->cmd < 0x80 && dst_addr != NET_ADDR_BROADCAST && f->cmd > NET_CMD_NAK) {
         // we should get an ack back
-        tgt_ms = net_millis() + 100;
-        while (tgt_ms > net_millis()) {
-            if (net_recv_frame(&tf) == 0) {
-                if (tf.cmd == NET_CMD_ACK && !memcmp(tf.payload, f->payload, 8)) {
+		if (net_recv_frame(&tf, timeout) == 0) {
+			if (tf.cmd == NET_CMD_ACK && !memcmp(tf.payload, f->payload, 8)) {
 #ifdef NET_DEBUG
-                    printf("DEBUG: send() got ACK back\n");
+				printf("DEBUG: send() got ACK back\n");
 #endif            
-                    return 0;
-                } else {
+				return 0;
+			} else {
 #ifdef NET_DEBUG
-                    printf("DEBUG: send() got %02x back\n", tf.cmd);
+				printf("DEBUG: send() got %02x back\n", tf.cmd);
 #endif            
-                    return -1;
-                }
-            }
-        }
+				return -1;
+			}
+		}
 #ifdef NET_DEBUG
     printf("DEBUG: send() timed out waiting on ACK\n");
 #endif            
@@ -139,18 +135,18 @@ int net_send_ack(struct net_frame *f)
 {
     struct net_frame tf = *f;  
     tf.cmd = NET_CMD_ACK;
-    return net_send_frame(&tf, tf.src_addr);
+    return net_send_frame(&tf, tf.src_addr, 0);
 }
 
 int net_send_nak(struct net_frame *f)
 {
     struct net_frame tf = *f;
     tf.cmd = NET_CMD_NAK;
-    return net_send_frame(&tf, tf.src_addr);
+    return net_send_frame(&tf, tf.src_addr, 0);
 }
 
-// receive a frame, 0 on ok
-int net_recv_frame(struct net_frame *f)
+// receive a frame (no timeout/retry), 0 on ok
+int net_recv_frame_immediate(struct net_frame *f)
 {
     uint8_t *p, x;
     int ch;
@@ -202,4 +198,18 @@ int net_recv_frame(struct net_frame *f)
     printf("DEBUG: received packet correctly\n");
 #endif            
     return 0;
+}
+
+// try to receive a frame within timeout ms (0 == indefinitely)
+int net_recv_frame(struct net_frame *f, unsigned long timeout)
+{
+	unsigned long tgt_ms;
+	tgt_ms = net_millis() + timeout;
+	
+	do {
+		if (net_recv_frame_immediate(f) == 0) {
+			return 0;
+		}
+	} while (timeout == 0 || (net_millis() < tgt_ms));
+	return -1;
 }
