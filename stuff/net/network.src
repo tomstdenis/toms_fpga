@@ -47,13 +47,18 @@ enum {
 #define NET_SYNC_VALUE     0x55
 #define NET_ADDR_BROADCAST 0xFF
 
+// Resizable payload, for HC-12's you want to keep NET_PAYLOAD_SZ + 5 <= 16 for reliable comms 
+#ifndef NET_PAYLOAD_SZ
+#define NET_PAYLOAD_SZ 8
+#endif
+
 struct net_frame {
     uint8_t
         sync,
         src_addr,
         dst_addr,
         cmd,
-        payload[8],
+        payload[NET_PAYLOAD_SZ],
         crc8;
 };
 
@@ -111,7 +116,7 @@ int net_send_frame(struct net_frame *f, uint8_t dst_addr, unsigned long timeout)
     if (f->cmd < 0x80 && dst_addr != NET_ADDR_BROADCAST && f->cmd > NET_CMD_NAK) {
         // we should get an ack back
 		if (net_recv_frame(&tf, timeout) == 0) {
-			if (tf.cmd == NET_CMD_ACK && !memcmp(tf.payload, f->payload, 8)) {
+			if (tf.cmd == NET_CMD_ACK && !memcmp(tf.payload, f->payload, NET_PAYLOAD_SZ)) {
 #ifdef NET_DEBUG
 				printf("DEBUG: send() got ACK back\n");
 #endif            

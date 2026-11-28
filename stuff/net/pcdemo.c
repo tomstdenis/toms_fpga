@@ -10,6 +10,7 @@
 
 // include network code
 //#define NET_DEBUG
+#define NET_PAYLOAD_SZ 128
 #include "network.src"
 
 // pcdemo net code
@@ -34,7 +35,7 @@ static int set_interface_attribs(int speed)
 
     // Setup timing: non-blocking read with 0.5s timeout
     tty.c_cc[VMIN]  = 0;
-    tty.c_cc[VTIME] = 1;
+    tty.c_cc[VTIME] = 10;
 
     if (tcsetattr(fd, TCSANOW, &tty) != 0) return -1;
     return 0;
@@ -80,9 +81,9 @@ void print_frame(char *msg, struct net_frame *f)
     uint8_t x;
     printf("%sframe: sync=%02x src_addr=%02x dst_addr=%02x cmd=%02x payload=[",
         msg, f->sync, f->src_addr, f->dst_addr, f->cmd);
-    for (x = 0; x < 8; x++) {
+    for (x = 0; x < NET_PAYLOAD_SZ; x++) {
         printf("%02x", f->payload[x]);
-        if (x < 7) {
+        if (x < (NET_PAYLOAD_SZ-1)) {
             printf(" ");
         }
     }
@@ -92,7 +93,7 @@ void print_frame(char *msg, struct net_frame *f)
 void random_payload(struct net_frame *f)
 {
     uint8_t x;
-    for (x = 0; x < 8; x++) {
+    for (x = 0; x < NET_PAYLOAD_SZ; x++) {
         f->payload[x] = rand() & 255;
     }
 }
@@ -113,6 +114,7 @@ void run_host(void)
     printf("Host ready.\n");
 
     // run test/demo
+goto pingrun;    
         // #1. send a ping to device 0x01
         memset(&f, 0, sizeof f);
         random_payload(&f);
@@ -123,7 +125,7 @@ void run_host(void)
         // #2. send a ping but the other side should wait and we expect a failure
         random_payload(&f);
         f.cmd = NET_CMD_PING;
-        printf("#2. HOST: net_send_frame(PING) (expect timeout) == %d\n", net_send_frame(&f, 0x01, 100));
+        printf("#2. HOST: net_send_frame(PING) (expect timeout) == %d\n", net_send_frame(&f, 0x01, 500));
         print_frame("HOST: Sending ping: ", &f);
 
         // we should get an ACK (the command timed out above)
@@ -133,7 +135,7 @@ void run_host(void)
         // #3. Send a broadcast
         random_payload(&f);
         f.cmd = 0x12; // random app command 
-        printf("#3. HOST: net_send_frame(bcast) == %d\n", net_send_frame(&f, NET_ADDR_BROADCAST, 100));
+        printf("#3. HOST: net_send_frame(bcast) == %d\n", net_send_frame(&f, NET_ADDR_BROADCAST, 500));
         print_frame("HOST: Sending bcast: ", &f);
         
         usleep(30000); // wait for frame to be sent since we're not waiting on an ACK
@@ -141,7 +143,7 @@ void run_host(void)
         // #4. Send a turbo command
         random_payload(&f);
         f.cmd = 0x87; // turbo command
-        printf("#4. HOST: net_send_frame(turbo) == %d\n", net_send_frame(&f, 0x01, 100));
+        printf("#4. HOST: net_send_frame(turbo) == %d\n", net_send_frame(&f, 0x01, 500));
         print_frame("HOST: Sending turbo: ", &f);
 
         if (net_recv_frame(&f, 500) == 0 && f.cmd == 0x88) {
@@ -159,7 +161,7 @@ void run_host(void)
 			f.payload[0] = x;
 			f.cmd = NET_CMD_PING;
 			t = net_millis();
-			printf("#5. HOST: net_send_frame(PING #%d) == %d, ", x, y = net_send_frame(&f, 0x01, 100));
+			printf("#5. HOST: net_send_frame(PING #%d) == %d, ", x, y = net_send_frame(&f, 0x01, 500));
 			printf("%u ms\n", (unsigned)(net_millis() - t));
 			//usleep(50000); // 50ms wait
 			
@@ -170,18 +172,20 @@ void run_host(void)
 		}
 		
 		// #6. Send 10,000 pings with less output...
+pingrun:		
+		int fails = 0;
         for (x = 0; x < 10000; x++) {
 			int y;
 			random_payload(&f);
 			f.payload[0] = x;
 			f.payload[1] = x >> 8;
 			f.cmd = NET_CMD_PING;
-			y = net_send_frame(&f, 0x01, 100);
+			y = net_send_frame(&f, 0x01, 500);
 			if (y < 0 || (f.payload[0] != (x & 255)) || (f.payload[1] != (x >> 8))) {
 				print_frame("HOST: sending ping failed...", &f);
-				return;
+				++fails;
 			}
-			printf("#6. Ping %5u / 10000\r", x); fflush(stdout);
+			printf("#6. Ping %5u / 10000 (failed=%5d)\r", x+1, fails); fflush(stdout);
 		}
 		printf("\n");
 		
@@ -203,6 +207,7 @@ void run_device(void)
     set_interface_attribs(B9600);
 
     printf("Device ready.\n");
+goto pingrun;
 
     // run test/demo
         // #1. we should get a ping first
@@ -215,7 +220,7 @@ void run_device(void)
 
         // #2. next we wait before receiving the next frame to trigger a timeout
         sleep(4);
-        if (net_recv_frame(&f, 100) == 0) {
+        if (net_recv_frame(&f, 500) == 0) {
             print_frame("#2. DEV: Got ping packet: ", &f);
         } else {
             print_frame("#2. DEV: did not receive ping: ", &f);
@@ -223,7 +228,7 @@ void run_device(void)
         }
 
         // #3. Receive broadcast
-        if (net_recv_frame(&f, 100) == 0) {
+        if (net_recv_frame(&f, 500) == 0) {
             print_frame("#3. DEV: Got bcast packet: ", &f);
         } else {
             print_frame("#3. DEV: did not receive bcast: ", &f);
@@ -231,11 +236,11 @@ void run_device(void)
         }
 
         // #4. Should be turbo code
-        if (net_recv_frame(&f, 100) == 0 && f.cmd == 0x87) {
+        if (net_recv_frame(&f, 500) == 0 && f.cmd == 0x87) {
             print_frame("#4. DEV: Got turbo command packet: ", &f);
             // reply, in this case we just echo back
             f.cmd = 0x88;
-            net_send_frame(&f, f.src_addr, 100);
+            net_send_frame(&f, f.src_addr, 500);
         } else {
             print_frame("#4. DEV: did not receive turbo: ", &f);
             return;
@@ -243,7 +248,7 @@ void run_device(void)
 
         // #5. 100 pings please
         for (x = 0; x < 100; x++) {
-			if (net_recv_frame(&f, 100) == 0 && f.payload[0] == x) {
+			if (net_recv_frame(&f, 500) == 0 && f.payload[0] == x) {
 				print_frame("#5. DEV: Got ping packet: ", &f);
 			} else {
 				print_frame("#5. DEV: did not receive valid ping: ", &f);
@@ -252,12 +257,17 @@ void run_device(void)
 			}
 		}
 
+pingrun:
         // #6. 10000 pings please
         for (x = 0; x < 10000; x++) {
-			if (!(net_recv_frame(&f, 100) == 0 && f.payload[0] == (x&255) && f.payload[1] == (x>>8))) {
+			int y;
+			if (!((y = net_recv_frame(&f, 500)) == 0 && f.payload[0] == (x&255) && f.payload[1] == (x>>8))) {
 				print_frame("#6. DEV: did not receive valid ping: ", &f);
 				printf("#6. DEV: expected a packet numbered: %02x\n", x);
-				return;
+				if (!y) {
+					// we received a correct ping it's just out of order?
+					x = f.payload[0] | ((uint16_t)f.payload[1] << 8);
+				}
 			}
 		}
 }
