@@ -101,7 +101,7 @@ void random_payload(struct net_frame *f)
 void run_host(void)
 {
     struct net_frame f;
-    uint8_t x;
+    uint16_t x;
 
     fd = open("/dev/ttyUSB0", O_RDWR);
     if (fd < 0) {
@@ -117,7 +117,7 @@ void run_host(void)
         memset(&f, 0, sizeof f);
         random_payload(&f);
         f.cmd = NET_CMD_PING;
-        printf("#1. HOST: net_send_frame(PING) == %d\n", net_send_frame(&f, 0x01, 100));
+        printf("#1. HOST: net_send_frame(PING) == %d\n", net_send_frame(&f, 0x01, 500));
         print_frame("HOST: Sending ping: ", &f);
 
         // #2. send a ping but the other side should wait and we expect a failure
@@ -168,13 +168,31 @@ void run_host(void)
 				return;
 			}
 		}
+		
+		// #6. Send 10,000 pings with less output...
+        for (x = 0; x < 10000; x++) {
+			int y;
+			random_payload(&f);
+			f.payload[0] = x;
+			f.payload[1] = x >> 8;
+			f.cmd = NET_CMD_PING;
+			y = net_send_frame(&f, 0x01, 100);
+			if (y < 0 || (f.payload[0] != (x & 255)) || (f.payload[1] != (x >> 8))) {
+				print_frame("HOST: sending ping failed...", &f);
+				return;
+			}
+			printf("#6. Ping %5u / 10000\r", x); fflush(stdout);
+		}
+		printf("\n");
+		
+		
 }
 
 // we're running as device side of things
 void run_device(void)
 {
     struct net_frame f;
-    uint8_t x;
+    uint16_t x;
     
     net_addr = 0x01; // we're a device
     fd = open("/dev/ttyUSB1", O_RDWR);
@@ -188,7 +206,7 @@ void run_device(void)
 
     // run test/demo
         // #1. we should get a ping first
-        if (net_recv_frame(&f, 100) == 0) {
+        if (net_recv_frame(&f, 500) == 0) {
             print_frame("#1. DEV: Got ping packet: ", &f);
         } else {
             print_frame("#1. DEV: did not receive ping: ", &f);
@@ -230,6 +248,15 @@ void run_device(void)
 			} else {
 				print_frame("#5. DEV: did not receive valid ping: ", &f);
 				printf("#5. DEV: expected a packet numbered: %02x\n", x);
+				return;
+			}
+		}
+
+        // #6. 10000 pings please
+        for (x = 0; x < 10000; x++) {
+			if (!(net_recv_frame(&f, 100) == 0 && f.payload[0] == (x&255) && f.payload[1] == (x>>8))) {
+				print_frame("#6. DEV: did not receive valid ping: ", &f);
+				printf("#6. DEV: expected a packet numbered: %02x\n", x);
 				return;
 			}
 		}
