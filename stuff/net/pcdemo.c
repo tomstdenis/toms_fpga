@@ -93,7 +93,7 @@ void print_frame(char *msg, struct net_frame *f)
 void random_payload(struct net_frame *f)
 {
     uint8_t x;
-    for (x = 0; x < NET_PAYLOAD_SZ; x++) {
+    for (x = 0; x < f->paylen; x++) {
         f->payload[x] = rand() & 255;
     }
 }
@@ -114,7 +114,7 @@ void run_host(void)
     printf("Host ready.\n");
 
     // run test/demo
-//goto pingrun;    
+goto pingrun;    
         // #1. send a ping to device 0x01
         memset(&f, 0, sizeof f);
         random_payload(&f);
@@ -180,7 +180,8 @@ pingrun:
 			random_payload(&f);
 			f.payload[0] = x;
 			f.payload[1] = x >> 8;
-			f.cmd = NET_CMD_PING;
+			f.cmd        = NET_CMD_PING;
+            f.paylen     = 2 + (rand() & 7); // random length payload... at least 2 bytes
 			y = net_send_frame(&f, 0x01, 500);
 			if (y < 0 || (f.payload[0] != (x & 255)) || (f.payload[1] != (x >> 8))) {
 				print_frame("HOST: sending ping failed...", &f);
@@ -208,7 +209,7 @@ void run_device(void)
     set_interface_attribs(B9600);
 
     printf("Device ready.\n");
-//goto pingrun;
+goto pingrun;
 
     // run test/demo
         // #1. we should get a ping first
