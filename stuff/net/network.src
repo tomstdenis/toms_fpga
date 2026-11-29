@@ -57,10 +57,10 @@ struct net_frame {
         sync,
         src_addr,
         dst_addr,
-        cmd,
-        paylen,
+        cmd,                        // command to write (app fills this in)
+        paylen,                     // length of payload (1..NET_PAYLOAD_SZ in len), app fills this in
         hdrcrc8,
-        payload[NET_PAYLOAD_SZ],
+        payload[NET_PAYLOAD_SZ],    // payload contents
         paycrc8;
 };
 
