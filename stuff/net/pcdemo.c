@@ -117,9 +117,9 @@ void run_host(void)
 //goto pingrun;
         // #1. send a ping to device 0x01
         memset(&f, 0, sizeof f);
+        f.paylen = 8;
         random_payload(&f);
         f.cmd = NET_CMD_PING;
-        f.paylen = 8;
         printf("#1. HOST: net_send_frame(PING) == %d\n", net_send_frame(&f, 0x01, 500));
         print_frame("HOST: Sending ping: ", &f);
 
@@ -187,7 +187,7 @@ pingrun:
 				print_frame("HOST: sending ping failed...", &f);
 				++fails;
 			}
-			printf("#6. Ping %5u / 10000 (failed=%5d)\r", x+1, fails); fflush(stdout);
+			printf("#6. Ping %5u / 10000 (last size=%2d, failed=%5d)\r", x+1, f.paylen, fails); fflush(stdout);
 		}
 		printf("\n");
 		

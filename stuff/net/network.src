@@ -2,10 +2,10 @@
 Small frame network code --
 
 This small bit of code is for providing simple point to point communications
-between a host and a controller over a serial like link.  It uses a standard 8 byte
-payload, 8-bit addressing, 8-bit packet type, and a CRC8.  The small frame size is
-meant to work well with those HC-12 devices which have a 16 byte FIFO (bursts longer
-than 16 bytes can result in dropped bytes).
+between a host and a controller over a serial like link.  It uses a variable sized
+payload upto a fixed allocated limit, 8-bit addressing, 8-bit packet type, and CRC8's.
+The small frame size is meant to work well with those HC-12 devices which have a 16 byte
+FIFO (bursts longer than 16 bytes can result in dropped bytes).
 
 The protocol uses a non-streaming algorithm where at most the host sends one packet
 at a time while waiting for an ack.  This is meant to enforce the small FIFO limit.
@@ -13,8 +13,7 @@ It also means that if net_send_frame() worked then your packet definitely made i
 to the other side.
 
 When you call net_recv_frame() if it returns 0 then the 'cmd' byte is the packet command.
-Values above NET_CMD_STATUS can be application defined.  At most 8 bytes can be sent or
-received at a time.  What the application does with the payload is up to the application.
+Values above NET_CMD_STATUS can be application defined.
 
 Since the net_send_frame() routine automatically looks for an ACK (for commands below 0x80), the
 application really only has to call net_recv_frame() to get the response payload if any back
