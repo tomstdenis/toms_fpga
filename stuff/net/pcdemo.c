@@ -10,7 +10,7 @@
 
 // include network code
 //#define NET_DEBUG
-#define NET_PAYLOAD_SZ 16
+#define NET_PAYLOAD_SZ 64
 #include "network.src"
 
 // pcdemo net code

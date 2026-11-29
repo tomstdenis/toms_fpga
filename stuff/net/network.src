@@ -219,6 +219,17 @@ int net_recv_frame_immediate(struct net_frame *f)
 #ifdef NET_DEBUG
     printf("DEBUG: payload length is invalid\n");
 #endif            
+        // read payload/crc8 but don't store to sync stream
+        // this allows devices with less memory to be on the same
+        // network 
+        if (f->paylen) {
+            for (x = 0; x < f->paylen; x++) {
+                if (net_read_byte() < 0) {
+                    return -1;
+                }
+            }
+            net_read_byte(); // crc8
+        }
         return -1;
     }
 
