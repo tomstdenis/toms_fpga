@@ -10,7 +10,7 @@
 
 // include network code
 //#define NET_DEBUG
-#define NET_PAYLOAD_SZ 128
+#define NET_PAYLOAD_SZ 16
 #include "network.src"
 
 // pcdemo net code
@@ -79,15 +79,15 @@ unsigned long net_millis(void)         // millisecond counter
 void print_frame(char *msg, struct net_frame *f)
 {
     uint8_t x;
-    printf("%sframe: sync=%02x src_addr=%02x dst_addr=%02x cmd=%02x payload=[",
-        msg, f->sync, f->src_addr, f->dst_addr, f->cmd);
-    for (x = 0; x < NET_PAYLOAD_SZ; x++) {
+    printf("%sframe: sync=%02x src_addr=%02x dst_addr=%02x cmd=%02x paylen=%02x hdrcrc8=%02x payload=[",
+        msg, f->sync, f->src_addr, f->dst_addr, f->cmd, f->paylen, f->hdrcrc8);
+    for (x = 0; x < f->paylen; x++) {
         printf("%02x", f->payload[x]);
-        if (x < (NET_PAYLOAD_SZ-1)) {
+        if (x < (f->paylen-1)) {
             printf(" ");
         }
     }
-    printf("] crc8=%02x\n", f->crc8);
+    printf("] paycrc8=%02x\n", f->paycrc8);
 }
 
 void random_payload(struct net_frame *f)
@@ -102,7 +102,7 @@ void random_payload(struct net_frame *f)
 void run_host(void)
 {
     struct net_frame f;
-    uint16_t x;
+    uint32_t x;
 
     fd = open("/dev/ttyUSB0", O_RDWR);
     if (fd < 0) {
@@ -114,11 +114,12 @@ void run_host(void)
     printf("Host ready.\n");
 
     // run test/demo
-goto pingrun;    
+//goto pingrun;    
         // #1. send a ping to device 0x01
         memset(&f, 0, sizeof f);
         random_payload(&f);
         f.cmd = NET_CMD_PING;
+        f.paylen = 8;
         printf("#1. HOST: net_send_frame(PING) == %d\n", net_send_frame(&f, 0x01, 500));
         print_frame("HOST: Sending ping: ", &f);
 
@@ -196,7 +197,7 @@ pingrun:
 void run_device(void)
 {
     struct net_frame f;
-    uint16_t x;
+    uint32_t x;
     
     net_addr = 0x01; // we're a device
     fd = open("/dev/ttyUSB1", O_RDWR);
@@ -207,7 +208,7 @@ void run_device(void)
     set_interface_attribs(B9600);
 
     printf("Device ready.\n");
-goto pingrun;
+//goto pingrun;
 
     // run test/demo
         // #1. we should get a ping first

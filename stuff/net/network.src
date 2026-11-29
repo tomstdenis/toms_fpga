@@ -58,20 +58,21 @@ struct net_frame {
         src_addr,
         dst_addr,
         cmd,
+        paylen,
+        hdrcrc8,
         payload[NET_PAYLOAD_SZ],
-        crc8;
+        paycrc8;
 };
 
 // address of this device
 uint8_t net_addr;
 
-uint8_t net_compute_crc8(struct net_frame *f)
+uint8_t net_compute_crc8(uint8_t *p, uint8_t len)
 {
     uint8_t crc = 0;
-    const uint8_t *p = (const uint8_t *)f;
 
     /* Process everything except crc8 */
-    for (size_t i = 0; i < (sizeof(*f) - 1); i++) {
+    for (uint8_t i = 0; i < len; i++) {
         crc ^= p[i];
 
         for (uint8_t bit = 0; bit < 8; bit++) {
@@ -86,10 +87,15 @@ uint8_t net_compute_crc8(struct net_frame *f)
     return crc;
 }
 
-// check the CRC8 of a frame, 0 == correct, -1 == mismatch
-int net_check_crc8(struct net_frame *f)
+uint8_t net_compute_hdr_crc8(struct net_frame *f)
 {
-    return (net_compute_crc8(f) == f->crc8) ? 0 : -1;
+    uint8_t *p = (uint8_t *)f;
+    return net_compute_crc8(p, 5);
+}
+
+uint8_t net_compute_payload_crc8(struct net_frame *f)
+{
+    return net_compute_crc8(f->payload, f->paylen);
 }
 
 int net_recv_frame(struct net_frame *f, unsigned long timeout);
@@ -100,23 +106,44 @@ int net_send_frame(struct net_frame *f, uint8_t dst_addr, unsigned long timeout)
     uint8_t *p, x;
     struct net_frame tf;
 
+    // clamp payload length
+    if (f->paylen == 0 || f->paylen > NET_PAYLOAD_SZ) {
+        return -1;
+    }
+
     f->sync     = NET_SYNC_VALUE;
     f->src_addr = net_addr;
     f->dst_addr = dst_addr;
-    f->crc8     = net_compute_crc8(f);
+    f->hdrcrc8  = net_compute_hdr_crc8(f);
+    f->paycrc8  = net_compute_payload_crc8(f);
 
+    // transmit header + crc8
     p = (uint8_t *)f;
-    for (x = 0; x < sizeof *f; x++) {
+    for (x = 0; x < 6; x++) {
         if (net_write_byte(p[x]) < 0) {
             return -1;
         }
     }
 
+    // transmit payload
+    p = (uint8_t *)&f->payload[0];
+    for (x = 0; x < f->paylen; x++) {
+        if (net_write_byte(p[x]) < 0) {
+            return -1;
+        }
+    }
+
+    // transmit payload crc8
+    if (net_write_byte(f->paycrc8) < 0) {
+        return -1;
+    }
+
     // if the cmd doesn't have the 7th bit set AND if it's not ACK/NAK or broadcast we expect an ACK
     if (f->cmd < 0x80 && dst_addr != NET_ADDR_BROADCAST && f->cmd > NET_CMD_NAK) {
         // we should get an ack back
+        tf.paylen = f->paylen;
 		if (net_recv_frame(&tf, timeout) == 0) {
-			if (tf.cmd == NET_CMD_ACK && !memcmp(tf.payload, f->payload, NET_PAYLOAD_SZ)) {
+			if (tf.cmd == NET_CMD_ACK && tf.paylen == f->paylen && !memcmp(tf.payload, f->payload, f->paylen)) {
 #ifdef NET_DEBUG
 				printf("DEBUG: send() got ACK back\n");
 #endif            
@@ -167,8 +194,8 @@ int net_recv_frame_immediate(struct net_frame *f)
     }
     p[0] = NET_SYNC_VALUE;
 
-    // read packet, return if timed out
-    for (x = 1; x < sizeof *f; x++) {
+    // read header + crc8, return if timed out
+    for (x = 1; x < 6; x++) {
         ch = net_read_byte();
         if (ch < 0) {
 #ifdef NET_DEBUG
@@ -179,10 +206,49 @@ int net_recv_frame_immediate(struct net_frame *f)
         p[x] = ch;
     }
 
-    // verify CRC8
-    if (net_check_crc8(f) < 0) {
+    // verify header CRC
+    if (net_compute_hdr_crc8(f) != f->hdrcrc8) {
 #ifdef NET_DEBUG
-    printf("DEBUG: CRC check failed got %02x exp %02x\n", f->crc8, net_compute_crc8(f));
+    printf("DEBUG: header CRC8 failed to compare\n");
+#endif            
+        return -1;
+    }
+
+    // clamp payload length
+    if (f->paylen == 0 || f->paylen > NET_PAYLOAD_SZ) {
+#ifdef NET_DEBUG
+    printf("DEBUG: payload length is invalid\n");
+#endif            
+        return -1;
+    }
+
+    // read payload
+    p = (uint8_t *)&f->payload[0];
+    for (x = 0; x < f->paylen; x++) {
+        ch = net_read_byte();
+        if (ch < 0) {
+#ifdef NET_DEBUG
+    printf("DEBUG: read byte is below 0, ch == %d\n", ch);
+#endif            
+            return ch;
+        }
+        p[x] = ch;
+    }
+
+    // read CRC8
+    ch = net_read_byte();
+    if (ch < 0) {
+#ifdef NET_DEBUG
+printf("DEBUG: read byte is below 0, ch == %d\n", ch);
+#endif            
+        return ch;
+    }
+    f->paycrc8 = ch;
+
+    // verify CRC8
+    if (net_compute_payload_crc8(f) != f->paycrc8) {
+#ifdef NET_DEBUG
+    printf("DEBUG: CRC check failed got %02x exp %02x\n", f->paycrc8, net_compute_payload_crc8(f));
 #endif            
         return -1;
     } else {
