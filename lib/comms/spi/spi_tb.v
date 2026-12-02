@@ -4,12 +4,14 @@
 
 module spi_tb();
 	reg clk;
+    reg clk10;
 	reg rst_n;
 
     localparam CLK_PERIOD = 20;    //  50MHz
 	
     // Clock Generation
-    always #(CLK_PERIOD/2) clk = ~clk;
+    always #(CLK_PERIOD/2)  clk   = ~clk;
+    always #(CLK_PERIOD/20) clk10 = ~clk10;     // clk10 runs 10 times faster for the peripheral.
 
     // --- Test Logic ---
 	reg test_done = 0;
@@ -26,6 +28,7 @@ module spi_tb();
 
 		rst_n = 0;
 		clk   = 0;
+        clk10 = 0;
 
 		while(test_done == 0 || test2_done == 0) @(posedge clk);
 		if (test_fail || test2_fail) begin
@@ -64,7 +67,7 @@ module spi_tb();
 
     // peripheral
     spip spip_dut(
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk10), .rst_n(rst_n),
         .ready(spip_ready),
         .mosi_byte(spip_mosi_byte), .miso_byte(spip_miso_byte),
         .cs_pin(cs_pin), .sck_pin(sck_pin), .mosi_pin(mosi_pin), .miso_pin(miso_pin)
@@ -113,7 +116,7 @@ module spi_tb();
     end
 
     // peripheral test
-    always @(posedge clk) begin
+    always @(posedge clk10) begin
         if (spip_ready) begin
             // program next byte
             case (test_spi_cnt)

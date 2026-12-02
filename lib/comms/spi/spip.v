@@ -47,11 +47,13 @@ module spip (
                         ready  <= 1'b1;
                         bitcnt <= 7;
                     end
-                end if (prev_sck & ~sck_pin) begin
+                end else if (prev_sck & ~sck_pin) begin
                     // negedge of SCK
                     miso_pin  <= miso[7];
                     miso      <= {miso[6:0], 1'b0};
-                end else if (bitcnt == 7) begin
+                end else if (~sck_pin && bitcnt == 7) begin
+                    // load next byte when SCK goes low, we must keep MISO
+                    // stable while SCK is high
                     // haven't hit the first bit yet so latch the MISO byte
                     miso      <= {miso_byte[6:0], 1'b0};
                     miso_pin  <= miso_byte[7];
