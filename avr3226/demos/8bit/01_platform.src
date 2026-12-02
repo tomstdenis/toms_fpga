@@ -52,11 +52,8 @@ void platform_step()
 #endif
 
 	// TODO: platform specific step here
-	// Here we handle state machines of peripherals that have a need
-	// for a sense of timing or to operate in parallel
-	// if we hand of SPI SRAM to a hat we need to set 'mem_free' to 0 first
-	// then we can signal to the hat(s) that they can use the SPI SRAM
 	if (cycles++ == TICKS_PER_FPS) {
+		cache_flush(); // flush the cache so SPI snoopers can see the video memory
 		display_draw();
 		cycles = 0;
 	}

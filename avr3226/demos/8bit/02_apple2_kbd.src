@@ -34,6 +34,10 @@ void update_host_input() {
 
 uint8_t read_apple2_kbd(uint16_t addr) {
 	update_host_input();
+	// reads from video latches
+	if (addr >= 0x50 && addr <= 0x55) {
+		mem_read_byte(APPLE2_KBD_BASE + addr);
+	}
     switch (addr & 0xFF) { // Masking for 0xC0xx
         case 0x00: 
             return kbd_latch; // Bit 7 stays high until $C010 accessed
@@ -54,6 +58,10 @@ uint8_t read_apple2_kbd(uint16_t addr) {
 
 void write_apple2_kbd(uint16_t addr, uint8_t data)
 {
+	// writes to video latches
+	if (addr >= 0x50 && addr <= 0x55) {
+		mem_write_byte(APPLE2_KBD_BASE + addr, data);
+	}
     switch (addr) {
 		// strobe signal
         case 0x10:
