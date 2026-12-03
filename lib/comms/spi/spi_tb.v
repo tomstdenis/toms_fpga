@@ -7,11 +7,20 @@ module spi_tb();
     reg clk10;
 	reg rst_n;
 
-    localparam CLK_PERIOD = 20;    //  50MHz
-	
-    // Clock Generation
-    always #(CLK_PERIOD/2)  clk   = ~clk;
-    always #(CLK_PERIOD/20) clk10 = ~clk10;     // clk10 runs 10 times faster for the peripheral.
+    localparam real CLK_PERIOD      = 20.0;                  // 50 MHz (20 ns)
+    localparam real CLK10_PERIOD    = CLK_PERIOD / 10.0;     // 500 MHz (2 ns)
+    localparam real CLK10_PHASE_NS  = 0.35;                  // Initial offset in ns
+
+    initial begin
+        clk = 1'b0;
+        forever #(CLK_PERIOD / 2.0) clk = ~clk;
+    end
+
+    initial begin
+        clk10 = 1'b0;
+        #(CLK10_PHASE_NS);
+        forever #(CLK10_PERIOD / 2.0) clk10 = ~clk10;
+    end
 
     // --- Test Logic ---
 	reg test_done = 0;
@@ -27,9 +36,6 @@ module spi_tb();
         $dumpvars(0, spi_tb);
 
 		rst_n = 0;
-		clk   = 0;
-        clk10 = 0;
-
 		while(test_done == 0 || test2_done == 0) @(posedge clk);
 		if (test_fail || test2_fail) begin
 			$display("Test failed\n");
@@ -77,6 +83,7 @@ module spi_tb();
 
     // controller test
     reg [1:0] test_spi_cnt;         // which byte are we transmitting
+    reg [1:0] test_spi10_cnt;       // which byte are we transmitting
     always @(posedge clk) begin
         spi_valid <= 1'b0;
         if (~spi_valid & spi_idle) begin
@@ -118,8 +125,9 @@ module spi_tb();
     // peripheral test
     always @(posedge clk10) begin
         if (spip_ready) begin
+            test_spi10_cnt <= test_spi10_cnt + 1;
             // program next byte
-            case (test_spi_cnt)
+            case (test_spi10_cnt)
                 0: begin
                     // expect 0x11 and write 0x44
                     if (spip_mosi_byte != 8'h11) begin
@@ -142,6 +150,7 @@ module spi_tb();
         if (~rst_n) begin
             // initiate the start of sending 0x33
             spip_miso_byte <= 8'h33;
+            test_spi10_cnt <= 0;
         end
     end
 endmodule

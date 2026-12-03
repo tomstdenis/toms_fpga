@@ -74,9 +74,9 @@ module spip (
         endcase
 
         if (~rst_n) begin
-            cs_l      <= 0;
-            sck_l     <= 0;
-            mosi_l    <= 0;
+            cs_l      <= 2'b11;
+            sck_l     <= 2'b00;
+            mosi_l    <= 2'b00;
             prev_sck  <= 1'b1;
             mosi_byte <= 8'h00;
             miso      <= 8'h00;
