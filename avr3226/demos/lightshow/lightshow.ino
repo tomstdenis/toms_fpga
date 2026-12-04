@@ -12,8 +12,10 @@
 #define EEPROM_PIN 13 // PC3
 
 // LEDs
-#define LEDS    100
+#define LEDS    300
 #define LED_MAX 4
+
+#define SHOW_CMD_BLAST       0x00       // blast out the indicated frame (arg1 == 0 or 1, arg2 == 0 (load) / 1 (use existing buffer))
 
 // sequence size (8 bytes per entry)
 #define SEQ_SZ 8
@@ -45,7 +47,7 @@ unsigned long net_millis(void)          // millisecond counter
 
 static uint8_t progmode = 0;
 static struct net_frame nf;
-static uint8_t led_data[LEDS * 3];
+static uint8_t led_data[2][LEDS * 3];
 
 // which frame and sequence point are we on
 static uint16_t prog_frame;
@@ -86,17 +88,17 @@ void setup() {
 }
 
 // sanity the frame to prevent overloads
-void sanity_frame(void)
+void sanity_frame(uint8_t i)
 {
   uint16_t x;
   for (x = 0; x < (LEDS * 3); x++) {
-    if (led_data[x] > LED_MAX) {
-      led_data[x] = LED_MAX;
+    if (led_data[i][x] > LED_MAX) {
+      led_data[i][x] = LED_MAX;
     }
   }
 }
 
-void load_frame(uint16_t frame) {
+void load_frame(uint8_t i, uint16_t frame) {
   // cap to 127 frames
   if (frame > 127) {
     frame = 127;
@@ -105,8 +107,8 @@ void load_frame(uint16_t frame) {
   // address in eeprom
   uint32_t addr = (uint32_t)frame * (LEDS * 3);
 
-  eeprom_read(EEPROM_PIN, addr, led_data, LEDS * 3);
-  sanity_frame();
+  eeprom_read(EEPROM_PIN, addr, &led_data[i][0], LEDS * 3);
+  sanity_frame(i);
 }
 
 void load_sequence(uint16_t seq)
@@ -184,6 +186,14 @@ void handle_show(void)
 
   // handle it
   switch (seq_data.cmd) {
+    case SHOW_CMD_BLAST: // blast out the indicated frame (arg1 == 0 or 1, arg2 == 0 (load) / 1 (use existing buffer))
+      seq_data.arg1 &= 1;
+      if (seq_data.arg2 == 1) {
+        // load into buffer arg1
+        load_frame(seq_data.arg1, ((uint16_t)seq_data.frame_hi << 8) | seq_data.frame_lo);
+      }
+      blastWs2812Pb0(led_data[seq_data.arg1]);
+      break;
     default:
       break;
   }
