@@ -8,6 +8,10 @@
 #include <inttypes.h>
 #include <sys/time.h>
 
+// LEDs
+#define LEDS                 300
+#define LED_MAX              4
+
 #define NET_CMD_VERSION      0x80       // reply with 1 byte paylen containing APP_VERSION
 #define NET_CMD_WRITE_EEPROM 0x81       // [3 + buf_sz] packet: write a paylen-3 block to the 24-bit address at the start of the payload.  Must return with what was read from eeprom to verify
 #define NET_CMD_READ_EEPROM  0x82       // [3 + 1] packet: read from the 24-bit address at the start of the packet of the length stored in the next byte respond with 3 + data as response
@@ -104,7 +108,7 @@ static int interrupt(unsigned net_dst, unsigned cmd)
     // send pings until we get a response
     memset(&f, 0, sizeof f);
     f.paylen = 1;
-    f.cmd = cmd;
+    f.cmd    = cmd;
 
     printf("Pinging client 0x%02x", net_dst);
     while (tries < 100) {
@@ -156,8 +160,8 @@ static int send_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *buf
             return -1;
         }
 
-        len -= plen;
-        buf += plen;
+        len  -= plen;
+        buf  += plen;
         addr += plen;
     }
 }
@@ -201,10 +205,134 @@ static int read_eeprom(unsigned net_dst, uint32_t addr, unsigned char *buf, unsi
             return -1;
         }
 
-        len -= plen;
-        buf += plen;
+        len  -= plen;
+        buf  += plen;
         addr += plen;
     }
+}
+
+// read a 300 line hex file of RGB and blast it out to the frame
+// slot of a given index.
+int write_frame(char *frame_file, unsigned net_dst, unsigned index)
+{
+    uint32_t x, data;
+    uint8_t frame[LEDS * 3];
+    FILE *f;
+
+    // cap index
+    if (index > 127) {
+        index = 127;
+    }
+
+    f = fopen(frame_file, "r");
+    if (!f) {
+        printf("Could not open frame file: %s\n", frame_file);
+        return -1;
+    }
+
+    // read data in hex RGB format and store in GRB format for the LED string
+    for (x = 0; x < LEDS; x++) {
+        fscanf(f, "%"SCNx32"\n", &data);
+        frame[3*x+0] = (data >> 8) & 0xFF;
+        frame[3*x+1] = (data >> 16) & 0xFF;
+        frame[3*x+2] = data & 0xFF;
+    }
+    fclose(f);
+
+    // cap it
+    for (x = 0; x < 3 * LEDS; x++) {
+        if (frame[x] > LED_MAX) {
+            frame[x] = LED_MAX;
+        }
+    }
+
+    // write it 
+    return send_eeprom(net_dst, index * LEDS * 3, frame, LEDS * 3);
+}
+
+// read the formatted data from a frame slot and return it to a RGB hex file
+int read_frame(char *frame_file, unsigned net_dst, unsigned index)
+{
+    uint32_t x, data;
+    uint8_t frame[LEDS * 3];
+    FILE *f;
+
+    // cap index
+    if (index > 127) {
+        index = 127;
+    }
+
+    if (read_eeprom(net_dst, index * LEDS * 3, frame, LEDS * 3) < 0) {
+        return -1;
+    }
+
+    f = fopen(frame_file, "w");
+    if (!f) {
+        printf("Could not open frame file to write: %s\n", frame_file);
+        return -1;
+    }
+
+    for (x = 0; x < LEDS; x++) {
+        data = ((uint32_t)frame[3*x+0] << 8) | ((uint32_t)frame[3*x+1] << 16) | frame[3*x+2];
+        fprintf(f, "0x%08x\n", data);
+    }
+    fclose(f);
+    return 0;
+}
+
+// write the entire 1024 64-bit hex word sequence to sequence memory
+int write_sequence(char *seq_file, unsigned net_dst)
+{
+    int y;
+    uint64_t x, data;
+    uint8_t seq_data[1024 * 8];
+    FILE *f;
+
+    f = fopen(seq_file, "r");
+    if (!f) {
+        printf("Could not open sequence file: %s\n", seq_file);
+        return -1;
+    }
+
+    // read data in hex RGB format and store in GRB format for the LED string
+    for (x = 0; x < LEDS; x++) {
+        fscanf(f, "%"SCNx64"\n", &data);
+        for (y = 0; y < 8; y++) {
+            seq_data[x * 8 + y] = (data >> 56) & 0xFF;
+            data              <<= 8;
+        }
+    }
+    fclose(f);
+
+    // write it 
+    return send_eeprom(net_dst, 128 * LEDS * 3, seq_data, 1024 * 8);
+}
+
+int read_sequence(char *seq_file, unsigned net_dst)
+{
+    int y;
+    uint64_t x, data;
+    uint8_t seq_data[1024 * 8];
+    FILE *f;
+
+    // read sequence
+    if (read_eeprom(net_dst, 128 * LEDS * 3, seq_data, 1024 * 8) < 0) {
+        return -1;
+    }
+
+    f = fopen(seq_file, "w");
+    if (!f) {
+        printf("Could not open sequence file: %s\n", seq_file);
+        return -1;
+    }
+
+    // read data in hex RGB format and store in GRB format for the LED string
+    for (x = 0; x < LEDS; x++) {
+        fprintf(f, "0x%02x%02x%02x%02x%02x%02x%02x%02x\n",
+            seq_data[x * 8 + 0], seq_data[x * 8 + 1], seq_data[x * 8 + 2], seq_data[x * 8 + 3], 
+            seq_data[x * 8 + 4], seq_data[x * 8 + 5], seq_data[x * 8 + 6], seq_data[x * 8 + 7]); 
+    }
+    fclose(f);
 }
 
 // loader /dev/tty${SERIAL} client_addr 
