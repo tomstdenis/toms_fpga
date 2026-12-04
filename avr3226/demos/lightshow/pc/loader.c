@@ -139,7 +139,7 @@ static int send_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *buf
         }
 
         f.paylen     = 3 + plen;
-        f.payload[0] = (addr >> 16);
+        f.payload[0] = (addr >> 16) & 0xFF;
         f.payload[1] = (addr >> 8) & 0xFF;
         f.payload[2] = addr & 0xFF;
         memcpy(&f.payload[3], buf, plen);
@@ -183,7 +183,7 @@ static int read_eeprom(unsigned net_dst, uint32_t addr, unsigned char *buf, unsi
         }
 
         f.paylen     = 4;
-        f.payload[0] = (addr >> 16);
+        f.payload[0] = (addr >> 16) & 0xFF;
         f.payload[1] = (addr >> 8) & 0xFF;
         f.payload[2] = addr & 0xFF;
         f.payload[3] = plen;
@@ -294,8 +294,8 @@ int write_sequence(char *seq_file, unsigned net_dst)
         return -1;
     }
 
-    // read data in hex RGB format and store in GRB format for the LED string
-    for (x = 0; x < LEDS; x++) {
+    // read sequence data in
+    for (x = 0; x < 1024; x++) {
         fscanf(f, "%"SCNx64"\n", &data);
         for (y = 0; y < 8; y++) {
             seq_data[x * 8 + y] = (data >> 56) & 0xFF;
@@ -326,8 +326,8 @@ int read_sequence(char *seq_file, unsigned net_dst)
         return -1;
     }
 
-    // read data in hex RGB format and store in GRB format for the LED string
-    for (x = 0; x < LEDS; x++) {
+    // write out sequence memory
+    for (x = 0; x < 1024; x++) {
         fprintf(f, "0x%02x%02x%02x%02x%02x%02x%02x%02x\n",
             seq_data[x * 8 + 0], seq_data[x * 8 + 1], seq_data[x * 8 + 2], seq_data[x * 8 + 3], 
             seq_data[x * 8 + 4], seq_data[x * 8 + 5], seq_data[x * 8 + 6], seq_data[x * 8 + 7]); 
