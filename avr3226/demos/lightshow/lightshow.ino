@@ -28,11 +28,13 @@
 // support functions y'all gotta provide
 int net_read_byte(void)                 // read byte (-1 on error)
 {
-  if (Serial.available()) {
-    return Serial.read();
-  } else {
-    return -1;
+  uint32_t tgt = (uint32_t)millis() + 10;   // wait upto 10ms to read a serial byte
+  while (millis() < tgt) {
+    if (Serial.available()) {
+      return Serial.read();
+    }
   }
+  return -1;
 }
 
 int net_write_byte(const int x)         // write a byte (-1 on error)
@@ -125,7 +127,7 @@ void handle_programming(void)
 {
   uint32_t addr;
   uint8_t len;
-  uint8_t tmpbuf[NET_PAYLOAD_SZ - 3];
+  uint8_t tmpbuf[NET_PAYLOAD_SZ];
 
   if (net_recv_frame(&nf, 100) == 0) {
     switch (nf.cmd) {

@@ -1,3 +1,6 @@
+// EEPROM programming page size
+#define EEPROM_PAGE 256
+
 #include "SPI.h"
 
 // start a SPI transaction
@@ -76,20 +79,27 @@ void eeprom_wait_wip(int cs_pin)
   } while (status & 1);
 }
 
-// Write from CPU memory to EEPROM memory
-// Note: You cannot cross page boundaries on my 23CSM01 it's 256 byte pages but on
-// other EEPROMs it could be smaller (64, 128 bytes, etc...)
+// Write from CPU memory to EEPROM memory across page boundaries
 void eeprom_write(int cs_pin, uint32_t address, const uint8_t *src, uint16_t len)
 {
-  // make sure there isn't a write in progress
   eeprom_wait_wip(cs_pin);
 
-  // enable write latch
-  spi_mem_single_pulse(cs_pin, 0x06); // WREN write enable
+  while (len > 0) {
+    uint16_t page_offset = (address & (EEPROM_PAGE - 1));
+    uint16_t page_space  = (EEPROM_PAGE - page_offset);
+    uint16_t plen        = (len < page_space) ? len : page_space;
 
-  // write buffer to EEPROM buffer (SRAM write and EEPROM write are the same command one you enable the write latch)
-  sram_write(cs_pin, address, src, len);
+    // Enable write latch
+    spi_mem_single_pulse(cs_pin, 0x06); // WREN
 
-  // wait for EEPROM to commit buffer to NV memory
-  eeprom_wait_wip(cs_pin);
+    // Write up to the end of the current EEPROM page
+    sram_write(cs_pin, address, src, plen);
+
+    // Wait for EEPROM to commit page to non-volatile memory
+    eeprom_wait_wip(cs_pin);
+
+    address += plen;
+    src     += plen;
+    len     -= plen;
+  }
 }
