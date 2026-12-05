@@ -110,15 +110,16 @@ static int interrupt(unsigned net_dst, unsigned cmd)
     f.paylen = 1;
     f.cmd    = cmd;
 
-    printf("Pinging client 0x%02x", net_dst);
-    while (tries < 100) {
+    printf("Sending command 0x%02x to client 0x%02x", cmd, net_dst);
+    while (tries < 200) {
         printf("."); fflush(stdout);
-        if (net_send_frame(&f, net_dst, 100) == 0) {
-            printf("\nReceived PING ack.\n");
+        if (net_send_frame(&f, net_dst, 10) == 0) {
+            printf("\nReceived ack %02x.\n", f.cmd);
             return 0;
         }
         ++tries;
     }
+    printf("\nFailed to send command.\n");
     return -1;
 }
 
