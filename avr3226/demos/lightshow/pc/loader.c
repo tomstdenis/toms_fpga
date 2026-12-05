@@ -385,6 +385,54 @@ int read_sequence(char *seq_file, unsigned net_dst)
     fclose(f);
 }
 
+int backup(char *fname, unsigned net_dst)
+{
+    int y;
+    uint8_t data[128 * 1024];
+    FILE *f;
+
+    // read eeprom entirely
+    if (read_eeprom(net_dst, 0, data, 128 * 1024) < 0) {
+        return -1;
+    }
+
+    f = fopen(fname, "wb");
+    if (!f) {
+        printf("Could not open backup file: %s\n", fname );
+        return -1;
+    }
+
+    // write out backup
+    fwrite(data, 1024, 128, f);
+    fclose(f);
+    return 0;
+}
+
+int restore(char *fname, unsigned net_dst)
+{
+    int y;
+    uint8_t data[128 * 1024];
+    FILE *f;
+
+    f = fopen(fname, "rb");
+    if (!f) {
+        printf("Could not open backup file: %s\n", fname );
+        return -1;
+    }
+
+    // read backup data
+    fread(data, 1024, 128, f);
+    fclose(f);
+
+    // write backup data to eeprom
+    if (write_eeprom(net_dst, 0, data, 128 * 1024) < 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+
 // loader /dev/tty${SERIAL} client_addr cmd [params]
 int main(int argc, char **argv)
 {
@@ -425,6 +473,10 @@ int main(int argc, char **argv)
         r = write_sequence(argv[4], net_dst);
     } else if (!strcmp(argv[3], "read_sequence")) { // read_sequence fname
         r = read_sequence(argv[4], net_dst);
+    } else if (!strcmp(argv[3], "backup")) { // backup fname
+        r = backup(argv[4], net_dst);
+    } else if (!strcmp(argv[3], "restore")) { // restore fname
+        r = restore(argv[4], net_dst);
     } else if (!strcmp(argv[3], "reset")) { // reset
         r = interrupt(net_dst, NET_CMD_RESET);
     } else if (!strcmp(argv[3], "resume")) { // resume
