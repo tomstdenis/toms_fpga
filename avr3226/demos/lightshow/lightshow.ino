@@ -59,15 +59,15 @@
 // support functions y'all gotta provide
 int net_read_available(void)
 {
-  return Serial.available() ? 1 : 0;
+  return Serial1.available() ? 1 : 0;
 }
 
 int net_read_byte(void)                 // read byte (-1 on error)
 {
   uint32_t tgt = (uint32_t)millis() + 10;   // wait upto 10ms to read a serial byte
   while (millis() < tgt) {
-    if (Serial.available()) {
-      return Serial.read();
+    if (Serial1.available()) {
+      return Serial1.read();
     }
   }
   return -1;
@@ -75,7 +75,7 @@ int net_read_byte(void)                 // read byte (-1 on error)
 
 int net_write_byte(const int x)         // write a byte (-1 on error)
 {
-  return Serial.write((uint8_t)x);
+  return Serial1.write((uint8_t)x);
 }
 
 unsigned long net_millis(void)          // millisecond counter
@@ -128,7 +128,7 @@ void setup() {
   setup_Ws2812Pb0();
 
   // init networking
-  Serial.begin(9600);
+  Serial1.begin(9600);
   net_addr = OUR_NET_ADDR;
 
   // setup show
