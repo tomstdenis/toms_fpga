@@ -31,6 +31,7 @@ You should never transmit two frames in a row back to back if you're using an HC
 #define NETWORK_H
 
 // support functions y'all gotta provide
+int net_read_available(void);           // return 1 if available, 0 otherwise
 int net_read_byte(void);                // read byte (-1 on error)
 int net_write_byte(const int x);        // write a byte (-1 on error)
 unsigned long net_millis(void);         // millisecond counter
@@ -184,6 +185,11 @@ int net_recv_frame_immediate(struct net_frame *f)
 {
     uint8_t *p, x;
     int ch;
+
+    // if nothing available return early
+    if (net_read_available() != 1) {
+        return -1;
+    }
 
     p = (uint8_t *)f;
 

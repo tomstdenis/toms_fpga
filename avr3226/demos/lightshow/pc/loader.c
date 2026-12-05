@@ -51,6 +51,11 @@ static int set_interface_attribs(int speed)
     return 0;
 }
 
+int net_read_available(void)
+{
+    return 1;
+}
+
 int net_read_byte(void)                // read byte (-1 on error)
 {
     unsigned char b;

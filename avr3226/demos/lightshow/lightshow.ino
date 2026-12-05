@@ -57,6 +57,11 @@
 #define NET_CMD_RESET        0x21       // reset the show and resume 
 
 // support functions y'all gotta provide
+int net_read_available(void)
+{
+  return Serial.available() ? 1 : 0;
+}
+
 int net_read_byte(void)                 // read byte (-1 on error)
 {
   uint32_t tgt = (uint32_t)millis() + 10;   // wait upto 10ms to read a serial byte
@@ -228,6 +233,7 @@ void handle_programming(void)
 void handle_show(void)
 {
   uint32_t tgt;
+  int need_jump = 1, need_delay = 1;
 
   // fetch the sequence
   load_sequence(seq_idx);
@@ -246,19 +252,29 @@ void handle_show(void)
       break;
   }
 
-  // move to next sequence point 
-  if (seq_data.seqnext_hi == 0xFF && seq_data.seqnext_lo == 0xFF) {
-    // default is just move forward one step
-    seq_idx = (seq_idx + 1) & 1023;
-  } else {
-    // move to the requested one
-    seq_idx = (((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo) & 1023;
+  // move to next sequence point (only if not otherwise handled)
+  if (need_jump) {
+    if (seq_data.seqnext_hi == 0xFF && seq_data.seqnext_lo == 0xFF) {
+      // default is just move forward one step
+      seq_idx = (seq_idx + 1) & 1023;
+    } else {
+      // move to the requested one
+      seq_idx = (((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo) & 1023;
+    }
   }
 
-  // delay before next
-  tgt = (uint32_t)millis() + 50 + (seq_data.delay_ms * 5);
-  while (millis() < tgt) {
-    if (net_recv_frame(&nf, 20) == 0) {
+  // delay before next (if needed)
+  if (need_delay) {
+    tgt = (uint32_t)millis() + 50 + (seq_data.delay_ms * 5);
+    while (millis() < tgt) {
+      if (net_recv_frame(&nf, 5) == 0) {
+        progmode = 1;
+      }
+    }
+  } else {
+    // if we're here we didn't enter a cli() section so we should be able to
+    // check for a net frame this allows interrupting a long sequence of ALU ops
+    if (net_recv_frame_immediate(&nf) == 0) {
       progmode = 1;
     }
   }
