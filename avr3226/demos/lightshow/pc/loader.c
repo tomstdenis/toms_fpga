@@ -207,6 +207,7 @@ static int write_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *bu
         buf  += plen;
         addr += plen;
     }
+    return 0;
 }
 
 static int read_eeprom(unsigned net_dst, uint32_t addr, unsigned char *buf, unsigned len)
@@ -257,6 +258,7 @@ static int read_eeprom(unsigned net_dst, uint32_t addr, unsigned char *buf, unsi
         buf  += plen;
         addr += plen;
     }
+    return 0;
 }
 
 // read a 300 line hex file of RGB and blast it out to the frame
@@ -412,7 +414,7 @@ int main(int argc, char **argv)
         return -1;
     }
 
-    r = -1;
+    r = 0;
     if (!strcmp(argv[3], "write_frame")) { // write_frame fname index
         sscanf(argv[5], "%"SCNx32, &index);
         r = write_frame(argv[4], net_dst, index);
@@ -430,5 +432,6 @@ int main(int argc, char **argv)
     } else {
         printf("Invalid command %s\n", argv[3]);
     }
+    printf("exit code: %d\n", r);
     return r;
 }
