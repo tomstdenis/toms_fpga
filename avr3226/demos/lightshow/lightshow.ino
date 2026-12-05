@@ -29,7 +29,7 @@
 #define SEQ_JCC_JZ           0x02       // jump zero
 
 // Sequence opcodes
-#define SEQ_CMD_BLAST        0x00       // blast out the indicated frame indexed by arg1[0], using arg2[0] == 0 (load) / 1 (use existing buffer))
+#define SEQ_CMD_BLAST        0x00       // blast out the indicated frame indexed by arg1[0], using arg2[0] == 1 (load) / 0 (use existing buffer))
 #define SEQ_CMD_ROTATE       0x01       // rotate framebuffer indexed by arg1[0] by {arg1[7], arg2[7:0]} (capped at 300) positions
 #define SEQ_CMD_SHIFT        0x02       // shift frame buffer indexed by arg1[0] by {arg1[7], arg2[7:0]} (capped at 300) positions (inserts 0x00 bytes at start of array to fill missing positions)
 #define SEQ_CMD_REG_LDI      0x03       // load reg indexed by arg1[2:0] with value 13-bit sign extended {arg2[7:0], arg1[7:3]}
@@ -121,6 +121,9 @@ void setup() {
   pinMode(EEPROM_PIN, OUTPUT);
   digitalWrite(EEPROM_PIN, HIGH);
 
+  SPI.swap(1);
+  SPI.begin();
+
   // init the WS2812b library on pin PB0
   setup_Ws2812Pb0();
 
@@ -192,7 +195,7 @@ void handle_programming(void)
         // read the addr/len from the payload
         addr = nf.payload[0];
         addr = (addr << 8) | nf.payload[1];
-        addr = (addr << 16) | nf.payload[2];
+        addr = (addr << 8) | nf.payload[2];
         len  = nf.paylen - 3;
 
         // compare it first
@@ -200,6 +203,7 @@ void handle_programming(void)
         if (memcmp(tmpbuf, &nf.payload[3], len)) {
           // they differ so write and read back
           eeprom_write(EEPROM_PIN, addr, &nf.payload[3], len);
+          memset(&nf.payload[3], 0, len);
           eeprom_read(EEPROM_PIN, addr, &nf.payload[3], len);
         }
 
@@ -210,7 +214,7 @@ void handle_programming(void)
         // read the addr/len from the payload
         addr = nf.payload[0];
         addr = (addr << 8) | nf.payload[1];
-        addr = (addr << 16) | nf.payload[2];
+        addr = (addr << 8) | nf.payload[2];
         len  = nf.payload[3];
 
         // sanity check len <= NET_PAYLOAD_SZ - 3
@@ -221,7 +225,8 @@ void handle_programming(void)
         // read into nf
         eeprom_read(EEPROM_PIN, addr, &nf.payload[3], len);
 
-        // send back
+        // send back (updating paylen)
+        nf.paylen = 3 + len;
         net_send_frame(&nf, nf.src_addr, 100);
         break;
       default:

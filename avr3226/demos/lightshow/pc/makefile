@@ -3,4 +3,4 @@ loader: loader.c ../network.h
 
 .PHONY: clean
 clean:
-	rm -f loader
+	rm -f loader test2.rgb test2.seq

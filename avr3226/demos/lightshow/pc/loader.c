@@ -167,7 +167,10 @@ static int write_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *bu
         // cap to network payload max
         unsigned plen = len;
         tries = 0;
-        if (len > (NET_PAYLOAD_SZ - 3)) {
+        if (plen > 32) {
+			plen = 32;
+		}
+        if (plen > (NET_PAYLOAD_SZ - 3)) {
             plen = NET_PAYLOAD_SZ - 3;
         }
 
@@ -176,19 +179,21 @@ static int write_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *bu
         f.payload[1] = (addr >> 8) & 0xFF;
         f.payload[2] = addr & 0xFF;
         memcpy(&f.payload[3], buf, plen);
-        printf("Writing to EEPROM address 0x%x", addr);
+        printf("Writing %u bytes to EEPROM address 0x%x", plen, addr);
         while (tries < 10) {
             printf("."); fflush(stdout);
             if (net_send_frame(&f, net_dst, 100) == 0) {
                 struct net_frame af;
+                memset(&af, 0, sizeof af);
                 // try to receive ack
                 if (net_recv_frame(&af, 100) == 0) {
                     // compare contents
-                    if ((f.paylen != (plen + 3)) || memcmp(&f.payload[3], buf, plen)) {
-                        printf("\nReadback contents (%d vs %d) failed\n", f.paylen, plen + 3);
+                    if ((af.paylen != (plen + 3)) || memcmp(&af.payload[3], buf, plen)) {
+                        printf("\nReadback contents (%d vs %d) failed\n", af.paylen, plen + 3);
                         return -1;
                     }
-                    printf("\nDone\n");
+                    printf("Done\n");
+                    break;
                 }
             }
             ++tries;
@@ -216,7 +221,10 @@ static int read_eeprom(unsigned net_dst, uint32_t addr, unsigned char *buf, unsi
         // cap to network payload max
         unsigned plen = len;
         tries = 0;
-        if (len > (NET_PAYLOAD_SZ - 3)) {
+        if (plen > 32) {
+			plen = 32;
+		}
+        if (plen > (NET_PAYLOAD_SZ - 3)) {
             plen = NET_PAYLOAD_SZ - 3;
         }
 
@@ -225,15 +233,17 @@ static int read_eeprom(unsigned net_dst, uint32_t addr, unsigned char *buf, unsi
         f.payload[1] = (addr >> 8) & 0xFF;
         f.payload[2] = addr & 0xFF;
         f.payload[3] = plen;
-        printf("Reading EEPROM address 0x%x", addr);
+        printf("Reading %u bytes from EEPROM address 0x%x", plen, addr);
         while (tries < 10) {
             printf("."); fflush(stdout);
             if (net_send_frame(&f, net_dst, 100) == 0) {
                 struct net_frame af;
+                memset(&af, 0, sizeof af);
                 // try to receive ack
-                if (net_recv_frame(&af, 100) == 0) {
-                    memcpy(buf, &f.payload[3], plen);
-                    printf("\nDone\n");
+                if (net_recv_frame(&af, 100) == 0 && af.cmd == NET_CMD_READ_EEPROM) {
+                    memcpy(buf, &af.payload[3], plen);
+                    printf("Done\n");
+                    break;
                 }
             }
             ++tries;
@@ -312,7 +322,7 @@ int read_frame(char *frame_file, unsigned net_dst, unsigned index)
 
     for (x = 0; x < LEDS; x++) {
         data = ((uint32_t)frame[3*x+0] << 8) | ((uint32_t)frame[3*x+1] << 16) | frame[3*x+2];
-        fprintf(f, "0x%08x\n", data);
+        fprintf(f, "%08x\n", data);
     }
     fclose(f);
     return 0;
@@ -366,7 +376,7 @@ int read_sequence(char *seq_file, unsigned net_dst)
 
     // write out sequence memory
     for (x = 0; x < 1024; x++) {
-        fprintf(f, "0x%02x%02x%02x%02x%02x%02x%02x%02x\n",
+        fprintf(f, "%02x%02x%02x%02x%02x%02x%02x%02x\n",
             seq_data[x * 8 + 0], seq_data[x * 8 + 1], seq_data[x * 8 + 2], seq_data[x * 8 + 3], 
             seq_data[x * 8 + 4], seq_data[x * 8 + 5], seq_data[x * 8 + 6], seq_data[x * 8 + 7]); 
     }
