@@ -36,19 +36,21 @@
 #define SEQ_CMD_REG_ADD      0x04       // add to reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
 #define SEQ_CMD_REG_SUB      0x05       // sub from reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
 #define SEQ_CMD_REG_MUL      0x06       // mul into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_AND      0x07       // and into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_OR       0x08       // or into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_XOR      0x09       // xor into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_NOT      0x0A       // not into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3]
-#define SEQ_CMD_REG_JCC      0x0B       // jump to seqnext_hi/lo is reg indexed by arg1[2:0] on condition specified by arg1[5:3].  Otherwise go to next sequence
-#define SEQ_CMD_REG_LF       0x0C       // load LED frame using reg indexed by arg1[2:0] as the frame index (using bits [6:0] of the reg), into frame buffer selected by arg1[3]
-#define SEQ_CMD_REG_LD_F     0x0D       // load from frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], dst reg = arg1[6:4]
-#define SEQ_CMD_REG_ST_F     0x0E       // store to frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], src reg = arg1[6:4]
-#define SEQ_CMD_CALL         0x0F       // call sequence point indexed by seqnext_hi/lo 
-#define SEQ_CMD_RET          0x10       // return from prior call
+#define SEQ_CMD_REG_SHR      0x07       // shr reg indexed by arg1[2:0] by arg2[3:0] bits to the right
+#define SEQ_CMD_REG_AND      0x08       // and into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+#define SEQ_CMD_REG_OR       0x09       // or into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+#define SEQ_CMD_REG_XOR      0x0A       // xor into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+#define SEQ_CMD_REG_NOT      0x0B       // not into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3]
+#define SEQ_CMD_REG_JCC      0x0C       // jump to seqnext_hi/lo is reg indexed by arg1[2:0] on condition specified by arg1[5:3].  Otherwise go to next sequence
+#define SEQ_CMD_REG_LF       0x0D       // load LED frame from EEPROM using reg indexed by arg1[2:0] as the frame index (using bits [6:0] of the reg), into frame buffer selected by arg1[3]
+#define SEQ_CMD_REG_LD_F     0x0E       // load from frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], dst reg = arg1[6:4]
+#define SEQ_CMD_REG_ST_F     0x0F       // store to frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], src reg = arg1[6:4]
+#define SEQ_CMD_QUANT        0x10       // shift bytes in frame buffer indexed by arg1[0] six bits to the right, store in opposing frame
+#define SEQ_CMD_CALL         0x11       // call sequence point indexed by seqnext_hi/lo 
+#define SEQ_CMD_RET          0x12       // return from prior call
 
 // Network commands
-#define NET_CMD_VERSION      0x80       // reply with 1 byte paylen containing APP_VERSION
+#define NET_CMD_VERSION      0x80       // reply with 3 byte paylen containing APP_VERSION, hi8(LEDS), lo8(LEDS)
 #define NET_CMD_WRITE_EEPROM 0x81       // [3 + buf_sz] packet: write a paylen-3 block to the 24-bit address at the start of the payload.  Must return with what was read from eeprom to verify
 #define NET_CMD_READ_EEPROM  0x82       // [3 + 1] packet: read from the 24-bit address at the start of the packet of the length stored in the next byte respond with 3 + data as response
 #define NET_CMD_RESUME       0x20       // switch back to show mode
@@ -170,7 +172,9 @@ void handle_programming(void)
       case NET_CMD_VERSION:
         // reply with version
         nf.payload[0] = APP_VERSION;
-        nf.paylen     = 1;
+        nf.payload[1] = (LEDS >> 8) & 0xFF;
+        nf.payload[2] = LEDS & 0xFF;
+        nf.paylen     = 3;
         net_send_frame(&nf, nf.src_addr, 100);
         break;
       case NET_CMD_RESET:
@@ -232,7 +236,7 @@ void handle_show(void)
   switch (seq_data.cmd) {
     case SEQ_CMD_BLAST: // blast out the indicated frame (arg1 == 0 or 1, arg2 == 0 (load) / 1 (use existing buffer))
       seq_data.arg1 &= 1;
-      if (seq_data.arg2 == 1) {
+      if (seq_data.arg2 & 1) {
         // load into buffer arg1
         load_frame(seq_data.arg1, ((uint16_t)seq_data.frame_hi << 8) | seq_data.frame_lo);
       }

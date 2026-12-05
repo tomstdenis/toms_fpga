@@ -8,8 +8,8 @@
 #include <inttypes.h>
 #include <sys/time.h>
 
-// LEDs
-#define LEDS                 300
+static unsigned LEDS;
+static unsigned dev_ver;
 #define LED_MAX              4
 
 #define NET_CMD_VERSION      0x80       // reply with 1 byte paylen containing APP_VERSION
@@ -120,6 +120,33 @@ static int interrupt(unsigned net_dst, unsigned cmd)
         ++tries;
     }
     printf("\nFailed to send command.\n");
+    return -1;
+}
+
+static int read_version(unsigned net_dst)
+{
+    struct net_frame f;
+    int tries = 0;
+
+    // send version query
+    memset(&f, 0, sizeof f);
+    f.paylen = 1;
+    f.cmd    = NET_CMD_VERSION;
+
+    printf("Querying version from client 0x%02x", net_dst);
+    while (tries < 10) {
+        printf("."); fflush(stdout);
+        if (net_send_frame(&f, net_dst, 10) == 0) {
+            // parse reply
+            if (net_recv_frame(&f, 100) == 0) {
+                dev_ver = f.payload[0];
+                LEDS    = ((uint16_t)f.payload[1] << 8) | f.payload[2];
+                printf("\nVersion 0x%02x, LEDS = %u\n", dev_ver, LEDS);
+                return 0;
+            }
+        }
+        ++tries;
+    }
     return -1;
 }
 
