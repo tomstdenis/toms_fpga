@@ -183,6 +183,11 @@ static int write_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *bu
                 struct net_frame af;
                 // try to receive ack
                 if (net_recv_frame(&af, 100) == 0) {
+                    // compare contents
+                    if ((f.paylen != (plen + 3)) || memcmp(&f.payload[3], buf, plen)) {
+                        printf("\nReadback contents (%d vs %d) failed\n", f.paylen, plen + 3);
+                        return -1;
+                    }
                     printf("\nDone\n");
                 }
             }
@@ -372,6 +377,7 @@ int read_sequence(char *seq_file, unsigned net_dst)
 int main(int argc, char **argv)
 {
     uint32_t net_dst, index;
+    int r;
 
     if (argc < 4) {
         printf("loader /dev/tty${SERIAL} client_addr cmd [params]\n");
@@ -396,22 +402,23 @@ int main(int argc, char **argv)
         return -1;
     }
 
+    r = -1;
     if (!strcmp(argv[3], "write_frame")) { // write_frame fname index
         sscanf(argv[5], "%"SCNx32, &index);
-        write_frame(argv[4], net_dst, index);
+        r = write_frame(argv[4], net_dst, index);
     } else if (!strcmp(argv[3], "read_frame")) { // read_frame fname index
         sscanf(argv[5], "%"SCNx32, &index);
-        read_frame(argv[4], net_dst, index);
+        r = read_frame(argv[4], net_dst, index);
     } else if (!strcmp(argv[3], "write_sequence")) { // write_sequence fname
-        write_sequence(argv[4], net_dst);
+        r = write_sequence(argv[4], net_dst);
     } else if (!strcmp(argv[3], "read_sequence")) { // read_sequence fname
-        read_sequence(argv[4], net_dst);
+        r = read_sequence(argv[4], net_dst);
     } else if (!strcmp(argv[3], "reset")) { // reset
-        interrupt(net_dst, NET_CMD_RESET);
+        r = interrupt(net_dst, NET_CMD_RESET);
     } else if (!strcmp(argv[3], "resume")) { // resume
-        interrupt(net_dst, NET_CMD_RESUME);
+        r = interrupt(net_dst, NET_CMD_RESUME);
     } else {
         printf("Invalid command %s\n", argv[3]);
-        return -1;
     }
+    return r;
 }

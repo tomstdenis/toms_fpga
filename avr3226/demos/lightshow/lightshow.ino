@@ -200,7 +200,7 @@ void handle_programming(void)
         if (memcmp(tmpbuf, &nf.payload[3], len)) {
           // they differ so write and read back
           eeprom_write(EEPROM_PIN, addr, &nf.payload[3], len);
-          eeprom_read(EEPROM_PIN, addr, tmpbuf, len);
+          eeprom_read(EEPROM_PIN, addr, &nf.payload[3], len);
         }
 
         // send back the read data
