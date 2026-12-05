@@ -150,7 +150,7 @@ static int read_version(unsigned net_dst)
     return -1;
 }
 
-static int send_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *buf, unsigned len)
+static int write_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *buf, unsigned len)
 {
     struct net_frame f;
     int tries;
@@ -275,7 +275,7 @@ int write_frame(char *frame_file, unsigned net_dst, unsigned index)
     }
 
     // write it 
-    return send_eeprom(net_dst, index * LEDS * 3, frame, LEDS * 3);
+    return write_eeprom(net_dst, index * LEDS * 3, frame, LEDS * 3);
 }
 
 // read the formatted data from a frame slot and return it to a RGB hex file
@@ -333,7 +333,7 @@ int write_sequence(char *seq_file, unsigned net_dst)
     fclose(f);
 
     // write it 
-    return send_eeprom(net_dst, 128 * LEDS * 3, seq_data, 1024 * 8);
+    return write_eeprom(net_dst, 128 * LEDS * 3, seq_data, 1024 * 8);
 }
 
 int read_sequence(char *seq_file, unsigned net_dst)
