@@ -1,12 +1,12 @@
 00020000 ; load and blast out frame 0
 13000032 ; delay 500ms
-00020001 ; load and blast out frame 1
-13000032 ; delay 500ms
-00020002 ; load and blast out frame 2
-13000032 ; delay 500ms
-00020003 ; load and blast out frame 3
-13000032 ; delay 500ms
-0C000000 ; JMP 0
+01000100 ; rotate by 1 position
+00000000 ; blast out frame 0
+0C000001 ; JMP 1
+00000000
+00000000
+00000000
+00000000
 00000000
 00000000
 00000000
