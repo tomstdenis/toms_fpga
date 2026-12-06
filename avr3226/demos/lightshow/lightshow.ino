@@ -19,7 +19,8 @@
 #define LED_MAX              4
 
 // Sequence configuration
-#define SEQ_SZ               8          // sequence entry size
+#define SEQ_SZ               4          // sequence entry size
+#define SEQ_MAX              2048       // # of entries
 #define SEQ_REGS             8          // # of 16-bit registers
 #define SEQ_STACK_MAX        8          // upto 8 stack entries
 
@@ -29,25 +30,26 @@
 #define SEQ_JCC_JZ           0x02       // jump zero
 
 // Sequence opcodes
-#define SEQ_CMD_BLAST        0x00       // blast out the indicated frame indexed by arg1[0], using arg2[0] == 1 (load) / 0 (use existing buffer))
+#define SEQ_CMD_BLAST        0x00       // blast out the indicated frame indexed by arg1[0], using arg1[1] == 1 (load) / 0 (use existing buffer))
 #define SEQ_CMD_ROTATE       0x01       // rotate framebuffer indexed by arg1[0] by {arg1[1], arg2[7:0]} (capped at LEDS) positions
 #define SEQ_CMD_SHIFT        0x02       // shift frame buffer indexed by arg1[0] by {arg1[1], arg2[7:0]} (capped at LEDS) positions (inserts 0x00 bytes at start of array to fill missing positions)
-#define SEQ_CMD_REG_LDI      0x03       // load reg indexed by arg1[2:0] with value 13-bit sign extended {arg2[7:0], arg1[7:3]}
-#define SEQ_CMD_REG_ADD      0x04       // add to reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_SUB      0x05       // sub from reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_MUL      0x06       // mul into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+#define SEQ_CMD_REG_LDI      0x03       // load reg indexed by arg1[2:0] with value arg2/arg3
+#define SEQ_CMD_REG_ADD      0x04       // add to reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
+#define SEQ_CMD_REG_SUB      0x05       // sub from reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
+#define SEQ_CMD_REG_MUL      0x06       // mul into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
 #define SEQ_CMD_REG_SHR      0x07       // shr reg indexed by arg1[2:0] by arg2[3:0] bits to the right
-#define SEQ_CMD_REG_AND      0x08       // and into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_OR       0x09       // or into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
-#define SEQ_CMD_REG_XOR      0x0A       // xor into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+#define SEQ_CMD_REG_AND      0x08       // and into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
+#define SEQ_CMD_REG_OR       0x09       // or into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
+#define SEQ_CMD_REG_XOR      0x0A       // xor into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
 #define SEQ_CMD_REG_NOT      0x0B       // not into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3]
 #define SEQ_CMD_REG_JCC      0x0C       // jump to seqnext_hi/lo is reg indexed by arg1[2:0] on condition specified by arg1[5:3].  Otherwise go to next sequence
 #define SEQ_CMD_REG_LF       0x0D       // load LED frame from EEPROM using reg indexed by arg1[2:0] as the frame index (using bits [6:0] of the reg), into frame buffer selected by arg1[3]
 #define SEQ_CMD_REG_LD_F     0x0E       // load from frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], dst reg = arg1[6:4]
 #define SEQ_CMD_REG_ST_F     0x0F       // store to frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], src reg = arg1[6:4]
 #define SEQ_CMD_QUANT        0x10       // shift bytes in frame buffer indexed by arg1[0] six bits to the right, store in opposing frame
-#define SEQ_CMD_CALL         0x11       // call sequence point indexed by seqnext_hi/lo 
+#define SEQ_CMD_CALL         0x11       // call sequence point indexed by arg2/arg3
 #define SEQ_CMD_RET          0x12       // return from prior call
+#define SEQ_CMD_DELAY        0x13       // add 10ms * arg3 delay to end of sequence ex
 
 // Network commands
 #define NET_CMD_VERSION      0x80       // reply with 3 byte paylen containing APP_VERSION, hi8(LEDS), lo8(LEDS)
@@ -97,11 +99,7 @@ static struct {
     cmd,
     arg1,
     arg2,
-    frame_lo,
-    frame_hi,
-    seqnext_lo,
-    seqnext_hi,
-    delay_ms;
+    arg3;
 } seq_data;
 static uint16_t seq_reg[SEQ_REGS];
 static uint16_t seq_stack[SEQ_STACK_MAX];
@@ -187,9 +185,9 @@ void load_frame(uint8_t i, uint16_t frame) {
 
 void load_sequence(uint16_t seq)
 {
-  // cap to 1023 sequence entries
-  if (seq > 1023) {
-    seq = 1023;
+  // cap sequence entries
+  if (seq > (SEQ_MAX-1)) {
+    seq = SEQ_MAX-1;
   }
   uint32_t addr = (128UL * LEDS * 3) + (uint32_t)seq * sizeof(seq_data);
   eeprom_read(EEPROM_PIN, addr, (uint8_t *)&seq_data, sizeof seq_data);
@@ -264,25 +262,29 @@ void handle_programming(void)
 void handle_show(void)
 {
   uint32_t tgt;
-  int need_jump = 1, need_delay = 0;
+  int need_delay = 0;
+  uint16_t next_idx;
 
   // fetch the sequence
   load_sequence(seq_idx);
+  next_idx = (seq_idx + 1) & (SEQ_MAX - 1);
 
   // handle it
   switch (seq_data.cmd) {
-    case SEQ_CMD_BLAST: // blast out the indicated frame (arg1 == 0 or 1, arg2 == 0 (load) / 1 (use existing buffer))
-      need_delay     = 1;
-      seq_data.arg1 &= 1;
-      if (seq_data.arg2 & 1) {
+    case SEQ_CMD_BLAST: // blast out the indicated frame arg1[0], arg1[1] == 0 (load) / 1 (use existing buffer))
+      if (seq_data.arg1 & 2) {
         // load into buffer arg1
-        load_frame(seq_data.arg1, ((uint16_t)seq_data.frame_hi << 8) | seq_data.frame_lo);
+        load_frame(seq_data.arg1 & 1, ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3);
       }
-      blastWs2812Pb0(led_data[seq_data.arg1]);
+      blastWs2812Pb0(led_data[seq_data.arg1&1]);
+
+      // enforce a min 50 ms delay
+      need_delay    = 1;
+      seq_data.arg3 = 5;
       break;
     case SEQ_CMD_ROTATE: // rotate framebuffer indexed by arg1[0] by {arg1[1], arg2[7:0]} (capped at LEDS) positions
     {
-      uint16_t x, d, i;
+      uint16_t d, i;
 
       i = seq_data.arg1 & 1;
       d = ((((uint16_t)seq_data.arg1 & 2) << 8) | seq_data.arg2);
@@ -312,61 +314,61 @@ void handle_show(void)
       }
       break;
     }
-    case SEQ_CMD_REG_LDI: // load reg indexed by arg1[2:0] with value 13-bit sign extended {arg2[7:0], arg1[7:3]}
-      seq_reg[seq_data.arg1 & 7] = (((seq_data.arg1 >> 3) | ((uint16_t)seq_data.arg2 << 5)) ^ 0x1000) - 0x1000;
+    case SEQ_CMD_REG_LDI: // load reg indexed by arg1[2:0] with value 16-bit value arg2/arg3
+      seq_reg[seq_data.arg1 & 7] = ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       break;
-    case SEQ_CMD_REG_ADD: // add to reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+    case SEQ_CMD_REG_ADD: // add to reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
       if (seq_data.arg1 & 0x80) {
         // immediate
-        seq_reg[seq_data.arg1 & 7] += seq_data.arg2;
+        seq_reg[seq_data.arg1 & 7] += ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       } else {
         seq_reg[seq_data.arg1 & 7] += seq_reg[(seq_data.arg1 >> 3) & 7];
       }
       break;
-    case SEQ_CMD_REG_SUB: // sub from reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+    case SEQ_CMD_REG_SUB: // sub from reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
       if (seq_data.arg1 & 0x80) {
         // immediate
-        seq_reg[seq_data.arg1 & 7] -= seq_data.arg2;
+        seq_reg[seq_data.arg1 & 7] -= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       } else {
         seq_reg[seq_data.arg1 & 7] -= seq_reg[(seq_data.arg1 >> 3) & 7];
       }
       break;
-    case SEQ_CMD_REG_MUL: // mul into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+    case SEQ_CMD_REG_MUL: // mul into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
       if (seq_data.arg1 & 0x80) {
         // immediate
-        seq_reg[seq_data.arg1 & 7] *= seq_data.arg2;
+        seq_reg[seq_data.arg1 & 7] *= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       } else {
         seq_reg[seq_data.arg1 & 7] *= seq_reg[(seq_data.arg1 >> 3) & 7];
       }
       break;
-    case SEQ_CMD_REG_SHR: // shr reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+    case SEQ_CMD_REG_SHR: // shr reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
       if (seq_data.arg1 & 0x80) {
         // immediate
-        seq_reg[seq_data.arg1 & 7] >>= seq_data.arg2;
+        seq_reg[seq_data.arg1 & 7] >>= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       } else {
         seq_reg[seq_data.arg1 & 7] >>= seq_reg[(seq_data.arg1 >> 3) & 7] & 15;
       }
       break;
-    case SEQ_CMD_REG_AND: // and reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+    case SEQ_CMD_REG_AND: // and reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
       if (seq_data.arg1 & 0x80) {
         // immediate
-        seq_reg[seq_data.arg1 & 7] &= seq_data.arg2;
+        seq_reg[seq_data.arg1 & 7] &= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       } else {
         seq_reg[seq_data.arg1 & 7] &= seq_reg[(seq_data.arg1 >> 3) & 7];
       }
       break;
-    case SEQ_CMD_REG_OR: // or reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+    case SEQ_CMD_REG_OR: // or reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
       if (seq_data.arg1 & 0x80) {
         // immediate
-        seq_reg[seq_data.arg1 & 7] |= seq_data.arg2;
+        seq_reg[seq_data.arg1 & 7] |= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       } else {
         seq_reg[seq_data.arg1 & 7] |= seq_reg[(seq_data.arg1 >> 3) & 7];
       }
       break;
-    case SEQ_CMD_REG_XOR: // xor reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+    case SEQ_CMD_REG_XOR: // xor reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2/arg3
       if (seq_data.arg1 & 0x80) {
         // immediate
-        seq_reg[seq_data.arg1 & 7] ^= seq_data.arg2;
+        seq_reg[seq_data.arg1 & 7] ^= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       } else {
         seq_reg[seq_data.arg1 & 7] ^= seq_reg[(seq_data.arg1 >> 3) & 7];
       }
@@ -378,28 +380,20 @@ void handle_show(void)
       {
         uint32_t regval;
         regval    = seq_reg[seq_data.arg1 & 7];
-        need_jump = 0;
         switch ((seq_data.arg1 >> 3) & 7) {
           case SEQ_JCC_JMP:
-            seq_idx = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
+            next_idx = ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
             break;
           case SEQ_JCC_JNZ:
             if (regval) {
-              seq_idx = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
-            } else {
-              seq_idx = (seq_idx + 1) & 1023;
+              next_idx = ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
             }
             break;
           case SEQ_JCC_JZ:
             if (!regval) {
-              seq_idx = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
-            } else {
-              seq_idx = (seq_idx + 1) & 1023;
+              next_idx = ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
             }
             break;
-          default: // invalid jump condition
-            // just go to next opcode
-            seq_idx = (seq_idx + 1) & 1023;
         }
         break;
       }
@@ -435,35 +429,27 @@ void handle_show(void)
     }
     case SEQ_CMD_CALL: // call sequence point indexed by seqnext_hi/lo
       if (seq_sp < (SEQ_STACK_MAX - 1)) {
-        need_jump           = 0;
-        seq_stack[seq_sp++] = (seq_idx + 1) & 1023;
-        seq_idx             = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
+        seq_stack[seq_sp++] = (seq_idx + 1) & (SEQ_MAX-1);
+        next_idx            = ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       }
       break;
     case SEQ_CMD_RET:
       if (seq_sp) {
-        seq_idx   = seq_stack[--seq_sp];
-        need_jump = 0;
+        next_idx  = seq_stack[--seq_sp];
       }
+      break;
+    case SEQ_CMD_DELAY:
+      need_delay = 1;
       break;
     default:
       break;
   }
 
-  // move to next sequence point (only if not otherwise handled)
-  if (need_jump) {
-    if (seq_data.seqnext_hi == 0xFF && seq_data.seqnext_lo == 0xFF) {
-      // default is just move forward one step
-      seq_idx = (seq_idx + 1) & 1023;
-    } else {
-      // move to the requested one
-      seq_idx = (((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo) & 1023;
-    }
-  }
+  seq_idx = next_idx & (SEQ_MAX-1);
 
   // delay before next (if needed)
   if (need_delay) {
-    tgt = (uint32_t)millis() + 50 + (seq_data.delay_ms * 5);
+    tgt = (uint32_t)millis() + (seq_data.arg3 * 10);
     while (millis() < tgt) {
       if (net_recv_frame(&nf, 5) == 0) {
         progmode = 1;

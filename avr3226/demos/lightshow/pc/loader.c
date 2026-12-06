@@ -276,7 +276,10 @@ int write_frame(char *frame_file, unsigned net_dst, unsigned index)
 
     // read data in hex RGB format and store in GRB format for the LED string
     for (x = 0; x < LEDS; x++) {
-        fscanf(f, "%"SCNx32"\n", &data);
+		char buf[512];
+		memset(buf, 0, sizeof buf);
+		fgets(buf, sizeof(buf)-1, f);
+        sscanf(buf, "%"SCNx32, &data);
         frame[3*x+0] = (data >> 8) & 0xFF;
         frame[3*x+1] = (data >> 16) & 0xFF;
         frame[3*x+2] = data & 0xFF;
@@ -328,8 +331,8 @@ int read_frame(char *frame_file, unsigned net_dst, unsigned index)
 int write_sequence(char *seq_file, unsigned net_dst)
 {
     int y;
-    uint64_t x, data;
-    uint8_t seq_data[1024 * 8];
+    uint32_t x, data;
+    uint8_t seq_data[2048 * 4];
     FILE *f;
 
     f = fopen(seq_file, "r");
@@ -339,28 +342,31 @@ int write_sequence(char *seq_file, unsigned net_dst)
     }
 
     // read sequence data in
-    for (x = 0; x < 1024; x++) {
-        fscanf(f, "%"SCNx64"\n", &data);
-        for (y = 0; y < 8; y++) {
-            seq_data[x * 8 + y] = (data >> 56) & 0xFF;
+    for (x = 0; x < 2048; x++) {
+		char buf[512];
+		memset(buf, 0, sizeof buf);
+		fgets(buf, sizeof(buf)-1, f);
+        sscanf(buf, "%"SCNx32, &data);
+        for (y = 0; y < 4; y++) {
+            seq_data[x * 4 + y] = (data >> 24) & 0xFF;
             data              <<= 8;
         }
     }
     fclose(f);
 
     // write it 
-    return write_eeprom(net_dst, 128 * LEDS * 3, seq_data, 1024 * 8);
+    return write_eeprom(net_dst, 128 * LEDS * 3, seq_data, 2048 * 4);
 }
 
 int read_sequence(char *seq_file, unsigned net_dst)
 {
     int y;
-    uint64_t x, data;
-    uint8_t seq_data[1024 * 8];
+    uint32_t x, data;
+    uint8_t seq_data[2048 * 4];
     FILE *f;
 
     // read sequence
-    if (read_eeprom(net_dst, 128 * LEDS * 3, seq_data, 1024 * 8) < 0) {
+    if (read_eeprom(net_dst, 128 * LEDS * 3, seq_data, 2048 * 4) < 0) {
         return -1;
     }
 
@@ -371,10 +377,8 @@ int read_sequence(char *seq_file, unsigned net_dst)
     }
 
     // write out sequence memory
-    for (x = 0; x < 1024; x++) {
-        fprintf(f, "%02x%02x%02x%02x%02x%02x%02x%02x\n",
-            seq_data[x * 8 + 0], seq_data[x * 8 + 1], seq_data[x * 8 + 2], seq_data[x * 8 + 3], 
-            seq_data[x * 8 + 4], seq_data[x * 8 + 5], seq_data[x * 8 + 6], seq_data[x * 8 + 7]); 
+    for (x = 0; x < 2048; x++) {
+        fprintf(f, "%02x%02x%02x%02x\n", seq_data[x * 4 + 0], seq_data[x * 4 + 1], seq_data[x * 4 + 2], seq_data[x * 4 + 3]);
     }
     fclose(f);
 }
