@@ -10,13 +10,14 @@
 
 static unsigned LEDS;
 static unsigned dev_ver;
-#define LED_MAX              4
+#define LED_MAX              16
 
 #define NET_CMD_VERSION      0x80       // reply with 1 byte paylen containing APP_VERSION
 #define NET_CMD_WRITE_EEPROM 0x81       // [3 + buf_sz] packet: write a paylen-3 block to the 24-bit address at the start of the payload.  Must return with what was read from eeprom to verify
 #define NET_CMD_READ_EEPROM  0x82       // [3 + 1] packet: read from the 24-bit address at the start of the packet of the length stored in the next byte respond with 3 + data as response
 #define NET_CMD_RESUME       0x20       // switch back to show mode
-#define NET_CMD_RESET        0x21       // reset the show and resume 
+#define NET_CMD_RESET        0x21       // reset the show and resume
+#define NET_CMD_OFF          0x22       // turn LEDs off
 
 // include network code
 //#define NET_DEBUG
@@ -288,9 +289,7 @@ int write_frame(char *frame_file, unsigned net_dst, unsigned index)
 
     // cap it
     for (x = 0; x < 3 * LEDS; x++) {
-        if (frame[x] > LED_MAX) {
-            frame[x] = LED_MAX;
-        }
+		frame[x] >>= 4;
     }
 
     // write it 
@@ -479,6 +478,8 @@ int main(int argc, char **argv)
         r = interrupt(net_dst, NET_CMD_RESET);
     } else if (!strcmp(argv[3], "resume")) { // resume
         r = interrupt(net_dst, NET_CMD_RESUME);
+    } else if (!strcmp(argv[3], "off")) { // off
+        r = interrupt(net_dst, NET_CMD_OFF);
     } else {
         printf("Invalid command %s\n", argv[3]);
     }

@@ -16,7 +16,7 @@
 
 // LEDs
 #define LEDS                 300
-#define LED_MAX              4
+#define LED_MAX              16
 
 // Sequence configuration
 #define SEQ_SZ               4          // sequence entry size
@@ -57,6 +57,7 @@
 #define NET_CMD_READ_EEPROM  0x82       // [3 + 1] packet: read from the 24-bit address at the start of the packet of the length stored in the next byte respond with 3 + data as response
 #define NET_CMD_RESUME       0x20       // switch back to show mode
 #define NET_CMD_RESET        0x21       // reset the show and resume 
+#define NET_CMD_OFF          0x22       // use led_data[0] to turn off the LEDs.
 
 // support functions y'all gotta provide
 int net_read_available(void)
@@ -253,6 +254,10 @@ void handle_programming(void)
         nf.paylen = 3 + len;
         net_send_frame(&nf, nf.src_addr, 100);
         break;
+      case NET_CMD_OFF:
+        memset(&led_data[0], 0, sizeof led_data[0]);
+        blastWs2812Pb0(led_data[0]);
+        break;
       default:
         break;
     }
@@ -271,7 +276,7 @@ void handle_show(void)
 
   // handle it
   switch (seq_data.cmd) {
-    case SEQ_CMD_BLAST: // blast out the indicated frame arg1[0], arg1[1] == 0 (load) / 1 (use existing buffer))
+    case SEQ_CMD_BLAST: // blast out the indicated frame arg1[0], arg1[1] == 1 (load) / 0 (use existing buffer))
       if (seq_data.arg1 & 2) {
         // load into buffer arg1
         load_frame(seq_data.arg1 & 1, ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3);
@@ -287,7 +292,7 @@ void handle_show(void)
       uint16_t d, i;
 
       i = seq_data.arg1 & 1;
-      d = ((((uint16_t)seq_data.arg1 & 2) << 8) | seq_data.arg2);
+      d = ((((uint16_t)seq_data.arg1 & 2) << 7) | seq_data.arg2);
       if (d >= LEDS) {
         d = LEDS;
       }
@@ -301,7 +306,7 @@ void handle_show(void)
       uint16_t x, d, i;
 
       i = seq_data.arg1 & 1;
-      d = ((((uint16_t)seq_data.arg1 & 2) << 8) | seq_data.arg2);
+      d = ((((uint16_t)seq_data.arg1 & 2) << 7) | seq_data.arg2);
       if (d >= LEDS) {
         d = LEDS;
       }
