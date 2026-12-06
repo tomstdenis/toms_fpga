@@ -397,6 +397,9 @@ void handle_show(void)
               seq_idx = (seq_idx + 1) & 1023;
             }
             break;
+          default: // invalid jump condition
+            // just go to next opcode
+            seq_idx = (seq_idx + 1) & 1023;
         }
         break;
       }
