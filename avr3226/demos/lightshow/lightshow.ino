@@ -30,8 +30,8 @@
 
 // Sequence opcodes
 #define SEQ_CMD_BLAST        0x00       // blast out the indicated frame indexed by arg1[0], using arg2[0] == 1 (load) / 0 (use existing buffer))
-#define SEQ_CMD_ROTATE       0x01       // rotate framebuffer indexed by arg1[0] by {arg1[7], arg2[7:0]} (capped at 300) positions
-#define SEQ_CMD_SHIFT        0x02       // shift frame buffer indexed by arg1[0] by {arg1[7], arg2[7:0]} (capped at 300) positions (inserts 0x00 bytes at start of array to fill missing positions)
+#define SEQ_CMD_ROTATE       0x01       // rotate framebuffer indexed by arg1[0] by {arg1[1], arg2[7:0]} (capped at LEDS) positions
+#define SEQ_CMD_SHIFT        0x02       // shift frame buffer indexed by arg1[0] by {arg1[1], arg2[7:0]} (capped at LEDS) positions (inserts 0x00 bytes at start of array to fill missing positions)
 #define SEQ_CMD_REG_LDI      0x03       // load reg indexed by arg1[2:0] with value 13-bit sign extended {arg2[7:0], arg1[7:3]}
 #define SEQ_CMD_REG_ADD      0x04       // add to reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
 #define SEQ_CMD_REG_SUB      0x05       // sub from reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
@@ -134,6 +134,32 @@ void setup() {
   // setup show
   reset_show();
 }
+
+void array_reverse(uint8_t *buf, uint16_t len)
+{
+	uint16_t x, y;
+	uint8_t  t;
+	
+	x = 0; y = len - 1;
+	while (x < y) {
+		t = buf[x];
+		buf[x] = buf[y];
+		buf[y] = t;
+		++x;
+		--y;
+	}
+}
+
+void array_rotate(uint8_t *buf, uint16_t len, uint16_t d)
+{
+	d %= len;
+	if (d) {
+		array_reverse(buf, d);
+		array_reverse(&buf[d], len - d);
+		array_reverse(buf, len);
+	}
+}
+
 
 // sanity the frame to prevent overloads
 void sanity_frame(uint8_t i)
@@ -238,7 +264,7 @@ void handle_programming(void)
 void handle_show(void)
 {
   uint32_t tgt;
-  int need_jump = 1, need_delay = 1;
+  int need_jump = 1, need_delay = 0;
 
   // fetch the sequence
   load_sequence(seq_idx);
@@ -246,12 +272,176 @@ void handle_show(void)
   // handle it
   switch (seq_data.cmd) {
     case SEQ_CMD_BLAST: // blast out the indicated frame (arg1 == 0 or 1, arg2 == 0 (load) / 1 (use existing buffer))
+      need_delay     = 1;
       seq_data.arg1 &= 1;
       if (seq_data.arg2 & 1) {
         // load into buffer arg1
         load_frame(seq_data.arg1, ((uint16_t)seq_data.frame_hi << 8) | seq_data.frame_lo);
       }
       blastWs2812Pb0(led_data[seq_data.arg1]);
+      break;
+    case SEQ_CMD_ROTATE: // rotate framebuffer indexed by arg1[0] by {arg1[1], arg2[7:0]} (capped at LEDS) positions
+    {
+      uint16_t x, d, i;
+
+      i = seq_data.arg1 & 1;
+      d = ((((uint16_t)seq_data.arg1 & 2) << 8) | seq_data.arg2);
+      if (d >= LEDS) {
+        d = LEDS;
+      }
+      d *= 3;
+
+      array_rotate(&led_data[i][0], LEDS * 3, d);
+      break;
+    }
+    case SEQ_CMD_SHIFT: // shift frame buffer indexed by arg1[0] by {arg1[1], arg2[7:0]} (capped at LEDS) positions (inserts 0x00 bytes at start of array to fill missing positions)
+    {
+      uint16_t x, d, i;
+
+      i = seq_data.arg1 & 1;
+      d = ((((uint16_t)seq_data.arg1 & 2) << 8) | seq_data.arg2);
+      if (d >= LEDS) {
+        d = LEDS;
+      }
+      d *= 3;
+      for (x = 0; x < ((LEDS * 3) - d); x++) {
+        led_data[i][x] = led_data[i][x + d];
+      }
+      for (; x < (LEDS * 3); x++) {
+        led_data[i][x] = 0;
+      }
+      break;
+    }
+    case SEQ_CMD_REG_LDI: // load reg indexed by arg1[2:0] with value 13-bit sign extended {arg2[7:0], arg1[7:3]}
+      seq_reg[seq_data.arg1 & 7] = (((seq_data.arg1 >> 3) | ((uint16_t)seq_data.arg2 << 5)) ^ 0x1000) - 0x1000;
+      break;
+    case SEQ_CMD_REG_ADD: // add to reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] += seq_data.arg2;
+      } else {
+        seq_reg[seq_data.arg1 & 7] += seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_REG_SUB: // sub from reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] -= seq_data.arg2;
+      } else {
+        seq_reg[seq_data.arg1 & 7] -= seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_REG_MUL: // mul into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] *= seq_data.arg2;
+      } else {
+        seq_reg[seq_data.arg1 & 7] *= seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_REG_SHR: // shr reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] >>= seq_data.arg2;
+      } else {
+        seq_reg[seq_data.arg1 & 7] >>= seq_reg[(seq_data.arg1 >> 3) & 7] & 15;
+      }
+      break;
+    case SEQ_CMD_REG_AND: // and reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] &= seq_data.arg2;
+      } else {
+        seq_reg[seq_data.arg1 & 7] &= seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_REG_OR: // or reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] |= seq_data.arg2;
+      } else {
+        seq_reg[seq_data.arg1 & 7] |= seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_REG_XOR: // xor reg indexed by arg1[2:0], source is reg indexed by arg1[5:3] if arg1[7] is zero , otherwise unsigned operand is immediate in arg2
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] ^= seq_data.arg2;
+      } else {
+        seq_reg[seq_data.arg1 & 7] ^= seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_REG_NOT: // not into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3]
+      seq_reg[seq_data.arg1 & 7] = !seq_reg[(seq_data.arg1 >> 3) & 7];
+      break;
+    case SEQ_CMD_REG_JCC:       // jump to seqnext_hi/lo is reg indexed by arg1[2:0] on condition specified by arg1[5:3].  Otherwise go to next sequence
+      {
+        uint32_t regval;
+        regval    = seq_reg[seq_data.arg1 & 7];
+        need_jump = 0;
+        switch ((seq_data.arg1 >> 3) & 7) {
+          case SEQ_JCC_JMP:
+            seq_idx = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
+            break;
+          case SEQ_JCC_JNZ:
+            if (regval) {
+              seq_idx = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
+            } else {
+              seq_idx = (seq_idx + 1) & 1023;
+            }
+            break;
+          case SEQ_JCC_JZ:
+            if (!regval) {
+              seq_idx = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
+            } else {
+              seq_idx = (seq_idx + 1) & 1023;
+            }
+            break;
+        }
+        break;
+      }
+    case SEQ_CMD_REG_LF: // load LED frame from EEPROM using reg indexed by arg1[2:0] as the frame index (using bits [6:0] of the reg), into frame buffer selected by arg1[3]
+      load_frame((seq_data.arg1 >> 3) & 1, seq_reg[seq_data.arg1 & 7] & 0x7F);
+      break;
+    case SEQ_CMD_REG_LD_F:  // load from frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], dst reg = arg1[6:4]
+    {
+      uint32_t regval = seq_reg[seq_data.arg1 & 7];
+      if (regval >= (LEDS * 3)) {
+        regval = (LEDS * 3) - 1;
+      }
+      seq_reg[(seq_data.arg1 >> 4) & 7] = led_data[(seq_data.arg1 >> 3) & 1][regval];
+      break;
+    }
+    case SEQ_CMD_REG_ST_F: // store to frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], src reg = arg1[6:4]
+    {
+      uint32_t regval = seq_reg[seq_data.arg1 & 7];
+      if (regval >= (LEDS * 3)) {
+        regval = (LEDS * 3) - 1;
+      }
+      led_data[(seq_data.arg1 >> 3) & 1][regval] = seq_reg[(seq_data.arg1 >> 4) & 7];
+      break;
+    }
+    case SEQ_CMD_QUANT: // shift bytes in frame buffer indexed by arg1[0] six bits to the right, store in opposing frame
+    { 
+      uint32_t x, i;
+      i = seq_data.arg1 & 1;
+      for (x = 0; x < LEDS * 3; x++) {
+        led_data[i^1][x] = led_data[i][x] >> 6;
+      }
+      break;
+    }
+    case SEQ_CMD_CALL: // call sequence point indexed by seqnext_hi/lo
+      if (seq_sp < (SEQ_STACK_MAX - 1)) {
+        need_jump           = 0;
+        seq_stack[seq_sp++] = (seq_idx + 1) & 1023;
+        seq_idx             = ((uint16_t)seq_data.seqnext_hi << 8) | seq_data.seqnext_lo;
+      }
+      break;
+    case SEQ_CMD_RET:
+      if (seq_sp) {
+        seq_idx   = seq_stack[--seq_sp];
+        need_jump = 0;
+      }
       break;
     default:
       break;
