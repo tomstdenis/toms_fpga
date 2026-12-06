@@ -167,9 +167,6 @@ static int write_eeprom(unsigned net_dst, uint32_t addr, const unsigned char *bu
         // cap to network payload max
         unsigned plen = len;
         tries = 0;
-        if (plen > 32) {
-			plen = 32;
-		}
         if (plen > (NET_PAYLOAD_SZ - 3)) {
             plen = NET_PAYLOAD_SZ - 3;
         }
@@ -222,9 +219,6 @@ static int read_eeprom(unsigned net_dst, uint32_t addr, unsigned char *buf, unsi
         // cap to network payload max
         unsigned plen = len;
         tries = 0;
-        if (plen > 32) {
-			plen = 32;
-		}
         if (plen > (NET_PAYLOAD_SZ - 3)) {
             plen = NET_PAYLOAD_SZ - 3;
         }
