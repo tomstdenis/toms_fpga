@@ -224,21 +224,61 @@ class SeqFunction:
         arg1 = ((buf & 1) << 3) | idx_reg
         return self._emit(SEQ_CMD_REG_LF, arg1, 0, 0)
 
-    def ld_f(self, dst_reg: int, buf: int, offset_reg: int) -> int:
-        """SEQ_CMD_REG_LD_F (0x0E): dst_reg = led_data[buf][min(reg[offset_reg], LEDS*3 - 1)]."""
+    @staticmethod
+    def _split_imm16(addr: int) -> tuple[int, int]:
+        if not isinstance(addr, int) or isinstance(addr, bool) or not (0 <= addr <= 0xFFFF):
+            raise ValueError(f"Immediate address out of uint16 range: {addr!r}")
+        return (addr >> 8) & 0xFF, addr & 0xFF
+
+    def ld_f(
+        self,
+        dst_reg: int,
+        buf: int,
+        offset_reg: int | None = None,
+        *,
+        addr: int | None = None,
+    ) -> int:
+        """SEQ_CMD_REG_LD_F (0x0E): dst_reg = led_data[buf][min(eff_addr, LEDS*3 - 1)]."""
         dst_reg = self._check_reg(dst_reg)
         buf = self._check_buf(buf)
-        offset_reg = self._check_reg(offset_reg)
-        arg1 = ((dst_reg & 0x7) << 4) | ((buf & 1) << 3) | offset_reg
-        return self._emit(SEQ_CMD_REG_LD_F, arg1, 0, 0)
 
-    def st_f(self, buf: int, offset_reg: int, src_reg: int) -> int:
-        """SEQ_CMD_REG_ST_F (0x0F): led_data[buf][min(reg[offset_reg], LEDS*3 - 1)] = reg[src_reg]."""
+        if addr is not None and offset_reg is not None:
+            raise ValueError("Specify either offset_reg or addr, not both")
+        if addr is None and offset_reg is None:
+            raise ValueError("Must specify either offset_reg or addr")
+
+        base_arg1 = ((dst_reg & 0x7) << 4) | ((buf & 1) << 3)
+        if addr is not None:
+            arg2, arg3 = self._split_imm16(addr)
+            return self._emit(SEQ_CMD_REG_LD_F, 0x80 | base_arg1, arg2, arg3)
+
+        reg_idx = self._check_reg(offset_reg)
+        return self._emit(SEQ_CMD_REG_LD_F, base_arg1 | (reg_idx & 0x7), 0, 0)
+
+    def st_f(
+        self,
+        buf: int,
+        offset_reg: int | None,
+        src_reg: int,
+        *,
+        addr: int | None = None,
+    ) -> int:
+        """SEQ_CMD_REG_ST_F (0x0F): led_data[buf][min(eff_addr, LEDS*3 - 1)] = reg[src_reg]."""
         src_reg = self._check_reg(src_reg)
         buf = self._check_buf(buf)
-        offset_reg = self._check_reg(offset_reg)
-        arg1 = ((src_reg & 0x7) << 4) | ((buf & 1) << 3) | offset_reg
-        return self._emit(SEQ_CMD_REG_ST_F, arg1, 0, 0)
+
+        if addr is not None and offset_reg is not None:
+            raise ValueError("Specify either offset_reg or addr, not both")
+        if addr is None and offset_reg is None:
+            raise ValueError("Must specify either offset_reg or addr")
+
+        base_arg1 = ((src_reg & 0x7) << 4) | ((buf & 1) << 3)
+        if addr is not None:
+            arg2, arg3 = self._split_imm16(addr)
+            return self._emit(SEQ_CMD_REG_ST_F, 0x80 | base_arg1, arg2, arg3)
+
+        reg_idx = self._check_reg(offset_reg)
+        return self._emit(SEQ_CMD_REG_ST_F, base_arg1 | (reg_idx & 0x7), 0, 0)
 
     # --- Control Flow & Timing Opcodes ---
 

@@ -44,8 +44,8 @@
 #define SEQ_CMD_REG_NOT      0x0B       // not into reg indexed by arg1[2:0], source is reg indexed by arg1[5:3]
 #define SEQ_CMD_REG_JCC      0x0C       // jump to seqnext_hi/lo is reg indexed by arg1[2:0] on condition specified by arg1[5:3].  Otherwise go to next sequence
 #define SEQ_CMD_REG_LF       0x0D       // load LED frame from EEPROM using reg indexed by arg1[2:0] as the frame index (using bits [6:0] of the reg), into frame buffer selected by arg1[3]
-#define SEQ_CMD_REG_LD_F     0x0E       // load from frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], dst reg = arg1[6:4]
-#define SEQ_CMD_REG_ST_F     0x0F       // store to frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], src reg = arg1[6:4]
+#define SEQ_CMD_REG_LD_F     0x0E       // load from frame buffer using ... frame offset arg1[7] == 0 => reg==arg1[2:0] or arg2/arg3, frame buffer == arg1[3], dst reg = arg1[6:4]
+#define SEQ_CMD_REG_ST_F     0x0F       // store to frame buffer using ... frame offset arg1[7] == 0 => reg==arg1[2:0] or arg2/arg3, frame buffer == arg1[3], src reg = arg1[6:4]
 #define SEQ_CMD_QUANT        0x10       // shift bytes in frame buffer indexed by arg1[0] six bits to the right, store in opposing frame
 #define SEQ_CMD_CALL         0x11       // call sequence point indexed by arg2/arg3
 #define SEQ_CMD_RET          0x12       // return from prior call
@@ -405,9 +405,9 @@ void handle_show(void)
     case SEQ_CMD_REG_LF: // load LED frame from EEPROM using reg indexed by arg1[2:0] as the frame index (using bits [6:0] of the reg), into frame buffer selected by arg1[3]
       load_frame((seq_data.arg1 >> 3) & 1, seq_reg[seq_data.arg1 & 7] & 0x7F);
       break;
-    case SEQ_CMD_REG_LD_F:  // load from frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], dst reg = arg1[6:4]
+    case SEQ_CMD_REG_LD_F:  // load from frame buffer using ... frame offset arg1[7] == 0 => reg==arg1[2:0] or arg2/arg3, frame buffer == arg1[3], dst reg = arg1[6:4]
     {
-      uint32_t regval = seq_reg[seq_data.arg1 & 7];
+      uint32_t regval = (seq_data.arg1 & 0x80) ? (((uint16_t)seq_data.arg2 << 8) | seq_data.arg3) : seq_reg[seq_data.arg1 & 7];
       if (regval >= (LEDS * 3)) {
         regval = (LEDS * 3) - 1;
       }
@@ -416,7 +416,7 @@ void handle_show(void)
     }
     case SEQ_CMD_REG_ST_F: // store to frame buffer using ... frame offset reg==arg1[2:0], frame buffer == arg1[3], src reg = arg1[6:4]
     {
-      uint32_t regval = seq_reg[seq_data.arg1 & 7];
+      uint32_t regval = (seq_data.arg1 & 0x80) ? (((uint16_t)seq_data.arg2 << 8) | seq_data.arg3) : seq_reg[seq_data.arg1 & 7];
       if (regval >= (LEDS * 3)) {
         regval = (LEDS * 3) - 1;
       }
