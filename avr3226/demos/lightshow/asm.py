@@ -341,7 +341,7 @@ def write_hex_file(
             f.write(f"{word:08x}\n")
 
 if __name__ == "__main__":
-    ledkeep = 150             # number of LEDs to keep active
+    ledkeep = 220             # number of LEDs to keep active
 
     # construct a demo which:
     # 1. loads frame 1 into buffer 0
