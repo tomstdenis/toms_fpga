@@ -527,7 +527,7 @@ def prog_ledkeep(ledkeep: int) -> SeqFunction:
     app.blast(buf=1, load=0, frame=0)
     app.delay_10ms(50)
     app.jmp("demotop")
-    return app;
+    return app
 
 # routine to compute the LED offset (NOT BYTE!!!) for an X * Y strip using columns Y tall that zig tag
 # column 0 goes down (increasing Y), column 1 goes up (decreasing Y), etc.
@@ -548,7 +548,7 @@ def prog_gridtooff(Y: int) -> SeqFunction:
     app.sub(dst=2, src_reg=1)                       # r2 = Y - y
     app.sub(dst=2, imm=1)                           # r2 = Y - y - 1
     # now add x*Y
-    app.label("addx");
+    app.label("addx")
     app.push(reg=3)                                 # push r3
     app.mov(dst_reg=3,src_reg=0)                    # r3 = r0
     app.mul(dst=3, imm=Y)                           # r3 = r0 * Y
@@ -556,7 +556,7 @@ def prog_gridtooff(Y: int) -> SeqFunction:
     app.pop(reg=3)                                  # pop r3
     # done
     app.ret()                                       # ret
-    return app;
+    return app
 
 # plot a 222 starting at a given LED offset
 # r2 = LED offset, r3 == RGB222
@@ -631,5 +631,5 @@ if __name__ == "__main__":
     grid_app    = prog_gridtooff(4)
     plot222_app = prog_plot222()
     program, symbols = link_functions([main, grid_app, plot222_app])
-    print(f"Program is {len(program)} opcodes long.\n")
+    print(f"Program is {len(program)} of 2048 opcodes ({len(program)*100.0/2048.0} %) long.\n")
     write_hex_file("sequence_2048.hex", program)
