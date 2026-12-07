@@ -531,7 +531,7 @@ def prog_ledkeep(ledkeep: int) -> SeqFunction:
 
 # routine to compute the LED offset (NOT BYTE!!!) for an X * Y strip using columns Y tall that zig tag
 # column 0 goes down (increasing Y), column 1 goes up (decreasing Y), etc.
-# r0=x, r1=y => r2 == offset
+# r0=x, r1=y ===> r2 == offset
 def prog_gridtooff(Y: int) -> SeqFunction:
     app = SeqFunction("gridtooff")
 
