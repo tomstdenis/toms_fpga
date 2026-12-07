@@ -428,9 +428,10 @@ class SeqFunction:
 
         out = list(self._words)
         for fixup in self._fixups:
-            if fixup.target not in symbol_table:
+            key = fixup.target if fixup.target in symbol_table else fixup.target.removeprefix(f"{self.name}_")
+            if key not in symbol_table:
                 raise KeyError(f"Unresolved label '{fixup.target}' in function '{self.name}'")
-            addr = symbol_table[fixup.target] & (SEQ_MAX - 1)
+            addr = symbol_table[key] & (SEQ_MAX - 1)
             word = out[fixup.inst_index]
             out[fixup.inst_index] = (word & 0xFFFF0000) | addr
         return out
@@ -485,9 +486,8 @@ def write_hex_file(
         for word in padded:
             f.write(f"{word:08x}\n")
 
-if __name__ == "__main__":
-    ledkeep = 220             # number of LEDs to keep active
-
+# demo loop that keeps "ledkeep" LEDs activated out of the LEDS total
+def prog_ledkeep(ledkeep: int) -> SeqFunction:
     # construct a demo which:
     # 1. loads frame 1 into buffer 0
     # 2. rotates buffer 0 by 1
@@ -527,7 +527,109 @@ if __name__ == "__main__":
     app.blast(buf=1, load=0, frame=0)
     app.delay_10ms(50)
     app.jmp("demotop")
-    
-    program, symbols = link_functions([app])
+    return app;
+
+# routine to compute the LED offset (NOT BYTE!!!) for an X * Y strip using columns Y tall that zig tag
+# column 0 goes down (increasing Y), column 1 goes up (decreasing Y), etc.
+# r0=x, r1=y => r2 == offset
+def prog_gridtooff(Y: int) -> SeqFunction:
+    app = SeqFunction("gridtooff")
+
+    # basically we're doing r0 * Y + (r0&1 ? Y - y - 1 : y)
+    app.mov(dst_reg=2, src_reg=0)                   # r2 = r0
+    app.and_(dst=2, imm=1)                          # r2 = r2 & 1
+    app.jnz(reg=2, target="gridrev")                # jnz r2,gridrev 
+    # x is even so r2 = y
+    app.mov(dst_reg=2, src_reg=1)                   # r2 = r1
+    app.jmp(target="addx")                          # jmp addx
+    # x is odd so r2 = Y - y - 1
+    app.label("gridrev")
+    app.ldi(reg=2, val=Y)                           # r2 = Y
+    app.sub(dst=2, src_reg=1)                       # r2 = Y - y
+    app.sub(dst=2, imm=1)                           # r2 = Y - y - 1
+    # now add x*Y
+    app.label("addx");
+    app.push(reg=3)                                 # push r3
+    app.mov(dst_reg=3,src_reg=0)                    # r3 = r0
+    app.mul(dst=3, imm=Y)                           # r3 = r0 * Y
+    app.add(dst=2, src_reg=3)                       # r2 = r2 + r3
+    app.pop(reg=3)                                  # pop r3
+    # done
+    app.ret()                                       # ret
+    return app;
+
+# plot a 222 starting at a given LED offset
+# r2 = LED offset, r3 == RGB222
+def prog_plot222() -> SeqFunction:
+    app = SeqFunction("plot222")
+
+    # save the colour and offset
+    app.push(reg=2)                                 # push r2
+    app.push(reg=3)                                 # push r3
+
+    # multiply r2 by 3 initially to get byte offset
+    app.mul(dst=2, imm=3)                           # r2 = r2 * 3
+
+    # strip out G value from RGB
+    app.shr(dst=3, imm=2)                           # r3 = r3 >> 2
+    app.and_(dst=3, imm=3)                          # r3 = r3 & 3
+    app.mul(dst=3, imm=8)                           # r3 = r3 * 8 (scale to out of 32)
+    app.st_f(buf=1, offset_reg=2, src_reg=3)        # led_data[1][r2] = r3
+    app.add(dst=2, imm=1)                           # r2 = r2 + 1
+    app.ld_s(dst_reg=3, depth=1)                    # r3 = STACK[SP-1] ( the last pushed value which is the colour )
+
+    # strip out R value from RGB
+    app.shr(dst=3, imm=4)                           # r3 = r3 >> 4
+    app.and_(dst=3, imm=3)                          # r3 = r3 & 3
+    app.mul(dst=3, imm=8)                           # r3 = r3 * 8 (scale to out of 32)
+    app.st_f(buf=1, offset_reg=2, src_reg=3)        # led_data[1][r2] = r3
+    app.add(dst=2, imm=1)                           # r2 = r2 + 1
+    app.ld_s(dst_reg=3, depth=1)                    # r3 = STACK[SP-1] ( the last pushed value which is the colour )
+
+    # strip out B value from RGB
+    app.and_(dst=3, imm=3)                          # r3 = r3 & 3
+    app.mul(dst=3, imm=8)                           # r3 = r3 * 8 (scale to out of 32)
+    app.st_f(buf=1, offset_reg=2, src_reg=3)        # led_data[1][r2] = r3
+    app.add(dst=2, imm=1)                           # r2 = r2 + 1
+
+    # restore regs
+    app.pop(reg=3)                                  # pop r3
+    app.pop(reg=2)                                  # pop r2
+    app.ret()
+    return app
+
+if __name__ == "__main__":
+    #app = prog_ledkeep(220)
+
+    main = SeqFunction("main")
+
+    main.ldi(reg=0, val=0)                          # r0 = 0
+    main.ldi(reg=1, val=0)                          # r1 = 0
+    main.label("top")
+
+    # increment y and reduce mod 4
+    main.add(dst=1, imm=1)                          # r1 = r1 + 1
+    main.and_(dst=1, imm=3)                         # r1 = r1 & 3
+    main.jnz(reg=1,target="drawpixel")              # jnz r1, drawpixel
+
+    # y == 0 so increment x mod 12
+    main.add(dst=0, imm=1)                          # r0 = r0 + 1
+    main.mod(dst_reg=0,imm=12)                      # r0 = r0 % 12
+
+    # plot to yellow to (r0,r1)
+    main.label("drawpixel")
+    main.call("gridtooff")                          # call gridtooff, now r2 = LED offset
+    main.ldi(reg=3, val=60)                         # r3 = 60 (yellow)
+    main.call("plot222")
+    main.blast(buf=1, load=False, frame=0)          # blast out buffer 1
+
+    # now plot black to it to erase it
+    main.ldi(reg=3, val=0)                          # r3 = 0 (black)
+    main.call("plot222")
+    main.jmp(target="top")                          # jmp top
+
+    grid_app    = prog_gridtooff(4)
+    plot222_app = prog_plot222()
+    program, symbols = link_functions([main, grid_app, plot222_app])
     print(f"Program is {len(program)} opcodes long.\n")
     write_hex_file("sequence_2048.hex", program)

@@ -1,3 +1,4 @@
+
 // APP version
 #define APP_VERSION          0x01
 
@@ -8,14 +9,16 @@
 #include "memory.h"
 #include "ws2812pb0.h"
 
-// our hc-12 network addr (change per deployment ... probably do something local EEPROM like in the future)
-#define OUR_NET_ADDR         0x01
+// Serial networking....
+#define OUR_NET_ADDR         0x01       // CONFIG (0x00 is the programmer)
+#define NET_DEVICE           Serial     // CONFIG (Serial1 is what the HC12 would use)
+
+// LEDs
+#define LEDS                 (4*12)     // CONFIG # of LEDs
+#define LED_MAX              32         
 
 // EEPROM CS pin
 #define EEPROM_PIN           13 // PC3
-// LEDs
-#define LEDS                 300
-#define LED_MAX              32
 
 // Sequence configuration
 #define SEQ_SZ               4          // sequence entry size
@@ -69,15 +72,15 @@
 // support functions y'all gotta provide
 int net_read_available(void)
 {
-  return Serial1.available() ? 1 : 0;
+  return NET_DEVICE.available() ? 1 : 0;
 }
 
 int net_read_byte(void)                 // read byte (-1 on error)
 {
   uint32_t tgt = (uint32_t)millis() + 10;   // wait upto 10ms to read a serial byte
   while (millis() < tgt) {
-    if (Serial1.available()) {
-      return Serial1.read();
+    if (NET_DEVICE.available()) {
+      return NET_DEVICE.read();
     }
   }
   return -1;
@@ -85,7 +88,7 @@ int net_read_byte(void)                 // read byte (-1 on error)
 
 int net_write_byte(const int x)         // write a byte (-1 on error)
 {
-  return Serial1.write((uint8_t)x);
+  return NET_DEVICE.write((uint8_t)x);
 }
 
 unsigned long net_millis(void)          // millisecond counter
@@ -134,7 +137,7 @@ void setup() {
   setup_Ws2812Pb0();
 
   // init networking
-  Serial1.begin(9600);
+  NET_DEVICE.begin(9600);
   net_addr = OUR_NET_ADDR;
 
   // setup show
