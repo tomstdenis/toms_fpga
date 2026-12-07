@@ -351,30 +351,34 @@ if __name__ == "__main__":
     # 5. Blasts out buffer 1
     # 6. Delays 500 ms
     # 7. jumps to step 2
-    
+
     app = SeqFunction("main")
     # demo that loads a frame and truncates the string (if you don't want the full LED string showing)
     app.blast(0, 1, 0)
+
+    # zero the entire second buffer
+    app.ldi(0, 0)             #r0 = 0
+    app.ldi(1, LEDS * 3)      #r1 = LED bytes
+    app.ldi(2, 0)             #r2 = 0
+    app.label("zerobuf")
+    app.st_f(buf=1, offset_reg=0, src_reg=2) # led_data[1][r0] = r2
+    app.add(0, imm=1)         #r0 = r0 + 1
+    app.sub(1, imm=1)         #r1 = r1 - 1
+    app.jnz(1, "zerobuf")     #jnz r1, zerobuff
+    
+    # demo loop starts here
     app.label("demotop")      #demotop
     app.rotate(0, 1)          #rotate string by 1
     app.ldi(0, 0)             # r0 = 0
     app.ldi(1, 3*ledkeep)     # r1 = 3*ledkeep, number of LEDS to keep
-    app.ldi(2, 3*(LEDS-ledkeep))   # r2 = 3*LEDS, the entire array
     # loop
     app.label("topcopy")
     # load 
-    app.ld_f(dst_reg=3, buf=0, offset_reg=0) # r3 == led_data[0][r0]
-    app.st_f(buf=1, offset_reg=0, src_reg=3) # led_data[1][r0] = r3
+    app.ld_f(dst_reg=2, buf=0, offset_reg=0) # r2 == led_data[0][r0]
+    app.st_f(buf=1, offset_reg=0, src_reg=2) # led_data[1][r0] = r2
     app.add(0, imm=1)        # r0 = r0 + 1
     app.sub(1, imm=1)        # r1 = r1 - 1
     app.jnz(1, "topcopy")    # jnz r1, topcopy
-    # zero rest
-    app.ldi(3, 0)            # r3 = 0
-    app.label("topzero")
-    app.st_f(buf=1, offset_reg=0, src_reg=3)  # led_data[1][r0] = r3
-    app.add(0, imm=1)        # r0 = r0 + 1
-    app.sub(2, imm=1)        # r2 = r2 - 1
-    app.jnz(2, "topzero")    # jnz r2, topzero
     app.blast(buf=1, load=0, frame=0)
     app.delay_10ms(50)
     app.jmp("demotop")
