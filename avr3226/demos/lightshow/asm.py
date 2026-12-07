@@ -33,6 +33,14 @@ SEQ_CMD_QUANT = 0x10
 SEQ_CMD_CALL = 0x11
 SEQ_CMD_RET = 0x12
 SEQ_CMD_DELAY = 0x13
+SEQ_CMD_REG_PUSH = 0x14
+SEQ_CMD_REG_POP = 0x15
+SEQ_CMD_REG_MOV = 0x16
+SEQ_CMD_REG_DIV = 0x17
+SEQ_CMD_REG_MOD = 0x18
+SEQ_CMD_ALLOC_S = 0x19
+SEQ_CMD_REG_LD_S = 0x1A
+SEQ_CMD_REG_ST_S = 0x1B
 
 Target = Union[int, str]
 
@@ -306,8 +314,105 @@ class SeqFunction:
         """SEQ_CMD_DELAY (0x13): delay (units & 0xFF) * 10 ms."""
         return self._emit(SEQ_CMD_DELAY, 0, 0, units & 0xFF)
 
-    # --- Linking & Emission ---
+    def push(self, reg: int) -> int:
+        """SEQ_CMD_REG_PUSH (0x14): push 16-bit reg[reg & 7] onto VM stack."""
+        reg = self._check_reg(reg)
+        return self._emit(SEQ_CMD_REG_PUSH, reg & 0x7, 0, 0)
 
+    def pop(self, reg: int) -> int:
+        """SEQ_CMD_REG_POP (0x15): pop 16-bit value from VM stack into reg[reg & 7]."""
+        reg = self._check_reg(reg)
+        return self._emit(SEQ_CMD_REG_POP, reg & 0x7, 0, 0)
+
+    def mov(self, dst_reg: int, src_reg: int) -> int:
+        """SEQ_CMD_REG_MOV (0x16): reg[dst_reg & 7] = reg[src_reg & 7]."""
+        dst_reg = self._check_reg(dst_reg)
+        src_reg = self._check_reg(src_reg)
+        arg1 = ((src_reg & 0x7) << 3) | (dst_reg & 0x7)
+        return self._emit(SEQ_CMD_REG_MOV, arg1, 0, 0)
+
+    def div(
+        self,
+        dst_reg: int,
+        src_reg: int | None = None,
+        *,
+        imm: int | None = None,
+    ) -> int:
+        """SEQ_CMD_REG_DIV: reg[dst] /= src_reg or uint16 imm."""
+        dst_reg = self._check_reg(dst_reg)
+        if imm is not None and src_reg is not None:
+            raise ValueError("Specify either src_reg or imm, not both")
+        if imm is None and src_reg is None:
+            raise ValueError("Must specify either src_reg or imm")
+
+        if imm is not None:
+            if not isinstance(imm, int) or isinstance(imm, bool) or not (0 <= imm <= 0xFFFF):
+                raise ValueError(f"Immediate out of uint16 range: {imm!r}")
+            arg1 = 0x80 | (dst_reg & 0x7)
+            return self._emit(SEQ_CMD_REG_DIV, arg1, (imm >> 8) & 0xFF, imm & 0xFF)
+
+        src_idx = self._check_reg(src_reg)
+        arg1 = ((src_idx & 0x7) << 3) | (dst_reg & 0x7)
+        return self._emit(SEQ_CMD_REG_DIV, arg1, 0, 0)
+
+    def mod(
+        self,
+        dst_reg: int,
+        src_reg: int | None = None,
+        *,
+        imm: int | None = None,
+    ) -> int:
+        """SEQ_CMD_REG_MOD: reg[dst] %= src_reg or uint16 imm."""
+        dst_reg = self._check_reg(dst_reg)
+        if imm is not None and src_reg is not None:
+            raise ValueError("Specify either src_reg or imm, not both")
+        if imm is None and src_reg is None:
+            raise ValueError("Must specify either src_reg or imm")
+
+        if imm is not None:
+            if not isinstance(imm, int) or isinstance(imm, bool) or not (0 <= imm <= 0xFFFF):
+                raise ValueError(f"Immediate out of uint16 range: {imm!r}")
+            arg1 = 0x80 | (dst_reg & 0x7)
+            return self._emit(SEQ_CMD_REG_MOD, arg1, (imm >> 8) & 0xFF, imm & 0xFF)
+
+        src_idx = self._check_reg(src_reg)
+        arg1 = ((src_idx & 0x7) << 3) | (dst_reg & 0x7)
+        return self._emit(SEQ_CMD_REG_MOD, arg1, 0, 0)
+
+    @staticmethod
+    def _check_u8(val: int, name: str) -> int:
+        if not isinstance(val, int) or isinstance(val, bool) or not (0 <= val <= 0xFF):
+            raise ValueError(f"{name} out of uint8 range (0..255): {val!r}")
+        return val
+
+    def alloc_s(self, count: int) -> int:
+        """SEQ_CMD_ALLOC_S (arg1[0] = 1): allocate `count` (0..255) entries on VM stack."""
+        count = self._check_u8(count, "count")
+        return self._emit(SEQ_CMD_ALLOC_S, 1, count, 0)
+
+    def free_s(self, count: int) -> int:
+        """SEQ_CMD_ALLOC_S (arg1[0] = 0): free `count` (0..255) entries from VM stack."""
+        count = self._check_u8(count, "count")
+        return self._emit(SEQ_CMD_ALLOC_S, 0, count, 0)
+
+    def ld_s(self, dst_reg: int, depth: int) -> int:
+        """SEQ_CMD_REG_LD_S: reg[dst_reg & 7] = stack[sp - depth] (1 = top of stack)."""
+        dst_reg = self._check_reg(dst_reg)
+        depth = self._check_u8(depth, "depth")
+        if depth == 0:
+            raise ValueError("depth=0 would read seq_stack[seq_sp] above top of stack")
+        return self._emit(SEQ_CMD_REG_LD_S, dst_reg & 0x7, depth, 0)
+
+    def st_s(self, depth: int, src_reg: int) -> int:
+        """SEQ_CMD_REG_ST_S: stack[sp - depth] = reg[src_reg & 7] (1 = top of stack)."""
+        src_reg = self._check_reg(src_reg)
+        depth = self._check_u8(depth, "depth")
+        if depth == 0:
+            raise ValueError("depth=0 would write seq_stack[seq_sp] above top of stack")
+        return self._emit(SEQ_CMD_REG_ST_S, src_reg & 0x7, depth, 0)
+
+
+    # --- Linking & Emission ---
     def resolve(
         self,
         base_addr: Optional[int] = None,

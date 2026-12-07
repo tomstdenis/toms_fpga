@@ -13,7 +13,6 @@
 
 // EEPROM CS pin
 #define EEPROM_PIN           13 // PC3
-
 // LEDs
 #define LEDS                 300
 #define LED_MAX              32
@@ -22,7 +21,7 @@
 #define SEQ_SZ               4          // sequence entry size
 #define SEQ_MAX              2048       // # of entries
 #define SEQ_REGS             8          // # of 16-bit registers
-#define SEQ_STACK_MAX        8          // upto 8 stack entries
+#define SEQ_STACK_MAX        256        // upto 256 stack entries
 
 // Jump condition codes
 #define SEQ_JCC_JMP          0x00       // uncoditional jump
@@ -50,6 +49,14 @@
 #define SEQ_CMD_CALL         0x11       // call sequence point indexed by arg2/arg3
 #define SEQ_CMD_RET          0x12       // return from prior call
 #define SEQ_CMD_DELAY        0x13       // add 10ms * arg3 delay to end of sequence ex
+#define SEQ_CMD_REG_PUSH     0x14       // push reg indexed by arg1[2:0]
+#define SEQ_CMD_REG_POP      0x15       // pop reg indexed by arg1[2:0]
+#define SEQ_CMD_REG_MOV      0x16       // mov reg indexed by arg1[5:3] into reg indexed by arg1[2:0]
+#define SEQ_CMD_REG_DIV      0x17       // divide reg indexed by arg1[2:0] by reg indexed by arg1[5:3] store quotient in arg1[2:0] reg
+#define SEQ_CMD_REG_MOD      0x18       // divide reg indexed by arg1[2:0] by reg indexed by arg1[5:3] store remainder in arg1[2:0] reg
+#define SEQ_CMD_ALLOC_S      0x19       // allocate/free (controlled by arg1[0], 0 == free, 1 == alloc) arg2[7:0] entries on the stack
+#define SEQ_CMD_REG_LD_S     0x1A       // store stack[sp - arg2] into reg indexed by arg1[2:0]
+#define SEQ_CMD_REG_ST_S     0x1B       // Store reg indexed by arg1[2:0] into stack[sp - arg2]
 
 // Network commands
 #define NET_CMD_VERSION      0x80       // reply with 3 byte paylen containing APP_VERSION, hi8(LEDS), lo8(LEDS)
@@ -104,7 +111,7 @@ static struct {
 } seq_data;
 static uint16_t seq_reg[SEQ_REGS];
 static uint16_t seq_stack[SEQ_STACK_MAX];
-static uint8_t  seq_sp;
+static uint16_t seq_sp;
 
 void reset_show(void)
 {
@@ -134,7 +141,20 @@ void setup() {
   reset_show();
 }
 
-void array_reverse(uint8_t *buf, uint16_t len)
+static uint16_t pop(void) {
+  if (seq_sp) {
+    return seq_stack[--seq_sp];
+  }
+  return 0;
+}
+
+static void push(uint16_t v) {
+  if (seq_sp < SEQ_STACK_MAX) {
+    seq_stack[seq_sp++] = v;
+  }
+}
+
+static void array_reverse(uint8_t *buf, uint16_t len)
 {
 	uint16_t x, y;
 	uint8_t  t;
@@ -149,7 +169,7 @@ void array_reverse(uint8_t *buf, uint16_t len)
 	}
 }
 
-void array_rotate(uint8_t *buf, uint16_t len, uint16_t d)
+static void array_rotate(uint8_t *buf, uint16_t len, uint16_t d)
 {
 	d %= len;
 	if (d) {
@@ -161,7 +181,7 @@ void array_rotate(uint8_t *buf, uint16_t len, uint16_t d)
 
 
 // sanity the frame to prevent overloads
-void sanity_frame(uint8_t i)
+static void sanity_frame(uint8_t i)
 {
   uint16_t x;
   for (x = 0; x < (LEDS * 3); x++) {
@@ -171,7 +191,7 @@ void sanity_frame(uint8_t i)
   }
 }
 
-void load_frame(uint8_t i, uint16_t frame) {
+static void load_frame(uint8_t i, uint16_t frame) {
   // cap to 127 frames
   if (frame > 127) {
     frame = 127;
@@ -184,7 +204,7 @@ void load_frame(uint8_t i, uint16_t frame) {
   sanity_frame(i);
 }
 
-void load_sequence(uint16_t seq)
+static void load_sequence(uint16_t seq)
 {
   // cap sequence entries
   if (seq > (SEQ_MAX-1)) {
@@ -194,7 +214,7 @@ void load_sequence(uint16_t seq)
   eeprom_read(EEPROM_PIN, addr, (uint8_t *)&seq_data, sizeof seq_data);
 }
 
-void handle_programming(void)
+static void handle_programming(void)
 {
   uint32_t addr;
   uint8_t len;
@@ -264,7 +284,7 @@ void handle_programming(void)
   }
 }
 
-void handle_show(void)
+static void handle_show(void)
 {
   uint32_t tgt;
   int need_delay = 0;
@@ -433,18 +453,62 @@ void handle_show(void)
       break;
     }
     case SEQ_CMD_CALL: // call sequence point indexed by seqnext_hi/lo
-      if (seq_sp < (SEQ_STACK_MAX - 1)) {
-        seq_stack[seq_sp++] = (seq_idx + 1) & (SEQ_MAX-1);
-        next_idx            = ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
-      }
+      push((seq_idx + 1) & (SEQ_MAX-1));
+      next_idx = ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
       break;
     case SEQ_CMD_RET:
-      if (seq_sp) {
-        next_idx  = seq_stack[--seq_sp];
-      }
+      next_idx = pop();
       break;
     case SEQ_CMD_DELAY:
       need_delay = 1;
+      break;
+    case SEQ_CMD_REG_PUSH: // push reg indexed by arg1[2:0]
+      push(seq_reg[seq_data.arg1 & 7]);
+      break;
+    case SEQ_CMD_REG_POP: // pop reg indexed by arg1[2:0]
+      seq_reg[seq_data.arg1 & 7] = pop();
+      break;
+    case SEQ_CMD_REG_MOV: // mov reg indexed by arg1[5:3] into reg indexed by arg1[2:0]
+      seq_reg[seq_data.arg1 & 7] = seq_reg[(seq_data.arg1 >> 3) & 7];
+      break;
+    case SEQ_CMD_REG_DIV: // divide reg indexed by arg1[2:0] by reg indexed by arg1[5:3] (or imm in arg2/arg3 if arg1[7] is set) store quotient in arg1[2:0] reg
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] /= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
+      } else {
+        seq_reg[seq_data.arg1 & 7] /= seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_REG_MOD: // divide reg indexed by arg1[2:0] by reg indexed by arg1[5:3] (or imm in arg2/arg3 if arg1[7] is set) store remainder in arg1[2:0] reg
+      if (seq_data.arg1 & 0x80) {
+        // immediate
+        seq_reg[seq_data.arg1 & 7] %= ((uint16_t)seq_data.arg2 << 8) | seq_data.arg3;
+      } else {
+        seq_reg[seq_data.arg1 & 7] %= seq_reg[(seq_data.arg1 >> 3) & 7];
+      }
+      break;
+    case SEQ_CMD_ALLOC_S: // allocate/free (controlled by arg1[0], 0 == free, 1 == alloc) arg2[7:0] entries on the stack
+      if (seq_data.arg1 & 1) {
+        // allocate
+        if ((seq_sp + seq_data.arg2) <= SEQ_STACK_MAX) {
+          seq_sp += seq_data.arg2;
+        }
+      } else {
+        // free
+        if (seq_sp >= seq_data.arg2) {
+          seq_sp -= seq_data.arg2;
+        }
+      }
+      break;
+    case SEQ_CMD_REG_LD_S: // store stack[sp - arg2] into reg indexed by arg1[2:0]
+      if (seq_sp >= seq_data.arg2) {
+        seq_reg[seq_data.arg1 & 7] = seq_stack[seq_sp - seq_data.arg2];
+      }
+      break;
+    case SEQ_CMD_REG_ST_S: // Store reg indexed by arg1[2:0] into stack[sp - arg2]
+      if (seq_sp >= seq_data.arg2) {
+        seq_stack[seq_sp - seq_data.arg2] = seq_reg[seq_data.arg1 & 7];
+      }
       break;
     default:
       break;
