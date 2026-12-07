@@ -47,11 +47,11 @@ int main(int argc, char **argv)
         return 0;
     }
     sscanf(argv[2], "%u", &baud);
-    set_interface_attribs(baud);
+    set_interface_attribs(B9600); // doesn't matter for CDC devices
 
     for (;;) {
         ch = fgetc(stdin);
         write(fd, &ch, 1);
-        usleep(1000000/(8*baud));
+        usleep(1000000/(10*baud));
     }
 }
