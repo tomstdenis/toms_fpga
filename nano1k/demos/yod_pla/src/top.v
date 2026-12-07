@@ -58,7 +58,7 @@ module top(input clk, output uart_tx, input uart_rx, inout [7:0] gpio, input pla
     reg uart_rx_read;
     wire uart_rx_ready;
     wire [7:0] uart_rx_byte;
-    wire [15:0] uart_baud = 27_000_000 / 115_200;
+    wire [15:0] uart_baud = 27_000_000 / 230_400;
 
     uart #(.FIFO_DEPTH(2), .RX_ENABLE(1), .TX_ENABLE(1)) mr_talky (
         .clk(clk), .rst_n(rst_n),
@@ -160,3 +160,7 @@ module top(input clk, output uart_tx, input uart_rx, inout [7:0] gpio, input pla
         end
     end
 endmodule
+`include "older/yod_pla/yod_pla.v"
+`include "comms/uart/uart.v"
+`include "comms/uart/tx_uart.v"
+`include "comms/uart/rx_uart.v"

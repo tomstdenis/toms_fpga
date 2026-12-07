@@ -29,9 +29,9 @@ IO_LOC "pla_clk" 27;
 IO_PORT "pla_clk" IO_TYPE=LVCMOS33 PULL_MODE=UP BANK_VCCIO=3.3;
 
 // UART 
-IO_LOC "uart_rx" 16;
+IO_LOC "uart_rx" 41;
 IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP BANK_VCCIO=3.3;
-IO_LOC "uart_tx" 15;
+IO_LOC "uart_tx" 38;
 IO_PORT "uart_tx" IO_TYPE=LVCMOS33 DRIVE=4 BANK_VCCIO=3.3;
 
 // 27MHz XTAL input
