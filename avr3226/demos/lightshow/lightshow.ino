@@ -16,7 +16,7 @@
 
 // LEDs
 #define LEDS                 300
-#define LED_MAX              16
+#define LED_MAX              32
 
 // Sequence configuration
 #define SEQ_SZ               4          // sequence entry size

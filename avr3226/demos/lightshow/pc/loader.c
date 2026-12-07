@@ -10,7 +10,7 @@
 
 static unsigned LEDS;
 static unsigned dev_ver;
-#define LED_MAX              16
+#define LED_MAX              32
 
 #define NET_CMD_VERSION      0x80       // reply with 1 byte paylen containing APP_VERSION
 #define NET_CMD_WRITE_EEPROM 0x81       // [3 + buf_sz] packet: write a paylen-3 block to the 24-bit address at the start of the payload.  Must return with what was read from eeprom to verify
@@ -289,7 +289,7 @@ int write_frame(char *frame_file, unsigned net_dst, unsigned index)
 
     // cap it
     for (x = 0; x < 3 * LEDS; x++) {
-		frame[x] >>= 4;
+		frame[x] /= (256 / LED_MAX);
     }
 
     // write it 
