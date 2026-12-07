@@ -150,7 +150,7 @@ module vt100
             baudwidth = $clog2(bauddiv);
         wire [baudwidth-1:0] baud_div = bauddiv;
 
-        uart #(.FIFO_DEPTH(2048), .RX_ENABLE(1), .TX_ENABLE(VT100_ECHO), .BAUD_WIDTH(baudwidth)) mrtalky (
+        uart #(.FIFO_DEPTH(8), .RX_ENABLE(1), .TX_ENABLE(VT100_ECHO), .BAUD_WIDTH(baudwidth)) mrtalky (
             .clk(clk), .rst_n(rst_n), .baud_div(baud_div),
             .uart_tx_start(uart_tx_start), .uart_tx_data_in(uart_tx_data_in),
             .uart_tx_pin(uart_tx), .uart_tx_fifo_empty(uart_tx_fifo_empty), .uart_tx_fifo_full(uart_tx_fifo_full),
