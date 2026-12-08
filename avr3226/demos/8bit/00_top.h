@@ -1,5 +1,5 @@
-#ifndef HOST_H
-#define HOST_H
+#if !defined(TOP_H) && defined(ENABLE)
+#define TOP_H
 
 #ifndef HOSTPC
 // defines, etc for the Arduino build
@@ -259,5 +259,20 @@ void write_apple1_pia(uint16_t addr, uint8_t data);
 uint8_t read_apple2_kbd(uint16_t addr);
 void write_apple2_kbd(uint16_t addr, uint8_t data);
 #endif
+
+#include "01_cache.h"
+#include "01_cpu.h"
+#include "01_display.h"
+#include "01_flash.h"
+#include "01_mem.h"
+#include "01_platform.h"
+#include "02_apple_host.h"
+#include "02_apple1_pia.h"
+#include "02_apple2_display.h"
+#include "02_apple2_kbd.h"
+#include "02_riscv_host.h"
+#include "03_cpu_6502.h"
+#include "03_cpu_riscv.h"
+#include "04_ics_6551.h"
 
 #endif

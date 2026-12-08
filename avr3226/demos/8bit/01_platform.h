@@ -1,3 +1,6 @@
+#if !defined(PLATFORM_H) && defined(ENABLE)
+#define PLATFORM_H
+
 #ifdef TRACE
 #ifdef HOSTPC
 #include <ncurses.h>
@@ -69,3 +72,5 @@ void platform_step()
 #endif
 }
 
+
+#endif

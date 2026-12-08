@@ -1,3 +1,6 @@
+#if !defined(APPLE_HOST_H) && defined(ENABLE)
+#define APPLE_HOST_H
+
 #ifdef APPLE_PLATFORM_BASE
 
 uint8_t read_platform(uint16_t addr)
@@ -71,5 +74,7 @@ void platform_load(void)
 	// reinit the cache
 	cache_init();
 }
+
+#endif
 
 #endif

@@ -1,3 +1,6 @@
+#if !defined(CACHE_H) && defined(ENABLE)
+#define CACHE_H
+
 #ifdef TRACE
 #define CACHE_STATS
 #endif
@@ -392,3 +395,5 @@ void cache_invalidate(void)
 	cache_flush();
 	cache_init();
 }
+
+#endif

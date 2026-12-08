@@ -1,3 +1,6 @@
+#if !defined(CPU_6502_H) && defined(ENABLE)
+#define CPU_6502_H
+
 #ifdef CPU_6502
 
 static struct {
@@ -1426,5 +1429,7 @@ TSB_BIT:
 		}
 	}
 }
+
+#endif
 
 #endif

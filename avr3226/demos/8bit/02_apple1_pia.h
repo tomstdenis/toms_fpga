@@ -1,3 +1,6 @@
+#if !defined(APPLE1_PIA_BASE) && defined(ENABLE)
+#define APPLE1_PIA_BASE
+
 #ifdef APPLE1_PIA_BASE
 
 // The PIA as used by Apple 1
@@ -90,6 +93,8 @@ void write_apple1_pia(uint16_t addr, uint8_t data)
             break;
     }
 }
+
+#endif
 
 #endif
 

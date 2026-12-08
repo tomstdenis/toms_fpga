@@ -1,3 +1,6 @@
+#if !defined(CPU_RISCV_H) && defined(ENABLE)
+#define CPU_RISCV_H
+
 #ifdef CPU_RISCV32IM
 
 static struct {
@@ -523,5 +526,7 @@ uint16_t load_riscv(uint16_t offset)
 {
 	return offset;
 }
+
+#endif
 
 #endif

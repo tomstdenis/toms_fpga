@@ -1,3 +1,6 @@
+#if !defined(APPLE2_KBD_H) && defined(ENABLE)
+#define APPLE2_KBD_H
+
 #ifdef APPLE2_KBD_BASE
 
 // The KBD as used by Apple 2
@@ -81,8 +84,8 @@ void write_apple2_kbd(uint16_t addr, uint8_t data)
 static uint8_t kbd_latch = 0x00; // Stores (ASCII | 0x80)
 
 void update_host_input() {
-	if (Serial.available()) {
-		int ch = Serial.read();
+	if (avr_kbd_ready()) {
+		int ch = avr_kbd_read();
 		if (ch == '\n' || ch == '\r') ch = 0x0D; // CR
 		else ch = toupper(ch);
 		kbd_latch = ch | 0x80; // Set high bit (Strobe)
@@ -124,6 +127,8 @@ void write_apple2_kbd(uint16_t addr, uint8_t data)
 		case 0x55: apple2_textmode_addr = 0x800; break;
     }
 }
+
+#endif
 
 #endif
 

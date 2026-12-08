@@ -1,0 +1,137 @@
+#define BOARD_APPLE2
+
+// handle programming mode
+void prog_mode(void);
+
+// return 1 if there's a byte available
+int avr_kbd_ready(void)
+{
+	if (Serial.available()) {
+		return 1;
+	}
+	return 0;
+}
+
+// return the byte read or -1 if none
+int avr_kbd_read(void)
+{
+	int ch;
+	if (Serial.available()) {
+		ch = Serial.read();
+		if (ch == 0x80) {
+			// enter prog mode
+			prog_mode();
+			return 0x00;
+		} else {
+			return ch;
+		}
+	}
+	return -1;
+}
+
+#define ENABLE
+#include "00_top.h"
+
+void read_ser_bytes(uint8_t *buf, uint16_t len)
+{
+	while (len--) {
+		while (!Serial.available());
+		*buf++ = Serial.read();
+	}
+}
+
+void write_ser_bytes(uint8_t *buf, uint16_t len)
+{
+	while (len--) {
+		Serial.write(*buf++);
+	}
+}
+
+void prog_mode(void)
+{
+	uint8_t ch;
+	uint32_t addr;
+	uint16_t len;
+	uint8_t *buf;
+
+	buf = cache_reuse();
+
+	for (;;) {
+		while (!Serial.available());
+		ch = Serial.read();
+
+		switch (ch) {
+			case 0x80: // enter program mode
+				break;
+			case 0x1B: // (ESC) exit program mode
+				Serial.write(ch);
+				goto resume;
+			case 0xC0: // EEPROM write
+				read_ser_bytes((uint8_t*)&addr, 4);
+				read_ser_bytes((uint8_t*)&len, 2);
+				while (len) {
+					uint16_t plen = len;
+					// program chunks of 32 bytes
+					if (len > 32) {
+						len = 32;
+					}
+					// read programming data
+					read_ser_bytes(buf, plen);
+
+					// read flash first to see if it needs programming
+					flash_read_block(addr, buf+32, plen);
+					if (memcmp(buf, buf+32, plen)) {
+						// only program flash if it differs
+						flash_program_page(addr, buf, plen);
+					}
+					addr += plen;
+					len  -= plen;
+				}
+				Serial.write(0xC0);
+				break;
+			case 0xC1: // EEPROM read
+				read_ser_bytes((uint8_t*)&addr, 4);
+				read_ser_bytes((uint8_t*)&len, 2);
+				while (len) {
+					uint16_t plen = len;
+					if (len > 32) {
+						len = 32;
+					}
+					flash_read_block(addr, buf, plen);
+					write_ser_bytes(buf, plen);
+					addr += plen;
+					len  -= plen;
+				}
+				Serial.write(0xC1);
+				break;
+		}
+	}
+
+resume:
+	// dump the first 64KB of EEPROM to SRAM
+	for (addr = 0; addr < 0x10000; addr += 32) {
+		flash_read_block(addr, buf, 32);
+		mem_write_block(addr, 32, buf);
+	}
+	cpu_reset();
+	cache_init();
+}
+
+void setup(void)
+{
+	SPI.swap(1);
+	SPI.begin();
+	Serial.begin(230400);
+	Serial1.begin(230400);
+	
+	// init platform
+	platform_init();
+
+	// default bring up into programming mode
+	prog_mode();
+}
+
+void loop(void)
+{
+	platform_step();
+}

@@ -1,3 +1,6 @@
+#if !defined(DISPLAY_H) && defined(ENABLE)
+#define DISPLAY_H
+
 void display_init(void)
 {
 #ifdef BOARD_APPLE2
@@ -27,3 +30,5 @@ uint16_t display_save(uint16_t offset)
 #endif
 	return offset;
 }
+
+#endif

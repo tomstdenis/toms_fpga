@@ -1,17 +1,18 @@
-BOARD = --board-options clock=20internal --board-options chip=3226
+BOARD = --board-options clock=20extclock --board-options chip=3226
 FQBN = --fqbn megaTinyCore:megaavr:atxy6
 BUILDFLAGS = -I./ ${CFLAGS}
-PORT = /dev/ttyUSB0
+PORT = /dev/ttyUSB2
 
-pcdemo: ../cc65/bin/cl65 /tmp/pcdemo.src.c
+pcdemo: ../cc65/bin/cl65 pcdemo.pc
 	make -C roms
-	gcc ${CFLAGS} -I. -DHOSTPC -Os /tmp/pcdemo.src.c -o pcdemo -lncurses
+	cp pcdemo.pc /tmp/pcdemo.c
+	gcc ${CFLAGS} -I. -DHOSTPC -Os /tmp/pcdemo.c -o pcdemo -lncurses
 
 avrapp: ../cc65/bin/cl65 8bit.ino
 	arduino-cli compile -v ${FQBN} ${BOARD} --build-property build.extra_flags="${BUILDFLAGS}" -e
 
 avrupload:
-	arduino-cli upload ${FQBN} ${BOARD} -p ${PORT} -P serialupdi57k
+	arduino-cli upload ${FQBN} ${BOARD} -p ${PORT} -P serialupdi
 
 # TODO
 # TODO: make for flasher app
@@ -21,15 +22,7 @@ avrupload:
 	(cd .. ; git clone https://github.com/cc65/cc65.git )
 	make -C ../cc65 -j8
 
-/tmp/pcdemo.src.c: pcdemo.pc *.src
-	cat *.src pcdemo.pc > /tmp/pcdemo.src.c
-
-.PHONY: 8bit.ino
-8bit.ino: *.src
-	rm -f 8bit.ino
-	cat *.src > 8bit.ino
-
 .PHONY: clean
 clean:
-	rm -rf build pcdemo emuflash.bin riscv/test riscv/test_c 8bit.ino*
+	rm -rf build pcdemo emuflash.bin riscv/test riscv/test_c *lst *map
 	make -C roms clean

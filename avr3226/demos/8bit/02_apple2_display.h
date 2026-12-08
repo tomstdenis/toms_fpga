@@ -1,3 +1,6 @@
+#if !defined(APPLE2_DISPLAY_H) && defined(ENABLE)
+#define APPLE2_DISPLAY_H
+
 #ifdef BOARD_APPLE2
 
 uint16_t apple2_textmode_addr = 0x400;
@@ -164,6 +167,8 @@ textonly:
 
 #else
 
+#define DISPLAY_SERIAL Serial1
+
 void display_apple2_init(void)
 {
     apple2_textmode_addr = 0x400;
@@ -177,15 +182,15 @@ static bool current_inverse;
 
 static void setCursor(uint8_t x, uint8_t y) {
   // ANSI uses 1-based indexing: \e[y;xH
-  Serial.print("\e[");
-  Serial.print(y + 1);
-  Serial.print(";");
-  Serial.print(x + 1);
-  Serial.print("H");
+  DISPLAY_SERIAL.print("\e[");
+  DISPLAY_SERIAL.print(y + 1);
+  DISPLAY_SERIAL.print(";");
+  DISPLAY_SERIAL.print(x + 1);
+  DISPLAY_SERIAL.print("H");
 }
 
 static void reset_state() {
-    Serial.print("\e[0m");
+    DISPLAY_SERIAL.print("\e[0m");
     current_ansi_bg = 255;
     current_inverse = false;
 }
@@ -196,20 +201,20 @@ static void setAppleColorOptimized(uint8_t color) {
 
     if (target_ansi != current_ansi_bg) {
         if (target_ansi < 8) {
-            Serial.print("\e[4");
-            Serial.print(target_ansi);
+            DISPLAY_SERIAL.print("\e[4");
+            DISPLAY_SERIAL.print(target_ansi);
         } else {
-            Serial.print("\e[10");
-            Serial.print(target_ansi - 8);
+            DISPLAY_SERIAL.print("\e[10");
+            DISPLAY_SERIAL.print(target_ansi - 8);
         }
-        Serial.print("m");
+        DISPLAY_SERIAL.print("m");
         current_ansi_bg = target_ansi;
     }
 }
 
 static void setInverseOptimized(bool enable) {
     if (enable != current_inverse) {
-        Serial.print(enable ? "\e[7m" : "\e[0m");
+        DISPLAY_SERIAL.print(enable ? "\e[7m" : "\e[0m");
         current_inverse = enable;
         // Resetting to normal text often clears color, force color update if needed
         if (!enable) current_ansi_bg = 255; 
@@ -246,7 +251,7 @@ void display_apple2_draw(void) {
                     uint8_t visual = (raw < 0x80) ? raw : (raw & 0x7F);
                     if (visual < 0x20) visual += 0x40;
 
-                    Serial.write(visual);
+                    DISPLAY_SERIAL.write(visual);
                 }
             }
             mem_write_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow);
@@ -269,7 +274,7 @@ void display_apple2_draw(void) {
                         setCursor(x + x, y + y + 0); // in LRG each pixel is 2 wide and alternating lines
                     }
                     setAppleColorOptimized(raw & 0x0F);
-                    Serial.print("  ");
+                    DISPLAY_SERIAL.print("  ");
                 } else {
                     s = 1;
                     continue;
@@ -286,7 +291,7 @@ void display_apple2_draw(void) {
                         setCursor(x + x, y + y + 1);
                     }
                     setAppleColorOptimized(raw >> 4);
-                    Serial.print("  ");
+                    DISPLAY_SERIAL.print("  ");
                 } else {
                     s = 1;
                     continue;
@@ -304,6 +309,11 @@ void display_apple2_draw(void) {
 
     setCursor(cursor_x, final_y);
 }
-#endif
 
-#endif
+#undef DISPLAY_SERIAL
+
+#endif // HOSTPC
+
+#endif // BOARD_APPLE2
+
+#endif // APPLE2_DISPLAY_H

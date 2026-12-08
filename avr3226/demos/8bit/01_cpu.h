@@ -1,3 +1,6 @@
+#if !defined(CPU_H) && defined(ENABLE)
+#define CPU_H
+
 #ifdef HOSTPC
 uint32_t cpu_cycles;
 #else
@@ -80,3 +83,5 @@ uint16_t cpu_load(uint16_t offset)
 	return load_riscv(offset);
 #endif
 }
+
+#endif

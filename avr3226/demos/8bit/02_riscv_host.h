@@ -1,3 +1,6 @@
+#if !defined(RISCV_HOST_H) && defined(ENABLE)
+#define RISCV_HOST_H
+
 #ifdef RISCV_PLATFORM_BASE
 
 // 0x00 - Serial out
@@ -76,6 +79,8 @@ void write_platform(uint16_t addr, uint8_t val)
 			break;
 	}
 }
+
+#endif
 
 #endif
 

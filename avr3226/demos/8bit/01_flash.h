@@ -1,3 +1,6 @@
+#if !defined(FLASH_H) && defined(ENABLE)
+#define FLASH_H
+
 void flash_stream_to_sram(uint32_t flash_addr, uint32_t mem_addr, uint32_t len)
 {
 	uint8_t buf[32];
@@ -73,5 +76,7 @@ void flash_read_block(uint32_t addr, uint8_t *dst, uint16_t len)
 #else
 
 // this is in 01_mem.ino
+
+#endif
 
 #endif

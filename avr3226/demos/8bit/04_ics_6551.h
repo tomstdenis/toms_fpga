@@ -1,3 +1,6 @@
+#if !defined(ICS_6551_H) && defined(ENABLE)
+#define ICS_6551_H
+
 #ifdef ACIA6551_BASE
 
 // ACIA 6551 8-bit UART
@@ -67,6 +70,8 @@ void write_6551(uint16_t addr, uint8_t data)
 			break;
 	}
 }
+
+#endif
 
 #endif
 

@@ -9,6 +9,9 @@
 #include <stdint.h>
 #include <sys/time.h>
 
+#define ENABLE
+#include "00_top.h"
+
 #ifdef BOARD_APPLE1
 #include "roms/apple1_wozmon.h"
 #define ROM_START 0xFF00
