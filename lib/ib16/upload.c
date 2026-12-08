@@ -75,6 +75,7 @@ int main(int argc, char **argv)
 		ch = fgetc(f);
 		if (ch != EOF) {
 			uint8_t b = ch;
+			usleep(1000000/(230400*10));
 			if (write(fd, &b, 1) != 1) {
 				printf("\nError writing to UART\n");
 				exit(-1);

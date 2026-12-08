@@ -1,11 +1,12 @@
-//Copyright (C)2014-2025 Gowin Semiconductor Corporation.
+//Copyright (C)2014-2026 Gowin Semiconductor Corporation.
 //All rights reserved.
 //File Title: IP file
-//Tool Version: V1.9.11.03 Education
+//Tool Version: V1.9.12.04
+//IP Version: 1.0
 //Part Number: GW1NZ-LV1QN48C6/I5
 //Device: GW1NZ-1
-//Created Time: Sun Apr 19 13:54:22 2026
-`default_nettype wire
+//Created Time: Mon Dec  7 20:12:08 2026
+
 module Gowin_ROM16 (dout, ad);
 
 output [15:0] dout;

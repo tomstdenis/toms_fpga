@@ -3,7 +3,7 @@ file=gowin_rom16
 ipc_version=4
 module=Gowin_ROM16
 target_device=gw1nz1-015
-type=ssram_rom16
+type=rom16
 version=1.0
 
 [Config]

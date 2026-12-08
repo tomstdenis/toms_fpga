@@ -306,3 +306,7 @@ module top(input wire clk, input wire uart_rx, output wire uart_tx, inout wire [
         end
     end
 endmodule 
+`include "ib16/ib16_v2.v"
+`include "comms/uart/uart.v"
+`include "comms/uart/tx_uart.v"
+`include "comms/uart/rx_uart.v"

@@ -11,6 +11,7 @@
 -path /home/tom/nas/toms_fpga/nano1k/demos/ib16/src/gowin_rom16/
 -type SSRAM_ROM
 -file_type vlg
+-ip_version 1.0
 -ssram_depth 32
 -ssram_width 16
 -init_file /home/tom/nas/toms_fpga/lib/ib16/boot_rom_s.hex
