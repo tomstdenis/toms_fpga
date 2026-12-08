@@ -26,3 +26,4 @@ avrupload:
 clean:
 	rm -rf build pcdemo emuflash.bin riscv/test riscv/test_c *lst *map
 	make -C roms clean
+	make -C tools clean
