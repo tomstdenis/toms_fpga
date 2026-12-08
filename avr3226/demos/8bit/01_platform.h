@@ -45,6 +45,8 @@ void platform_step()
 			kbd_fifo[kbd_fifo_wptr++ & 1023] = ch;
 		}
 	}
+#else
+	avr_kbd_update();
 #endif
 
 #ifdef TRACE

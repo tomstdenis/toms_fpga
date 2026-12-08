@@ -3,21 +3,34 @@
 // handle programming mode
 void prog_mode(void);
 
+static uint8_t avr_kbd_buf[32];
+static uint8_t avr_kbd_rptr = 0, avr_kbd_wptr = 0, avr_kbd_left = 32;
+
+void avr_kbd_update(void)
+{
+	if (Serial.available() && avr_kbd_left) {
+		avr_kbd_buf[avr_kbd_wptr] = Serial.read();
+		avr_kbd_wptr = (avr_kbd_wptr + 1) & 31;
+		--avr_kbd_left;
+	}
+}
+
 // return 1 if there's a byte available
 int avr_kbd_ready(void)
 {
-	if (Serial.available()) {
-		return 1;
-	}
-	return 0;
+	avr_kbd_update();
+	return avr_kbd_left == 32 ? 0 : 1;
 }
 
 // return the byte read or -1 if none
 int avr_kbd_read(void)
 {
 	int ch;
-	if (Serial.available()) {
-		ch = Serial.read();
+	avr_kbd_update();
+	if (avr_kbd_left != 32) {
+		ch = avr_kbd_buf[avr_kbd_rptr];
+		avr_kbd_rptr = (avr_kbd_rptr + 1) & 31;
+		++avr_kbd_left;
 		if (ch == 0x80) {
 			// enter prog mode
 			prog_mode();
@@ -69,10 +82,6 @@ void prog_mode(void)
 			case 0xC0: // EEPROM write
 				read_ser_bytes((uint8_t*)&addr, 4);
 				read_ser_bytes((uint8_t*)&len, 2);
-				Serial1.print("EEPROM write: addr == 0x");
-				Serial1.print(addr, HEX);
-				Serial1.print(", EEPROM write: len == ");
-				Serial1.println(len, DEC);
 				while (len) {
 					uint16_t plen = len;
 
@@ -81,9 +90,9 @@ void prog_mode(void)
 						plen = 32;
 					}
 
-					Serial1.print("EEPROM chunk: addr == ");
+					Serial1.print("EEPROM write: addr == 0x");
 					Serial1.print(addr, HEX);
-					Serial1.print(", EEPROM chunk: len remaining == ");
+					Serial1.print(", len left == ");
 					Serial1.print(len, DEC);
 					Serial1.print("\r");
 
@@ -109,6 +118,12 @@ void prog_mode(void)
 					if (plen > 32) {
 						plen = 32;
 					}
+					Serial1.print("EEPROM read: addr == 0x");
+					Serial1.print(addr, HEX);
+					Serial1.print(", len left == ");
+					Serial1.print(len, DEC);
+					Serial1.print("\r");
+
 					flash_read_block(addr, buf, plen);
 					write_ser_bytes(buf, plen);
 					addr += plen;
@@ -121,6 +136,7 @@ void prog_mode(void)
 
 resume:
 	// dump the first 64KB of EEPROM to SRAM
+	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[2J\x1b[H");
 	for (addr = 0; addr < 0x10000; addr += 32) {
 		flash_read_block(addr, buf, 32);
 		mem_write_block(addr, 32, buf);
@@ -135,7 +151,8 @@ void setup(void)
 	SPI.begin();
 	Serial.begin(230400);
 	Serial1.begin(230400, SERIAL_8N1 | SERIAL_TX_ONLY);
-	Serial1.println("\x1b[2J\x1b[H\nTom's 8bit platform booting...");
+	// switch into 40x25 mode with no line wrapping
+	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[2J\x1b[HTom's 8-bit emu: press ESC to boot");
 	
 	// init platform
 	platform_init();
