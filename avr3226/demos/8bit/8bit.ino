@@ -69,12 +69,24 @@ void prog_mode(void)
 			case 0xC0: // EEPROM write
 				read_ser_bytes((uint8_t*)&addr, 4);
 				read_ser_bytes((uint8_t*)&len, 2);
+				Serial1.print("EEPROM write: addr == 0x");
+				Serial1.print(addr, HEX);
+				Serial1.print(", EEPROM write: len == ");
+				Serial1.println(len, DEC);
 				while (len) {
 					uint16_t plen = len;
+
 					// program chunks of 32 bytes
-					if (len > 32) {
-						len = 32;
+					if (plen > 32) {
+						plen = 32;
 					}
+
+					Serial1.print("EEPROM chunk: addr == ");
+					Serial1.print(addr, HEX);
+					Serial1.print(", EEPROM chunk: len remaining == ");
+					Serial1.print(len, DEC);
+					Serial1.print("\r");
+
 					// read programming data
 					read_ser_bytes(buf, plen);
 
@@ -94,8 +106,8 @@ void prog_mode(void)
 				read_ser_bytes((uint8_t*)&len, 2);
 				while (len) {
 					uint16_t plen = len;
-					if (len > 32) {
-						len = 32;
+					if (plen > 32) {
+						plen = 32;
 					}
 					flash_read_block(addr, buf, plen);
 					write_ser_bytes(buf, plen);
@@ -122,7 +134,8 @@ void setup(void)
 	SPI.swap(1);
 	SPI.begin();
 	Serial.begin(230400);
-	Serial1.begin(230400);
+	Serial1.begin(230400, SERIAL_8N1 | SERIAL_TX_ONLY);
+	Serial1.println("\x1b[2J\x1b[H\nTom's 8bit platform booting...");
 	
 	// init platform
 	platform_init();
