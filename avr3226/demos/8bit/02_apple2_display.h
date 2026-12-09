@@ -190,7 +190,7 @@ static void setCursor(uint8_t x, uint8_t y) {
 }
 
 static void reset_state() {
-    DISPLAY_SERIAL.print("\e[0m");
+    DISPLAY_SERIAL.print("\x1b[32;40m");
     current_ansi_bg = 255;
     current_inverse = false;
 }

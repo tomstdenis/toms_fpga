@@ -30,7 +30,7 @@ static int set_interface_attribs(int speed)
 
     // Setup timing: non-blocking read with 0.5s timeout
     tty.c_cc[VMIN]  = 0;
-    tty.c_cc[VTIME] = 10;
+    tty.c_cc[VTIME] = 1;
 
     if (tcsetattr(fd, TCSANOW, &tty) != 0) return -1;
     return 0;
@@ -152,6 +152,9 @@ int main(int argc, char **argv)
     b = 0x80;
     write_ser(&b, 1);
 
+    // empty input
+    while (read(fd, &b, 1) == 1);
+
     r = 0;
     if (!strcmp(argv[2], "upload")) { // upload addr fname
         sscanf(argv[3], "%"SCNx32, &addr);
@@ -160,6 +163,9 @@ int main(int argc, char **argv)
         sscanf(argv[3], "%"SCNx32, &addr);
         sscanf(argv[4], "%"SCNx32, &size);
         r = download(argv[5], addr, size);
+    } else if (!strcmp(argv[2], "reset")) { // reset system
+        b = 0x1B; // ESC
+        write_ser(&b, 1);
     } else {
         printf("Invalid command %s\n", argv[3]);
     }
