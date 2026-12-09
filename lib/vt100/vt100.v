@@ -150,7 +150,7 @@ module vt100
             baudwidth = $clog2(bauddiv);
         wire [baudwidth-1:0] baud_div = bauddiv;
 
-        uart #(.FIFO_DEPTH(8), .RX_ENABLE(1), .TX_ENABLE(VT100_ECHO), .BAUD_WIDTH(baudwidth)) mrtalky (
+        uart #(.FIFO_DEPTH(2048), .RX_ENABLE(1), .TX_ENABLE(VT100_ECHO), .BAUD_WIDTH(baudwidth)) mrtalky (
             .clk(clk), .rst_n(rst_n), .baud_div(baud_div),
             .uart_tx_start(uart_tx_start), .uart_tx_data_in(uart_tx_data_in),
             .uart_tx_pin(uart_tx), .uart_tx_fifo_empty(uart_tx_fifo_empty), .uart_tx_fifo_full(uart_tx_fifo_full),
@@ -535,8 +535,10 @@ module vt100
                         vt100_colour[7:6] <= 2'b00;
                     end else if (vt100_term[vt100_terms] >= 30 && vt100_term[vt100_terms] <= 37) begin  // foreground
                         vt100_colour[2:0] <= vt100_term[vt100_terms][2:0] - 3'd30;
+                        vt100_colour[7]   <= 1'b0;
                     end else if (vt100_term[vt100_terms] >= 40 && vt100_term[vt100_terms] <= 47) begin  // background
                         vt100_colour[5:3] <= vt100_term[vt100_terms][2:0] - 3'd40;
+                        vt100_colour[6]   <= 1'b0;
                     end else if (vt100_term[vt100_terms] == 39) begin                                   // default foreground
                         vt100_colour[2:0] <= 3'd7;
                         vt100_colour[7]   <= 1'b0;

@@ -1,5 +1,5 @@
-//#define CACHE_STATS
-//#define BENCHMARK
+#define CACHE_STATS
+#define BENCHMARK
 #define BOARD_APPLE2
 
 // handle programming mode
@@ -15,6 +15,9 @@ void avr_kbd_update(void)
 		if (avr_kbd_buf[avr_kbd_wptr] == 0x80) {
 			prog_mode();
 			return;
+		} else if (avr_kbd_buf[avr_kbd_wptr] == 0x7F) {
+			// del to BS
+			avr_kbd_buf[avr_kbd_wptr] = 0x08;
 		}
 		avr_kbd_wptr = (avr_kbd_wptr + 1) & 31;
 		--avr_kbd_left;

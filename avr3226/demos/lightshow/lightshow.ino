@@ -1,4 +1,3 @@
-
 // APP version
 #define APP_VERSION          0x01
 
@@ -14,7 +13,7 @@
 #define NET_DEVICE           Serial     // CONFIG (Serial1 is what the HC12 would use)
 
 // LEDs
-#define LEDS                 (4*12)     // CONFIG # of LEDs
+#define LEDS                 (16*16)     // CONFIG # of LEDs
 #define LED_MAX              32         
 
 // EEPROM CS pin

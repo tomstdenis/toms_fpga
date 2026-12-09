@@ -607,14 +607,14 @@ if __name__ == "__main__":
     main.ldi(reg=1, val=0)                          # r1 = 0
     main.label("top")
 
-    # increment y and reduce mod 4
+    # increment y and reduce mod 16
     main.add(dst=1, imm=1)                          # r1 = r1 + 1
-    main.and_(dst=1, imm=3)                         # r1 = r1 & 3
+    main.and_(dst=1, imm=15)                        # r1 = r1 & 15
     main.jnz(reg=1,target="drawpixel")              # jnz r1, drawpixel
 
-    # y == 0 so increment x mod 12
+    # y == 0 so increment x mod 16
     main.add(dst=0, imm=1)                          # r0 = r0 + 1
-    main.mod(dst_reg=0,imm=12)                      # r0 = r0 % 12
+    main.and_(dst=0, imm=15)                        # r0 = r0 & 15
 
     # plot to yellow to (r0,r1)
     main.label("drawpixel")
@@ -628,7 +628,7 @@ if __name__ == "__main__":
     main.call("plot222")
     main.jmp(target="top")                          # jmp top
 
-    grid_app    = prog_gridtooff(4)
+    grid_app    = prog_gridtooff(16)
     plot222_app = prog_plot222()
     program, symbols = link_functions([main, grid_app, plot222_app])
     print(f"Program is {len(program)} of 2048 opcodes ({len(program)*100.0/2048.0} %) long.\n")
