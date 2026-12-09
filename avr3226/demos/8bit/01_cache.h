@@ -334,6 +334,18 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 		cache_lines[cache_map[1]].tag |= 2; // dirty bit
 		cache1_bytes[addr & ((1U << CACHE_LINE_BITS) - 1)] = val;
 	}
+#ifdef BOARD_APPLE2
+	if (addr >= 0x400 && addr < 0x1000)	{
+		static const uint8_t add[128] = {
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
+			8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 
+			16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 
+			0, 0, 0, 0, 0, 0, 0, 0,
+		};
+		apple2_display_dirty = 1;
+		apple2_display_dirty_matrix[((addr & 0x3FF) >> 7) + add[addr & 0x7F]] = 1;
+	}
+#endif
 }
 
 void cache_write_word(cache_addr_t addr, uint16_t val)

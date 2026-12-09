@@ -4,7 +4,7 @@
 #ifdef BOARD_APPLE2
 
 uint16_t apple2_textmode_addr = 0x400;
-uint8_t apple2_textmode = 1, apple2_mixedmode = 0;
+uint8_t apple2_textmode = 1, apple2_mixedmode = 0, apple2_display_dirty = 1, apple2_display_dirty_matrix[24];
 
 uint16_t display_apple2_load(uint16_t offset)
 {
@@ -181,6 +181,8 @@ static void reset_state() {
 
 void display_apple2_init(void)
 {
+    apple2_display_dirty = 1;
+    memset(apple2_display_dirty_matrix, 1, 24);
     apple2_textmode_addr = 0x400;
     apple2_textmode = 1;
     apple2_mixedmode = 0;
@@ -226,6 +228,11 @@ void display_apple2_draw(void) {
     static uint8_t lastmode = 255;
     uint8_t s, x, y, first = 1;
 
+    if (!apple2_display_dirty) {
+        return;
+    }
+    apple2_display_dirty = 0;
+
     if (apple2_textmode == 1) {
         if (lastmode != 0) {
             lastmode = 0;
@@ -245,6 +252,8 @@ void display_apple2_draw(void) {
         for (; y < 24; y++) {
             uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + (y >> 3) * 40;
             uint8_t shadow[40], real[40], delta;
+            if (!apple2_display_dirty_matrix[y]) continue;
+            apple2_display_dirty_matrix[y] = 0;
             mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
             mem_read_block(row_addr, 40, real);
             for (delta = 0, s = 1, x = 0; x < 40; x++) {

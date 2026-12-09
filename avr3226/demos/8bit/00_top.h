@@ -144,11 +144,10 @@ void flash_stream_to_sram(uint32_t flash_addr, uint32_t mem_addr, uint32_t len);
 // it might be a good idea to have it mostly cached.  So we can use 1.5KB
 // as a good starting point
 
-#define CACHE_LINE_BITS  5 // 32 byte lines
+#define CACHE_LINE_BITS  6 // log2() of cache line size
+#define CACHE_LINES      24
 #define CACHE_LINE_BYTES (1<<CACHE_LINE_BITS)
-// X lines of 32 bytes
-#define CACHE_SIZE (48*(1<<CACHE_LINE_BITS))
-#define CACHE_LINES (CACHE_SIZE/(CACHE_LINE_BYTES))
+#define CACHE_SIZE (CACHE_LINES*(1<<CACHE_LINE_BITS))
 
 // profiling
 #ifdef TRACE
@@ -197,6 +196,7 @@ void display_apple2_init(void);
 void display_apple2_draw(void);
 uint16_t display_apple2_load(uint16_t offset);
 uint16_t display_apple2_save(uint16_t offset);
+extern uint8_t apple2_display_dirty, apple2_display_dirty_matrix[];
 #endif
 
 // PLATFORM subsystem

@@ -57,6 +57,19 @@ void platform_step()
 #endif
 
 	// TODO: platform specific step here
+#ifdef BOARD_APPLE2
+	if (++cycles > 16 && apple2_display_dirty) {
+#ifdef BENCHMARK
+		uint32_t m = micros();
+#endif
+		cache_flush(); // flush the cache so SPI snoopers can see the video memory
+		display_draw();
+#ifdef BENCHMARK
+		display_micros += micros() - m;
+#endif
+		cycles = 0;
+	}
+#else	
 	if (cycles++ == TICKS_PER_FPS) {
 #ifdef BENCHMARK
 		uint32_t m = micros();
@@ -68,6 +81,7 @@ void platform_step()
 #endif
 		cycles = 0;
 	}
+#endif
 
 	// Step the CPU
 #ifdef BENCHMARK
