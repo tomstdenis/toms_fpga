@@ -1,5 +1,5 @@
-#if !defined(APPLE1_PIA_BASE) && defined(ENABLE)
-#define APPLE1_PIA_BASE
+#if !defined(APPLE1_PIA_BASE_H) && defined(ENABLE)
+#define APPLE1_PIA_BASE_H
 
 #ifdef APPLE1_PIA_BASE
 
@@ -64,8 +64,8 @@ uint8_t read_apple1_pia(uint16_t addr)
     int ch;
     switch (addr) {
         case 0x10: // KBD (Keyboard Data)
-			if (Serial.available() == 0) return 0;
-            ch = Serial.read();
+			if (avr_kbd_ready() == 0) return 0;
+            ch = avr_kbd_read();
             
             // Apple 1 expects CR (\r), ncurses usually returns \n for Enter
             if (ch == '\n' || ch == '\r') ch = '\r';
@@ -74,7 +74,7 @@ uint8_t read_apple1_pia(uint16_t addr)
             return (uint8_t)(toupper(ch) | 0x80);
             
         case 0x11: // KBDCR (Control Register / Status)
-			if (Serial.available()) return 0x80;
+			if (avr_kbd_ready() == 1) return 0x80;
 			return 0x00;
     }
     return 0;
@@ -86,9 +86,9 @@ void write_apple1_pia(uint16_t addr, uint8_t data)
         case 0x12: // DSP (Display Data)
             data &= 0x7F; // Apple 1 uses 7-bit ASCII
             if (data == '\r') {
-                Serial.write('\n');
+                Serial1.write('\n');
             } else if (data != '\n') { // apple1 apps seem to send \r or \r\n either way let's just map both to a single \n
-                Serial.write(data);
+                Serial1.write(data);
             }
             break;
     }
