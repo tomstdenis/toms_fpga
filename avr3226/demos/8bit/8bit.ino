@@ -1,4 +1,5 @@
 #define CACHE_STATS
+#define BENCHMARK
 #define BOARD_APPLE2
 
 // handle programming mode

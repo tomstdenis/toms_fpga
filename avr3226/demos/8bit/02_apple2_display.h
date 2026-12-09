@@ -169,16 +169,23 @@ textonly:
 
 #define DISPLAY_SERIAL Serial1
 
+// Track current state to avoid redundant commands
+static uint8_t current_ansi_bg; // 255 = Force initial update
+static bool current_inverse;
+
+static void reset_state() {
+    DISPLAY_SERIAL.print("\x1b[32;40m");
+    current_ansi_bg = 255;
+    current_inverse = false;
+}
+
 void display_apple2_init(void)
 {
     apple2_textmode_addr = 0x400;
     apple2_textmode = 1;
     apple2_mixedmode = 0;
+    reset_state();
 }
-
-// Track current state to avoid redundant commands
-static uint8_t current_ansi_bg; // 255 = Force initial update
-static bool current_inverse;
 
 static void setCursor(uint8_t x, uint8_t y) {
   // ANSI uses 1-based indexing: \e[y;xH
@@ -187,12 +194,6 @@ static void setCursor(uint8_t x, uint8_t y) {
   DISPLAY_SERIAL.print(";");
   DISPLAY_SERIAL.print(x + 1);
   DISPLAY_SERIAL.print("H");
-}
-
-static void reset_state() {
-    DISPLAY_SERIAL.print("\x1b[32;40m");
-    current_ansi_bg = 255;
-    current_inverse = false;
 }
 
 static void setAppleColorOptimized(uint8_t color) {
@@ -223,7 +224,7 @@ static void setInverseOptimized(bool enable) {
 
 void display_apple2_draw(void) {
     static uint8_t lastmode = 255;
-    uint8_t s, x, y;
+    uint8_t s, x, y, first = 1;
 
     if (apple2_textmode == 1) {
         if (lastmode != 0) {
@@ -264,6 +265,10 @@ void display_apple2_draw(void) {
                     uint8_t visual = (raw < 0x80) ? raw : (raw & 0x7F);
                     if (visual < 0x20) visual += 0x40;
 
+                    if (first) {
+                        first = 0;
+                        DISPLAY_SERIAL.print("\x1b[32;40m");
+                    }
                     DISPLAY_SERIAL.write(visual);
                 }
             }
