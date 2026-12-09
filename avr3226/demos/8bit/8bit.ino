@@ -1,4 +1,4 @@
-//#define CACHE_STATS
+#define CACHE_STATS
 #define BOARD_APPLE2
 
 // handle programming mode

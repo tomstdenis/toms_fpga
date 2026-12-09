@@ -147,7 +147,7 @@ void flash_stream_to_sram(uint32_t flash_addr, uint32_t mem_addr, uint32_t len);
 #define CACHE_LINE_BITS  5 // 32 byte lines
 #define CACHE_LINE_BYTES (1<<CACHE_LINE_BITS)
 // X lines of 32 bytes
-#define CACHE_SIZE (32*(1<<CACHE_LINE_BITS))
+#define CACHE_SIZE (48*(1<<CACHE_LINE_BITS))
 #define CACHE_LINES (CACHE_SIZE/(CACHE_LINE_BYTES))
 
 // profiling

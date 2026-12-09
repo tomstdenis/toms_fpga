@@ -231,10 +231,9 @@ void display_apple2_draw(void) {
         text_only_loop:
         for (; y < 24; y++) {
             uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + (y >> 3) * 40;
-            uint8_t shadow[40];
+            uint8_t shadow[40], delta;
             mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
-            setCursor(0, (apple2_textmode == 0) ? y + 20 : y);
-            for (s = x = 0; x < 40; x++) {
+            for (delta = 0, s = 1, x = 0; x < 40; x++) {
                 uint8_t raw = cache_read_byte(row_addr + x);
                 if (raw == shadow[x]) {
                     s = 1;
@@ -244,6 +243,7 @@ void display_apple2_draw(void) {
                         // if we skipped bytes re-emit a GOTO ANSI code
                         setCursor(x, (apple2_textmode == 0) ? y + 20 : y);
                         s = 0;
+                        delta = 1;
                     }
                     shadow[x] = raw;
                     setInverseOptimized(raw < 0x80);
@@ -254,7 +254,9 @@ void display_apple2_draw(void) {
                     DISPLAY_SERIAL.write(visual);
                 }
             }
-            mem_write_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow);
+            if (delta) {
+                mem_write_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow);
+            }
         }
     } else {
         uint8_t max_y = apple2_mixedmode ? 20 : 24;
@@ -306,8 +308,12 @@ void display_apple2_draw(void) {
     uint8_t cursor_x = cache_read_byte(0x24);
     uint8_t cursor_y = cache_read_byte(0x25);
     uint8_t final_y = (apple2_textmode == 0) ? cursor_y + 20 : cursor_y;
-
-    setCursor(cursor_x, final_y);
+    static uint8_t cache_cursor_x = 255, cache_cursor_y = 255;
+    if (cache_cursor_x != cursor_x || cache_cursor_y != final_y) {
+        setCursor(cursor_x, final_y);
+        cache_cursor_x = cursor_x;
+        cache_cursor_y = final_y;
+    }
 }
 
 #undef DISPLAY_SERIAL
