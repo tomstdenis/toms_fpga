@@ -177,14 +177,21 @@ void loop(void)
 #ifdef CACHE_STATS
 	static uint32_t cache_timer = millis();
 	if (cache_timer + 1000 < millis()) {
-		Serial.print("Cpu cycles: ");
+		cache_timer = millis() - cache_timer;
+		Serial.print("Elapsed: ");
+		Serial.print(cache_timer, DEC);
+		Serial.print(" ms, Cpu cycles: ");
 		Serial.print(cpu_cycles, DEC);
+		Serial.print(", Cpu micros: ");
+		Serial.print(cpu_micros, DEC);
+		Serial.print(", display micros: ");
+		Serial.print(display_micros, DEC);
 		Serial.print(", Cache Hit: ");
 		Serial.print(cache_trace_hit, DEC);
 		Serial.print(", Cache Miss: ");
 		Serial.println(cache_trace_miss, DEC);
-		cpu_cycles = cache_trace_hit = cache_trace_miss = 0;
-		cache_timer = millis() + 1000;
+		display_micros = cpu_micros = cpu_cycles = cache_trace_hit = cache_trace_miss = 0;
+		cache_timer = millis();
 	}
 #endif
 }

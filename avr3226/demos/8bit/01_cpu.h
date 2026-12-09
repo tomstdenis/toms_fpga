@@ -1,11 +1,7 @@
 #if !defined(CPU_H) && defined(ENABLE)
 #define CPU_H
 
-#ifdef HOSTPC
-uint32_t cpu_cycles;
-#else
-uint32_t cpu_cycles;
-#endif
+uint32_t cpu_cycles, cpu_micros;
 
 void cpu_init()
 {

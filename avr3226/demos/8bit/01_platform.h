@@ -58,13 +58,17 @@ void platform_step()
 
 	// TODO: platform specific step here
 	if (cycles++ == TICKS_PER_FPS) {
+		uint32_t m = micros();
 		cache_flush(); // flush the cache so SPI snoopers can see the video memory
 		display_draw();
+		display_micros += micros() - m;
 		cycles = 0;
 	}
 
 	// Step the CPU
+	uint32_t m = micros();
 	cpu_step(32); // run 32 opcodes at a go
+	cpu_micros += micros() - m;
 
 #ifdef TRACE
 #ifdef HOSTPC

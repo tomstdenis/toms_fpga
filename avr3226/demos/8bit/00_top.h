@@ -177,11 +177,8 @@ uint16_t cpu_load(uint16_t offset);
 // this is for when peripherals need to be loosely timing accurate though on 8-bit hosts we should probably make this a uint16_t
 // the idea being is you'd reset cpu_cycles to zero and then your peripheral would wait until enough cycles had passed before
 // doing whatever it does.  This way for things that are timing based (like tape/disk access) you can feed data at the right rate
-#ifdef HOSTPC
 extern uint32_t cpu_cycles;
-#else
-extern uint32_t cpu_cycles;
-#endif
+extern uint32_t cpu_micros;
 
 // various interrupt pins...
 #define CPU_SIG_RESET 0x01
@@ -193,6 +190,7 @@ void display_init(void);
 void display_draw(void);
 uint16_t display_load(uint16_t offset);
 uint16_t display_save(uint16_t offset);
+extern uint32_t display_micros;
 
 #ifdef BOARD_APPLE2
 void display_apple2_init(void);

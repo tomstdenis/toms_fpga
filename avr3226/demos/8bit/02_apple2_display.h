@@ -222,19 +222,32 @@ static void setInverseOptimized(bool enable) {
 }
 
 void display_apple2_draw(void) {
-    uint16_t x, y;
-    uint8_t s;
-    reset_state();
+    static uint8_t lastmode = 255;
+    uint8_t s, x, y;
 
     if (apple2_textmode == 1) {
+        if (lastmode != 0) {
+            lastmode = 0;
+            reset_state();
+            // todo: we're switching into text mode, keep this above "text_only_loop"
+            //       use this to draw the symbols
+        }
         y = 0;
         text_only_loop:
+        if (y && lastmode != 1) {
+            // we're in mixed graphics mode since y != 0
+            lastmode = 1;
+            reset_state();
+            // todo: handle switching into mixed mode, so draw 20 lines of LRG tiles
+            //     : and 4 lines of text
+        }
         for (; y < 24; y++) {
             uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + (y >> 3) * 40;
-            uint8_t shadow[40], delta;
+            uint8_t shadow[40], real[40], delta;
             mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
+            mem_read_block(row_addr, 40, real);
             for (delta = 0, s = 1, x = 0; x < 40; x++) {
-                uint8_t raw = cache_read_byte(row_addr + x);
+                uint8_t raw = real[x];
                 if (raw == shadow[x]) {
                     s = 1;
                     continue;
@@ -260,15 +273,22 @@ void display_apple2_draw(void) {
         }
     } else {
         uint8_t max_y = apple2_mixedmode ? 20 : 24;
+
+        if (max_y == 24 && lastmode != 2) {
+            lastmode = 2;
+            reset_state();
+            // todo: handle switching into LRG mode so draw 24 lines of tiles 
+        }
         for (y = 0; y < max_y; y++) {
             uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + (y >> 3) * 40;
-            uint8_t shadow[40], raw;
+            uint8_t shadow[40], real[40], raw;
             mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
+            mem_read_block(row_addr, 40, real); // read the real buffer here
 
             // Render top nibble row
             setCursor(0, y * 2);
             for (s = x = 0; x < 40; x++) {
-                raw = cache_read_byte(row_addr + x);
+                raw = real[x];
                 if ((raw ^ shadow[x]) & 0x0F) {
                     if (s) {
                         // we skipped an entry so we have to relocate the cursor
