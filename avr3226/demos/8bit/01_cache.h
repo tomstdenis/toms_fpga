@@ -22,7 +22,7 @@
 #endif
 
 #ifdef CACHE_STATS
-uint64_t cache_trace_hit, cache_trace_miss, cache_trace_split_read, cache_trace_split_write;
+uint32_t cache_trace_hit, cache_trace_miss, cache_trace_split_read, cache_trace_split_write;
 #endif
 
 #if defined(TRACE) && defined(HOSTPC)

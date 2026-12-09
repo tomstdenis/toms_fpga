@@ -117,11 +117,12 @@ int download(char *fname, uint32_t addr, uint32_t len)
             return -1;
         }
         fwrite(buf, 1, plen, f);
+        len -= plen;
     }
     fclose(f);
 
     if (read(fd, buf, 1) != 1 || buf[0] != 0xC1) {
-        printf("Did not receive acknowledgement or correct byte back...\n");
+        printf("Did not receive acknowledgement or correct byte (%02x) back...\n", buf[0]);
         return -1;
     }
 

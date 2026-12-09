@@ -144,9 +144,10 @@ void flash_stream_to_sram(uint32_t flash_addr, uint32_t mem_addr, uint32_t len);
 // it might be a good idea to have it mostly cached.  So we can use 1.5KB
 // as a good starting point
 
+#define CACHE_LINE_BITS 5 // 32 byte lines
 #ifndef USE32BIT
-// 48 lines of 32 bytes
-#define CACHE_SIZE 1536
+// 64 lines of 32 bytes
+#define CACHE_SIZE (64*(1<<CACHE_LINE_BITS))
 #else
 // 32 lines of 32 bytes
 #define CACHE_SIZE 1024
@@ -186,7 +187,7 @@ uint16_t cpu_load(uint16_t offset);
 #ifdef HOSTPC
 extern uint32_t cpu_cycles;
 #else
-extern uint16_t cpu_cycles;
+extern uint32_t cpu_cycles;
 #endif
 
 // various interrupt pins...
@@ -208,7 +209,7 @@ uint16_t display_apple2_save(uint16_t offset);
 #endif
 
 // PLATFORM subsystem
-#define TICKS_PER_FPS 1024 // how many platform ticks per display call (a platform tick has multiple cpu ticks...)
+#define TICKS_PER_FPS 32 // how many platform ticks per display call (a platform tick has multiple cpu ticks...)
 void platform_init();
 void platform_step();
 void platform_load(void);

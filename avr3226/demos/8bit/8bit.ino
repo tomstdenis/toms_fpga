@@ -1,3 +1,4 @@
+#define CACHE_STATS
 #define BOARD_APPLE2
 
 // handle programming mode
@@ -10,6 +11,10 @@ void avr_kbd_update(void)
 {
 	if (Serial.available() && avr_kbd_left) {
 		avr_kbd_buf[avr_kbd_wptr] = Serial.read();
+		if (avr_kbd_buf[avr_kbd_wptr] == 0x80) {
+			prog_mode();
+			return;
+		}
 		avr_kbd_wptr = (avr_kbd_wptr + 1) & 31;
 		--avr_kbd_left;
 	}
@@ -90,11 +95,11 @@ void prog_mode(void)
 						plen = 32;
 					}
 
-					Serial1.print("EEPROM write: addr == 0x");
+					Serial1.print("EROM wr: addr:0x");
 					Serial1.print(addr, HEX);
-					Serial1.print(", len left == ");
+					Serial1.print(", left == ");
 					Serial1.print(len, DEC);
-					Serial1.print("\r");
+					Serial1.print("   \r");
 
 					// read programming data
 					read_ser_bytes(buf, plen);
@@ -118,11 +123,12 @@ void prog_mode(void)
 					if (plen > 32) {
 						plen = 32;
 					}
-					Serial1.print("EEPROM read: addr == 0x");
+
+					Serial1.print("EROM rd: addr:0x");
 					Serial1.print(addr, HEX);
-					Serial1.print(", len left == ");
+					Serial1.print(", left == ");
 					Serial1.print(len, DEC);
-					Serial1.print("\r");
+					Serial1.print("   \r");
 
 					flash_read_block(addr, buf, plen);
 					write_ser_bytes(buf, plen);
@@ -136,13 +142,17 @@ void prog_mode(void)
 
 resume:
 	// dump the first 64KB of EEPROM to SRAM
-	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[2J\x1b[H");
+	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[2J\x1b[H\x1b[32;40m");
 	for (addr = 0; addr < 0x10000; addr += 32) {
 		flash_read_block(addr, buf, 32);
 		mem_write_block(addr, 32, buf);
 	}
 	cpu_reset();
 	cache_init();
+	// reset keyboard handler
+	avr_kbd_rptr = 0;
+	avr_kbd_wptr = 0;
+	avr_kbd_left = 32;
 }
 
 void setup(void)
@@ -164,4 +174,17 @@ void setup(void)
 void loop(void)
 {
 	platform_step();
+#ifdef CACHE_STATS
+	static uint32_t cache_timer = millis();
+	if (cache_timer + 1000 < millis()) {
+		Serial.print("Cpu cycles: ");
+		Serial.print(cpu_cycles, DEC);
+		Serial.print(", Cache Hit: ");
+		Serial.print(cache_trace_hit, DEC);
+		Serial.print(", Cache Miss: ");
+		Serial.println(cache_trace_miss, DEC);
+		cpu_cycles = cache_trace_hit = cache_trace_miss = 0;
+		cache_timer = millis() + 1000;
+	}
+#endif
 }

@@ -4,7 +4,7 @@
 #ifdef HOSTPC
 uint32_t cpu_cycles;
 #else
-uint16_t cpu_cycles;
+uint32_t cpu_cycles;
 #endif
 
 void cpu_init()
