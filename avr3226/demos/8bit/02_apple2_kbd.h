@@ -102,12 +102,12 @@ uint8_t read_apple2_kbd(uint16_t addr) {
             return 0x00;       // Data returned doesn't matter much
 		case 0x30: // SPK
 			return 0xFF;
-		case 0x50: apple2_textmode = 0; break; //TEXTOFF
-		case 0x51: apple2_textmode = 1; break; //TEXTON
-		case 0x52: apple2_mixedmode = 0; break; //MIXEDOFF
-		case 0x53: apple2_mixedmode = 1; break; //MIXEDON
-		case 0x54: apple2_textmode_addr = 0x400; break;
-		case 0x55: apple2_textmode_addr = 0x800; break;
+		case 0x50: apple2_textmode = 0; apple2_display_dirty = 1; break; //TEXTOFF
+		case 0x51: apple2_textmode = 1; apple2_display_dirty = 1; break; //TEXTON
+		case 0x52: apple2_mixedmode = 0; apple2_display_dirty = 1; break; //MIXEDOFF
+		case 0x53: apple2_mixedmode = 1; apple2_display_dirty = 1; break; //MIXEDON
+		case 0x54: apple2_textmode_addr = 0x400; apple2_display_dirty = 1; break;
+		case 0x55: apple2_textmode_addr = 0x800; apple2_display_dirty = 1; break;
     }
     return 0;
 }

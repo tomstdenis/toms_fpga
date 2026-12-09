@@ -1,0 +1,6 @@
+10 TEXT : HOME : GR
+20 FOR I = 0 TO 15
+30 COLOR= I
+40 PLOT 2 * I + 4, 2
+50 PLOT 2 * I + 4, 3
+60 NEXT I

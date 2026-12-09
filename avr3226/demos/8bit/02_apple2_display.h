@@ -198,21 +198,89 @@ static void setCursor(uint8_t x, uint8_t y) {
   DISPLAY_SERIAL.print("H");
 }
 
-static void setAppleColorOptimized(uint8_t color) {
-    static const uint8_t ansi_map[] = {0, 1, 4, 5, 2, 8, 12, 15, 8, 9, 8, 13, 10, 14, 11, 15};
-    uint8_t target_ansi = ansi_map[color & 0x0F];
+#include <stdint.h>
 
-    if (target_ansi != current_ansi_bg) {
-        if (target_ansi < 8) {
-            DISPLAY_SERIAL.print("\e[4");
-            DISPLAY_SERIAL.print(target_ansi);
-        } else {
-            DISPLAY_SERIAL.print("\e[10");
-            DISPLAY_SERIAL.print(target_ansi - 8);
-        }
-        DISPLAY_SERIAL.print("m");
-        current_ansi_bg = target_ansi;
+// Map Apple II Lo-Res colors (0..15) to VT100/ANSI SGR color codes.
+// Adjust these to match your Tang Nano 1K palette (e.g. 30-37 / 90-97 or 256-color indices).
+static const uint8_t apple_to_ansi_fg[16] = {
+    30, // 0: Black
+    91, // 1: Magenta / Dark Red
+    34, // 2: Dark Blue
+    95, // 3: Purple
+    32, // 4: Dark Green
+    90, // 5: Grey 1
+    94, // 6: Medium Blue
+    96, // 7: Light Blue
+    33, // 8: Brown
+    93, // 9: Orange
+    37, // 10: Grey 2
+    92, // 11: Pink
+    92, // 12: Light Green
+    93, // 13: Yellow
+    96, // 14: Aqua
+    97  // 15: White
+};
+
+// If using standard 30-37 FG + 10 offset (40-47) for BG, or a separate BG table:
+static const uint8_t apple_to_ansi_bg[16] = {
+    40,  // 0: Black
+    101, // 1: Magenta / Dark Red
+    44,  // 2: Dark Blue
+    105, // 3: Purple
+    42,  // 4: Dark Green
+    100, // 5: Grey 1
+    104, // 6: Medium Blue
+    106, // 7: Light Blue
+    43,  // 8: Brown
+    103, // 9: Orange
+    47,  // 10: Grey 2
+    102, // 11: Pink
+    102, // 12: Light Green
+    103, // 13: Yellow
+    106, // 14: Aqua
+    107  // 15: White
+};
+
+static inline void apple2_emit_half_bar_glyph(void) {
+    DISPLAY_SERIAL.write(0xDF);
+}
+
+static inline void apple2_emit_vt100_fg_bg(uint8_t fg_code, uint8_t bg_code) {
+    // Emits: ESC [ <fg> ; <bg> m
+    // Fast formatting or direct Serial1 writes for minimal overhead:
+    DISPLAY_SERIAL.write('\x1b');
+    DISPLAY_SERIAL.write('[');
+    if (fg_code >= 100) {
+        DISPLAY_SERIAL.write('1');
+        DISPLAY_SERIAL.write('0');
+        DISPLAY_SERIAL.write('0' + (fg_code - 100));
+    } else {
+        DISPLAY_SERIAL.write('0' + (fg_code / 10));
+        DISPLAY_SERIAL.write('0' + (fg_code % 10));
     }
+    DISPLAY_SERIAL.write(';');
+    if (bg_code >= 100) {
+        DISPLAY_SERIAL.write('1');
+        DISPLAY_SERIAL.write('0');
+        DISPLAY_SERIAL.write('0' + (bg_code - 100));
+    } else {
+        DISPLAY_SERIAL.write('0' + (bg_code / 10));
+        DISPLAY_SERIAL.write('0' + (bg_code % 10));
+    }
+    DISPLAY_SERIAL.write('m');
+}
+
+// Convert one raw Apple II Lo-Res byte into FG/BG colors + half-bar symbol
+void apple2_emit_lrg_cell(uint8_t raw_byte) {
+    uint8_t top_idx = raw_byte & 0x0F;
+    uint8_t bot_idx = raw_byte >> 4;
+
+    // Top nybble -> FG, Bottom nybble -> BG (matches upper half-block / top-over-bottom)
+    uint8_t fg = apple_to_ansi_fg[top_idx];
+    uint8_t bg = apple_to_ansi_bg[bot_idx];
+
+    apple2_emit_vt100_fg_bg(fg, bg);
+    apple2_emit_half_bar_glyph();
 }
 
 static void setInverseOptimized(bool enable) {
@@ -224,124 +292,111 @@ static void setInverseOptimized(bool enable) {
     }
 }
 
-void display_apple2_draw(void) {
-    static uint8_t lastmode = 255;
-    uint8_t s, x, y, first = 1;
+static void draw_text_rows(uint8_t start_y, uint8_t end_y, uint8_t force) {
+    uint8_t first = 1;
+    for (uint8_t y = start_y; y < end_y; y++) {
+        uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
+        uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+        uint8_t shadow[40], real[40], delta = 0, s = 1;
 
+        if (!force && !apple2_display_dirty_matrix[y]) continue;
+        apple2_display_dirty_matrix[y] = 0;
+
+        mem_read_block(sh_addr, 40, shadow);
+        mem_read_block(row_addr, 40, real);
+
+        for (uint8_t x = 0; x < 40; x++) {
+            uint8_t raw = real[x];
+            if (!force && raw == shadow[x]) {
+                s = 1;
+                continue;
+            }
+            if (s) {
+                setCursor(x, y);
+                s = 0;
+                delta = 1;
+            }
+            shadow[x] = raw;
+            setInverseOptimized(raw < 0x80);
+
+            uint8_t visual = (raw < 0x80) ? raw : (raw & 0x7F);
+            if (visual < 0x20) visual += 0x40;
+
+            if (first) {
+                first = 0;
+                DISPLAY_SERIAL.print("\x1b[32;40m");
+            }
+            DISPLAY_SERIAL.write(visual);
+        }
+
+        if (delta || force) {
+            mem_write_block(sh_addr, 40, shadow);
+        }
+    }
+}
+
+void display_apple2_draw(void) {
+    // 0 = text, 1 = LRG full, 2 = LRG mixed
+    static uint8_t lastmode = 255;
     if (!apple2_display_dirty) {
         return;
     }
     apple2_display_dirty = 0;
 
-    if (apple2_textmode == 1) {
-        if (lastmode != 0) {
-            lastmode = 0;
-            reset_state();
-            // todo: we're switching into text mode, keep this above "text_only_loop"
-            //       use this to draw the symbols
-        }
-        y = 0;
-        text_only_loop:
-        if (y && lastmode != 1) {
-            // we're in mixed graphics mode since y != 0
-            lastmode = 1;
-            reset_state();
-            // todo: handle switching into mixed mode, so draw 20 lines of LRG tiles
-            //     : and 4 lines of text
-        }
-        for (; y < 24; y++) {
-            uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + (y >> 3) * 40;
-            uint8_t shadow[40], real[40], delta;
-            if (!apple2_display_dirty_matrix[y]) continue;
-            apple2_display_dirty_matrix[y] = 0;
-            mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
-            mem_read_block(row_addr, 40, real);
-            for (delta = 0, s = 1, x = 0; x < 40; x++) {
-                uint8_t raw = real[x];
-                if (raw == shadow[x]) {
-                    s = 1;
-                    continue;
-                } else {
-                    if (s) {
-                        // if we skipped bytes re-emit a GOTO ANSI code
-                        setCursor(x, (apple2_textmode == 0) ? y + 20 : y);
-                        s = 0;
-                        delta = 1;
-                    }
-                    shadow[x] = raw;
-                    setInverseOptimized(raw < 0x80);
+    uint8_t mode = apple2_textmode ? 0 : (apple2_mixedmode ? 2 : 1);
+    uint8_t force = 0;
+    if (mode != lastmode) {
+        lastmode = mode;
+        force = 1;
+        reset_state();
+        memset(apple2_display_dirty_matrix, 1, 24);
+    }
 
-                    uint8_t visual = (raw < 0x80) ? raw : (raw & 0x7F);
-                    if (visual < 0x20) visual += 0x40;
-
-                    if (first) {
-                        first = 0;
-                        DISPLAY_SERIAL.print("\x1b[32;40m");
-                    }
-                    DISPLAY_SERIAL.write(visual);
-                }
-            }
-            if (delta) {
-                mem_write_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow);
-            }
-        }
+    if (mode == 0) {
+        draw_text_rows(0, 24, force);
     } else {
-        uint8_t max_y = apple2_mixedmode ? 20 : 24;
+        uint8_t max_y = (mode == 2) ? 20 : 24;
+        for (uint8_t y = 0; y < max_y; y++) {
+            uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
+            uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+            uint8_t shadow[40], real[40], delta = 0, s = 1;
 
-        if (max_y == 24 && lastmode != 2) {
-            lastmode = 2;
-            reset_state();
-            // todo: handle switching into LRG mode so draw 24 lines of tiles 
-        }
-        for (y = 0; y < max_y; y++) {
-            uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + (y >> 3) * 40;
-            uint8_t shadow[40], real[40], raw;
-            mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
-            mem_read_block(row_addr, 40, real); // read the real buffer here
+            if (!force && !apple2_display_dirty_matrix[y]) continue;
+            apple2_display_dirty_matrix[y] = 0;
 
-            // Render top nibble row
-            setCursor(0, y * 2);
-            for (s = x = 0; x < 40; x++) {
-                raw = real[x];
-                if ((raw ^ shadow[x]) & 0x0F) {
-                    if (s) {
-                        // we skipped an entry so we have to relocate the cursor
-                        s = 0;
-                        setCursor(x + x, y + y + 0); // in LRG each pixel is 2 wide and alternating lines
-                    }
-                    setAppleColorOptimized(raw & 0x0F);
-                    DISPLAY_SERIAL.print("  ");
-                } else {
+            mem_read_block(sh_addr, 40, shadow);
+            mem_read_block(row_addr, 40, real);
+
+            for (uint8_t x = 0; x < 40; x++) {
+                uint8_t raw = real[x];
+                if (!force && raw == shadow[x]) {
                     s = 1;
                     continue;
                 }
-            }
-
-            // Render bottom nibble row
-            setCursor(0, y * 2 + 1);
-            for (s = x = 0; x < 40; x++) {
-                raw = cache_read_byte(row_addr + x);
-                if ((raw ^ shadow[x]) >> 4) {
-                    if (s) {
-                        s = 0;
-                        setCursor(x + x, y + y + 1);
-                    }
-                    setAppleColorOptimized(raw >> 4);
-                    DISPLAY_SERIAL.print("  ");
-                } else {
-                    s = 1;
-                    continue;
+                if (s) {
+                    setCursor(x, y);
+                    s = 0;
+                    delta = 1;
                 }
                 shadow[x] = raw;
+                apple2_emit_lrg_cell(raw);
             }
-            mem_write_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow);
+
+            if (delta || force) {
+                mem_write_block(sh_addr, 40, shadow);
+            }
         }
-        if (apple2_mixedmode) goto text_only_loop;
+
+        if (mode == 2) {
+            // Draw bottom 4 mixed-mode text lines (rows 20..23)
+            draw_text_rows(20, 24, force);
+        }
     }
+
     // Handle Hardware Cursor
     uint8_t cursor_x = cache_read_byte(0x24);
     uint8_t cursor_y = cache_read_byte(0x25);
-    uint8_t final_y = (apple2_textmode == 0) ? cursor_y + 20 : cursor_y;
+    uint8_t final_y = (!apple2_textmode && apple2_mixedmode) ? (cursor_y - 20) : cursor_y;
     static uint8_t cache_cursor_x = 255, cache_cursor_y = 255;
     if (cache_cursor_x != cursor_x || cache_cursor_y != final_y) {
         setCursor(cursor_x, final_y);

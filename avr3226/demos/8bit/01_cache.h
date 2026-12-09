@@ -334,7 +334,9 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 		cache_lines[cache_map[1]].tag |= 2; // dirty bit
 		cache1_bytes[addr & ((1U << CACHE_LINE_BITS) - 1)] = val;
 	}
+
 #ifdef BOARD_APPLE2
+	// video memory pages are 0x400..0x7FF and 0x800..0xFFF
 	if (addr >= 0x400 && addr < 0x1000)	{
 		static const uint8_t add[128] = {
 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
