@@ -129,6 +129,30 @@ int download(char *fname, uint32_t addr, uint32_t len)
     return 0;
 }
 
+void enter_prog_mode(void)
+{
+    uint8_t b;
+    // enter prog mode
+    b = 0x80;
+    write_ser(&b, 1);
+
+    // empty input
+    while (read(fd, &b, 1) == 1);
+}
+
+void autotype(char *fname)
+{
+    FILE *f;
+    uint8_t b;
+
+    f = fopen(fname, "rb");
+    while (f && fread(&b, 1, 1, f) == 1) {
+        write(fd, &b, 1);
+        usleep(250 * 1000UL);
+    }
+    fclose(f);
+}
+
 // loader /dev/tty${SERIAL} cmd [params]
 int main(int argc, char **argv)
 {
@@ -148,24 +172,22 @@ int main(int argc, char **argv)
     }
     set_interface_attribs(B230400);
 
-    // enter prog mode
-    b = 0x80;
-    write_ser(&b, 1);
-
-    // empty input
-    while (read(fd, &b, 1) == 1);
-
     r = 0;
     if (!strcmp(argv[2], "upload")) { // upload addr fname
         sscanf(argv[3], "%"SCNx32, &addr);
+        enter_prog_mode();
         r = upload(argv[4], addr);
     } else if (!strcmp(argv[2], "download")) { // download addr size fname
         sscanf(argv[3], "%"SCNx32, &addr);
         sscanf(argv[4], "%"SCNx32, &size);
+        enter_prog_mode();
         r = download(argv[5], addr, size);
     } else if (!strcmp(argv[2], "reset")) { // reset system
+        enter_prog_mode();
         b = 0x1B; // ESC
         write_ser(&b, 1);
+    } else if (!strcmp(argv[2], "autotype")) { // auto type text slowly...
+        autotype(argv[3]);
     } else {
         printf("Invalid command %s\n", argv[3]);
     }
