@@ -160,3 +160,22 @@ The cache size and line configuration can be tuned in ``00_top.h`` (look for ``C
 The display is also not a concurrent process, instead the display is refreshed from the video memory contents periodically.  Call this too often and the CPU will crawl, too infrequently and the output will be very laggy.  Search for ``TICKS_PER_FPS``.  On the Apple2 we also do a lot of dirty memory tracking so we don't call the display if the video memory hasn't been touched.  Even then in the cache controller we also track 40 column addressing (writes to the range $400..$FFF) so we only redraw lines that change, and then even then we keep a shadow buffer of the video memory where we only redraw cells that changed.
 
 When the SPI snooping is available as an option this entire display call can be muted and instead flushing dirty video memory cache lines will be enough for the FPGA to render an "Apple 2 display."
+
+## TODO's
+
+There's a bunch of TODO's on this project:
+
+- .dsk support:
+    - Test out my SD hat.
+    - Write tool to take 35x16x256 byte .dsk file and preformat it by turning each 256 byte sector into preformatted 512 byte sectors that includes the header data (sector address, data header, etc) as well
+    as pre-nibble the data.  
+    - Update ``prog_mode`` to support writing to the SD card
+    - Add the emulation code to the PC side using the preformatted disk images
+    - Add the AVR code
+- SPI snooping:
+    - Already made the PCB, need to assemble it and test
+    - Write Verilog to snoop SPI into read/write command streams
+    - Write Verilog to emulate an Apple lo/hi res display based on bus activity.
+- Optimize the 6502 core
+    - Right now I'm getting about 1/10th performance.  It'd be nice to get that a bit higher.
+- Other peripheral support (paddles/etc)
