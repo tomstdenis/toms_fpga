@@ -60,24 +60,4 @@ void cpu_jump(cache_addr_t addr)
 #endif
 }
 
-uint16_t cpu_save(uint16_t offset)
-{
-#ifdef CPU_6502
-	return save_6502(offset);
-#endif
-#ifdef CPU_RISCV32IM
-	return save_riscv(offset);
-#endif
-}
-
-uint16_t cpu_load(uint16_t offset)
-{
-#ifdef CPU_6502
-	return load_6502(offset);
-#endif
-#ifdef CPU_RISCV32IM
-	return load_riscv(offset);
-#endif
-}
-
 #endif

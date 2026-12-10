@@ -58,18 +58,6 @@ void jump_6502(cache_addr_t target)
 	cpu6502.regPC = target;
 }
 
-uint16_t save_6502(uint16_t offset)
-{
-	mem_write_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof cpu6502, (uint8_t *)&cpu6502);
-	return offset + sizeof(cpu6502);
-}
-
-uint16_t load_6502(uint16_t offset)
-{
-	mem_read_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof cpu6502, (uint8_t *)&cpu6502);
-	return offset + sizeof(cpu6502);
-}
-
 void init_6502()
 {
 	reset_6502();

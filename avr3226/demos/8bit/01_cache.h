@@ -72,7 +72,10 @@ static const struct {
 		{ APPLE_PLATFORM_BASE, APPLE_PLATFORM_BASE, &write_platform, &read_platform, NULL, NULL },
 	#endif
 	#ifdef APPLE2_KBD_BASE
-		{ APPLE2_KBD_BASE, APPLE2_KBD_BASE + 0xFE, &write_apple2_kbd, &read_apple2_kbd, NULL, NULL },
+		{ APPLE2_KBD_BASE, APPLE2_KBD_BASE + 0x7F, &write_apple2_kbd, &read_apple2_kbd, NULL, NULL },
+	#endif
+	#ifdef APPLE2_DSK_BASE
+		{ APPLE2_DSK_BASE, APPLE2_DSK_BASE + 0xF, &write_apple2_dsk, &read_apple2_dsk, NULL, NULL },
 	#endif
 	#ifdef ACIA6551_BASE
 		{ ACIA6551_BASE, ACIA6551_BASE + 3, &write_6551, &read_6551, NULL, NULL },
@@ -251,19 +254,6 @@ uint8_t cpu6502_zero_page[256];
 uint8_t cache_read_byte(cache_addr_t addr)
 {
 	uint8_t x;
-	if (addr >= 0xC600 && addr < 0xC700) {
-//		return 0;
-	}
-	if (addr >= 0xC0E0 && addr < 0xC0F0) {
-		Serial.print("Reading from 0x");
-		Serial.println(addr, HEX);
-		if (addr == 0xC0EC) {
-			static uint8_t foo = 0;
-			static const uint8_t data[] = { 0xD5, 0xAA, 0x96, 0xFF };
-			return data[foo++ & 3];
-		}
-	}
-
 	LOG("cache_read_byte: %04x\n", addr);
 #ifdef CPU_6502
 	if (addr < 0x100) {

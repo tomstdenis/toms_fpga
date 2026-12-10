@@ -46,7 +46,8 @@
 
 #ifdef BOARD_APPLE2
 	#define CPU_6502
-	#define APPLE2_KBD_BASE 0xC000
+	#define APPLE2_KBD_BASE     0xC000
+	#define APPLE2_DSK_BASE     0xC0E0      // dsk in #6
 	#define APPLE_PLATFORM_BASE 0xC0FF		// on apple2 we stick this in SLOT#8 space at the end should be unused.
 #endif
 
@@ -97,14 +98,11 @@ enum mem_pages_t {
 	MEM_PAGE_CPU0=0,						// first KB of CPU bound memory
 	MEM_PAGE_CPUn=MEM_PAGE_CPU0+63,			// last KB of CPU bound memory (64KB)
 
-	// save slot, 4K
-	MEM_PAGE_4KFREE_1,						// This 4K block can be used as a scratch pad when not processing a save state
-	MEM_PAGE_SAVE_SLOT=MEM_PAGE_4KFREE_1,   // The save slot is only needed during saving so mark this as a free scratch buffer (e.g. no long term use)
-	MEM_PAGE_SAVE_SLOT_END=MEM_PAGE_SAVE_SLOT+4,
-
 // peripherals
 #ifdef BOARD_APPLE2
 	MEM_PAGE_SHADOW_TEXT,
+	MEM_PAGE2_SHADOW_TEXT,
+	MEM_PAGE_APPLE2_DSK,
 #endif
 };
 
@@ -170,8 +168,6 @@ void cpu_step(uint16_t steps);
 void cpu_int(uint8_t sig);
 void cpu_reset(void);
 void cpu_jump(cache_addr_t addr);
-uint16_t cpu_save(uint16_t offset);
-uint16_t cpu_load(uint16_t offset);
 // cpu clock cycle counter
 // this counter is a "rough" count of clock cycles executed thus far
 // this is for when peripherals need to be loosely timing accurate though on 8-bit hosts we should probably make this a uint16_t
@@ -188,15 +184,11 @@ extern uint32_t cpu_micros;
 // DISPLAY subsystem
 void display_init(void);
 void display_draw(void);
-uint16_t display_load(uint16_t offset);
-uint16_t display_save(uint16_t offset);
 extern uint32_t display_micros;
 
 #ifdef BOARD_APPLE2
 void display_apple2_init(void);
 void display_apple2_draw(void);
-uint16_t display_apple2_load(uint16_t offset);
-uint16_t display_apple2_save(uint16_t offset);
 extern uint8_t apple2_display_dirty, apple2_display_dirty_matrix[];
 #endif
 
@@ -204,8 +196,6 @@ extern uint8_t apple2_display_dirty, apple2_display_dirty_matrix[];
 #define TICKS_PER_FPS 32 // how many platform ticks per display call (a platform tick has multiple cpu ticks...)
 void platform_init();
 void platform_step();
-void platform_load(void);
-void platform_save(void);
 uint8_t read_platform(uint16_t addr);
 void write_platform(uint16_t addr, uint8_t val);
 #ifdef HOSTPC
@@ -222,8 +212,6 @@ void int_6502(uint8_t sig);
 void step_6502(uint16_t steps);
 void reset_6502(void);
 void jump_6502(cache_addr_t addr);
-uint16_t save_6502(uint16_t offset);
-uint16_t load_6502(uint16_t offset);
 #endif
 
 #ifdef CPU_RISCV32IM
@@ -252,7 +240,11 @@ void write_apple1_pia(uint16_t addr, uint8_t data);
 uint8_t read_apple2_kbd(uint16_t addr);
 void write_apple2_kbd(uint16_t addr, uint8_t data);
 #endif
-
+#ifdef APPLE2_DSK_BASE
+uint8_t read_apple2_dsk(uint16_t addr);
+void write_apple2_dsk(uint16_t addr, uint8_t data);
+void apple2_dsk_switch(uint16_t disk);
+#endif
 #include "01_cache.h"
 #include "01_cpu.h"
 #include "01_display.h"
@@ -263,6 +255,7 @@ void write_apple2_kbd(uint16_t addr, uint8_t data);
 #include "02_apple1_pia.h"
 #include "02_apple2_display.h"
 #include "02_apple2_kbd.h"
+#include "02_apple2_dsk.h"
 #include "02_riscv_host.h"
 #include "03_cpu_6502.h"
 #include "03_cpu_riscv.h"

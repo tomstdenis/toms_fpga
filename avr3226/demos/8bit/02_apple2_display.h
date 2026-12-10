@@ -6,22 +6,6 @@
 uint16_t apple2_textmode_addr = 0x400;
 uint8_t apple2_textmode = 1, apple2_mixedmode = 0, apple2_display_dirty = 1, apple2_display_dirty_matrix[24];
 
-uint16_t display_apple2_load(uint16_t offset)
-{
-    mem_read_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof(apple2_textmode_addr), (uint8_t *)&apple2_textmode_addr); offset += sizeof(apple2_textmode_addr);
-    mem_read_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof(apple2_textmode), (uint8_t *)&apple2_textmode); offset += sizeof(apple2_textmode);
-    mem_read_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof(apple2_mixedmode), (uint8_t *)&apple2_mixedmode); offset += sizeof(apple2_mixedmode);
-    return offset;
-}
-
-uint16_t display_apple2_save(uint16_t offset)
-{
-    mem_write_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof(apple2_textmode_addr), (uint8_t *)&apple2_textmode_addr); offset += sizeof(apple2_textmode_addr);
-    mem_write_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof(apple2_textmode), (uint8_t *)&apple2_textmode); offset += sizeof(apple2_textmode);
-    mem_write_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_SAVE_SLOT) + offset, sizeof(apple2_mixedmode), (uint8_t *)&apple2_mixedmode); offset += sizeof(apple2_mixedmode);
-    return offset;
-}
-
 #if defined(TRACE) && defined(HOSTPC)
 #include <stdio.h>
 #define LOG printf
