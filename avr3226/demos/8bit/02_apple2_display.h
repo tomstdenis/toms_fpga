@@ -191,11 +191,13 @@ void display_apple2_init(void)
 
 static void setCursor(uint8_t x, uint8_t y) {
   // ANSI uses 1-based indexing: \e[y;xH
-  DISPLAY_SERIAL.print("\e[");
-  DISPLAY_SERIAL.print(y + 1);
-  DISPLAY_SERIAL.print(";");
-  DISPLAY_SERIAL.print(x + 1);
-  DISPLAY_SERIAL.print("H");
+  if (!(x > 39 || y > 24)) {
+    DISPLAY_SERIAL.print("\e[");
+    DISPLAY_SERIAL.print(y + 1);
+    DISPLAY_SERIAL.print(";");
+    DISPLAY_SERIAL.print(x + 1);
+    DISPLAY_SERIAL.print("H");
+  }
 }
 
 #include <stdint.h>
@@ -285,7 +287,7 @@ void apple2_emit_lrg_cell(uint8_t raw_byte) {
 
 static void setInverseOptimized(bool enable) {
     if (enable != current_inverse) {
-        DISPLAY_SERIAL.print(enable ? "\e[7m" : "\e[0m");
+        DISPLAY_SERIAL.print(enable ? "\x1b[32;40;7m" : "\x1b[27;32;40m");
         current_inverse = enable;
         // Resetting to normal text often clears color, force color update if needed
         if (!enable) current_ansi_bg = 255; 
@@ -317,7 +319,6 @@ static void draw_text_rows(uint8_t start_y, uint8_t end_y, uint8_t force) {
                 delta = 1;
             }
             shadow[x] = raw;
-            setInverseOptimized(raw < 0x80);
 
             uint8_t visual = (raw < 0x80) ? raw : (raw & 0x7F);
             if (visual < 0x20) visual += 0x40;
@@ -326,6 +327,7 @@ static void draw_text_rows(uint8_t start_y, uint8_t end_y, uint8_t force) {
                 first = 0;
                 DISPLAY_SERIAL.print("\x1b[32;40m");
             }
+            setInverseOptimized(raw < 0x80);
             DISPLAY_SERIAL.write(visual);
         }
 

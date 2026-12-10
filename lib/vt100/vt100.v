@@ -177,6 +177,8 @@ module vt100
     reg [INDEX_BITS-1:0] vt100_row_addr;
     reg [INDEX_BITS-1:0] vt100_cursor_addr;
 
+    reg                  vt100_attribute_invert;
+
     // these are dynamic width/height restrictions
     reg [INDEX_BITS-1:0]  vt100_width;
     reg [INDEX_BITS-1:0]  vt100_height;
@@ -528,11 +530,22 @@ module vt100
                     // handle attribute vt100_term[vt100_i]
                     vt100_terms <= vt100_terms + 1'b1;
                     if (vt100_term[vt100_terms] == 0) begin                                             // reset attributes
-                        vt100_colour      <= {1'b0, 1'b0, 3'b0, 3'b111};
+                        vt100_colour           <= {1'b0, 1'b0, 3'b0, 3'b111};
+                        vt100_attribute_invert <= 1'b0;
                     end else if (vt100_term[vt100_terms] == 1) begin                                    // set bold
                         vt100_colour[7:6] <= 2'b11;
                     end else if (vt100_term[vt100_terms] == 2) begin                                    // set dim
                         vt100_colour[7:6] <= 2'b00;
+                    end else if (vt100_term[vt100_terms] == 7) begin                                    // set inverse
+                        vt100_attribute_invert <= 1;
+                        if (~vt100_attribute_invert) begin
+                            vt100_colour <= { vt100_colour[6], vt100_colour[7], vt100_colour[2:0], vt100_colour[5:3] };
+                        end
+                    end else if (vt100_term[vt100_terms] == 27) begin                                   // clear inverse
+                        vt100_attribute_invert <= 0;
+                        if (vt100_attribute_invert) begin
+                            vt100_colour <= { vt100_colour[6], vt100_colour[7], vt100_colour[2:0], vt100_colour[5:3] };
+                        end
                     end else if (vt100_term[vt100_terms] >= 30 && vt100_term[vt100_terms] <= 37) begin  // foreground
                         vt100_colour[2:0] <= vt100_term[vt100_terms][2:0] - 3'd30;
                         vt100_colour[7]   <= 1'b0;
@@ -579,6 +592,7 @@ module vt100
             vt100_i          <= 0;
             vt100_j          <= 0;
             vt100_prev_char  <= 0;
+            vt100_attribute_invert <= 0;
             uart_rx_read     <= 0;
             uart_tx_start    <= 0;
             txt_x_dbl        <= DEF_X_DBL;

@@ -146,7 +146,7 @@ void prog_mode(void)
 
 resume:
 	// dump the first 64KB of EEPROM to SRAM
-	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[2J\x1b[H\x1b[32;40m");
+	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2J");
 	for (addr = 0; addr < 0x10000; addr += 32) {
 		flash_read_block(addr, buf, 32);
 		mem_write_block(addr, 32, buf);
@@ -166,7 +166,7 @@ void setup(void)
 	Serial.begin(230400);
 	Serial1.begin(230400, SERIAL_8N1 | SERIAL_TX_ONLY);
 	// switch into 40x25 mode with no line wrapping
-	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[2J\x1b[H\x1b[32;40mTom's 8-bit emu: press ESC to boot");
+	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2JTom's 8-bit emu: press ESC to boot");
 	
 	// init platform
 	platform_init();
