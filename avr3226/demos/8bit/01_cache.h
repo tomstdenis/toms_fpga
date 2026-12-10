@@ -243,10 +243,20 @@ static void cache_prep_line(cache_addr_t addr)
 	cache_mtf(CACHE_LINES-1); // move this to the front
 }
 
+// for performance let's perma cache the zero page on 6502s
+#ifdef CPU_6502
+uint8_t cpu6502_zero_page[256];
+#endif
+
 uint8_t cache_read_byte(cache_addr_t addr)
 {
 	uint8_t x;
 	LOG("cache_read_byte: %04x\n", addr);
+#ifdef CPU_6502
+	if (addr < 0x100) {
+		return cpu6502_zero_page[addr];
+	}
+#endif
 	if (!cache_access_page(addr)) {
 		for (x = 0; x < (sizeof(regions) / sizeof(regions[0])); x++) {
 			if (regions[x].byte_read && regions[x].start <= addr && regions[x].end >= addr) {
@@ -269,6 +279,11 @@ uint16_t cache_read_word(cache_addr_t addr)
 {
 	uint8_t x;
 	LOG("cache_read_word: %04x\n", addr);
+#ifdef CPU_6502
+	if (addr < 0xFF) {
+		return cpu6502_zero_page[addr] | ((uint16_t)cpu6502_zero_page[addr+1] << 8);
+	}
+#endif
 	if ((addr + 1) & (CACHE_LINE_BYTES - 1)) {
 		// it's not a split read
 		if (!cache_access_page(addr)) {
@@ -315,6 +330,12 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 {
 	uint8_t x;
 	LOG("cache_write_byte: %04x\n", addr);
+#ifdef CPU_6502
+	if (addr < 0x100) {
+		cpu6502_zero_page[addr] = val;
+		return;
+	}
+#endif
 	if (!cache_access_page(addr)) {
 		for (x = 0; x < (sizeof(regions) / sizeof(regions[0])); x++) {
 			if (regions[x].byte_write && regions[x].start <= addr && regions[x].end >= addr) {
@@ -335,7 +356,7 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 		cache1_bytes[addr & ((1U << CACHE_LINE_BITS) - 1)] = val;
 	}
 
-#ifdef BOARD_APPLE2
+#ifdef CPU_6502
 	// video memory pages are 0x400..0x7FF and 0x800..0xFFF
 	if (addr >= 0x400 && addr < 0x1000)	{
 		static const uint8_t add[128] = {
@@ -354,6 +375,13 @@ void cache_write_word(cache_addr_t addr, uint16_t val)
 {
 	uint8_t x;
 	LOG("cache_write_word: %04x\n", addr);
+#ifdef CPU_6502
+	if (addr < 0xFF) {
+		cpu6502_zero_page[addr] = val;
+		cpu6502_zero_page[addr+1] = val>>8;
+		return;
+	}
+#endif
 	if (!cache_access_page(addr) || !cache_access_page(addr+1)) {
 		for (x = 0; x < (sizeof(regions) / sizeof(regions[0])); x++) {
 			if (regions[x].word_write && regions[x].start <= addr && regions[x].end >= addr) {
