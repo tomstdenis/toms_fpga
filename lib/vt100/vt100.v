@@ -605,6 +605,12 @@ module vt100
     reg [2:0] text_fg;
     reg [2:0] text_bg;
     reg [3:0] rgbon;
+    reg [7:0] symbol_delay;
+
+    // we delay the attributes by 1 cycle to sync up with the output of the font rom
+    always @(posedge clk) begin
+        symbol_delay <= symbol[15:8];
+    end
 
 	always @(*) begin
         // default to blank (needed when in blanking regions)
@@ -616,10 +622,10 @@ module vt100
         // bold/dim attributes
 		if (vga_active) begin
             if (USE_COLOR == 1) begin
-                // extract attribute information
-                text_at = symbol[15:14];
-                text_bg = symbol[13:11];
-                text_fg = symbol[10:8];
+                // extract attribute information (1 cycle delay to match up with font pixel data output timing)
+                text_at = symbol_delay[7:6];
+                text_bg = symbol_delay[5:3];
+                text_fg = symbol_delay[2:0];
                 rgbon   = {text_at[text_out], 3'b111};
 
                 case (text_out ? text_fg : text_bg)
