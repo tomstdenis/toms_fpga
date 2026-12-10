@@ -424,6 +424,23 @@ void cache_flush(void)
 	}
 }
 
+// write all dirty vidmem pages
+void cache_video_flush(void)
+{
+	uint8_t x;
+	LOG("cache_flush:\n");
+	for (x = 0; x < CACHE_LINES; x++) {
+#ifdef BOARD_APPLE2
+		cache_addr_t tag = cache_lines[x].tag, bits;
+		bits  = tag & 3;
+		tag  &= ~3;
+		if ((bits == 3) && (tag >= 0x400) && (tag < 0x1000)) {
+			cache_evict(x);
+		}
+#endif
+	}
+}
+
 uint8_t *cache_reuse(void)
 {
 	cache_flush();

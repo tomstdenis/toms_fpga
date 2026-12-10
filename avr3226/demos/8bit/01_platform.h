@@ -62,7 +62,7 @@ void platform_step()
 #ifdef BENCHMARK
 		uint32_t m = micros();
 #endif
-		cache_flush(); // flush the cache so SPI snoopers can see the video memory
+		cache_video_flush(); // flush the cache so SPI snoopers can see the video memory
 		display_draw();
 #ifdef BENCHMARK
 		display_micros += micros() - m;

@@ -155,6 +155,7 @@ void cache_trace(void);
 #endif
 void cache_init(void);
 void cache_flush(void);
+void cache_video_flush(void);
 uint8_t *cache_reuse(void);
 void cache_invalidate(void);
 uint8_t cache_read_byte(cache_addr_t addr);
