@@ -6,6 +6,7 @@
 
 // handle programming mode
 void prog_mode(void);
+void warm_boot();
 
 static uint8_t avr_kbd_buf[32];
 static uint8_t avr_kbd_rptr = 0, avr_kbd_wptr = 0, avr_kbd_left = 32;
@@ -17,6 +18,8 @@ void avr_kbd_update(void)
 		if (avr_kbd_buf[avr_kbd_wptr] == 0x80) {
 			prog_mode();
 			return;
+		} else if (avr_kbd_buf[avr_kbd_wptr] == 0x12) { // ^R
+			warm_boot();
 		} else if (avr_kbd_buf[avr_kbd_wptr] == 0x7F) {
 			// del to BS
 			avr_kbd_buf[avr_kbd_wptr] = 0x08;
@@ -69,6 +72,12 @@ void write_ser_bytes(uint8_t *buf, uint16_t len)
 	while (len--) {
 		Serial.write(*buf++);
 	}
+}
+
+void warm_boot(void)
+{
+	cpu_reset();
+	cache_init();
 }
 
 void prog_mode(void)
