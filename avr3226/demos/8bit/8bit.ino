@@ -1,6 +1,8 @@
-#define CACHE_STATS
-#define BENCHMARK
-#define BOARD_APPLE2
+// Configuration
+#define CACHE_STATS			// Collect cache stats and display all stats
+#define BENCHMARK			// Enable micros() timing of the CPU and display emulation
+
+#define BOARD_APPLE2		// Enable Apple 2 board emulation
 
 // handle programming mode
 void prog_mode(void);
@@ -10,7 +12,7 @@ static uint8_t avr_kbd_rptr = 0, avr_kbd_wptr = 0, avr_kbd_left = 32;
 
 void avr_kbd_update(void)
 {
-	if (Serial.available() && avr_kbd_left) {
+	while (Serial.available() && avr_kbd_left) {
 		avr_kbd_buf[avr_kbd_wptr] = Serial.read();
 		if (avr_kbd_buf[avr_kbd_wptr] == 0x80) {
 			prog_mode();

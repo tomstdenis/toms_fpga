@@ -58,7 +58,7 @@ void platform_step()
 
 	// TODO: platform specific step here
 #ifdef BOARD_APPLE2
-	if (++cycles > 16 && apple2_display_dirty) {
+	if (++cycles > TICKS_PER_FPS && apple2_display_dirty) {
 #ifdef BENCHMARK
 		uint32_t m = micros();
 #endif

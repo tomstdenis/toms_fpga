@@ -40,7 +40,7 @@
 // Call this once at the start of your main() program
 static struct timeval start_time;
 extern unsigned long cachehit0, cachehit1;
-extern uint64_t cache_trace_hit, cache_trace_miss, cache_trace_split_read, cache_trace_split_write;
+extern uint32_t cache_trace_hit, cache_trace_miss, cache_trace_split_read, cache_trace_split_write;
 void init_host_terminal() {
     initscr();             // Start ncurses mode
     cbreak();              // Line buffering disabled
