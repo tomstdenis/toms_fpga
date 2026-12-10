@@ -348,6 +348,10 @@ void display_apple2_draw(void) {
     uint8_t mode = apple2_textmode ? 0 : (apple2_mixedmode ? 2 : 1);
     uint8_t force = 0;
     if (mode != lastmode) {
+        // enable or disable X doubling depending on if we're in text mode
+        DISPLAY_SERIAL.print(apple2_textmode ? "\x1b[250h" : "\x1b[250l");
+        // clear the display since we force redrawing it should keep coherent with the apple2 state
+        DISPLAY_SERIAL.print("\x1b[0m\x1b[H\x1b[2J");
         lastmode = mode;
         force = 1;
         reset_state();
