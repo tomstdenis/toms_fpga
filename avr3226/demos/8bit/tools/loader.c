@@ -182,6 +182,8 @@ int main(int argc, char **argv)
         sscanf(argv[4], "%"SCNx32, &size);
         enter_prog_mode();
         r = download(argv[5], addr, size);
+    } else if (!strcmp(argv[2], "mon")) { // reset system
+        enter_prog_mode();
     } else if (!strcmp(argv[2], "reset")) { // reset system
         enter_prog_mode();
         b = 0x1B; // ESC

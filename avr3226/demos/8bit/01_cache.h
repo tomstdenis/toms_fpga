@@ -251,6 +251,19 @@ uint8_t cpu6502_zero_page[256];
 uint8_t cache_read_byte(cache_addr_t addr)
 {
 	uint8_t x;
+	if (addr >= 0xC600 && addr < 0xC700) {
+//		return 0;
+	}
+	if (addr >= 0xC0E0 && addr < 0xC0F0) {
+		Serial.print("Reading from 0x");
+		Serial.println(addr, HEX);
+		if (addr == 0xC0EC) {
+			static uint8_t foo = 0;
+			static const uint8_t data[] = { 0xD5, 0xAA, 0x96, 0xFF };
+			return data[foo++ & 3];
+		}
+	}
+
 	LOG("cache_read_byte: %04x\n", addr);
 #ifdef CPU_6502
 	if (addr < 0x100) {

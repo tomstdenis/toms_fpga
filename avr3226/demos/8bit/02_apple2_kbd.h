@@ -86,6 +86,7 @@ static uint8_t kbd_latch = 0x00; // Stores (ASCII | 0x80)
 void update_host_input() {
 	if (avr_kbd_ready()) {
 		int ch = avr_kbd_read();
+		if (ch == 0x12) { cpu_reset(); cache_init(); } // ^R
 		if (ch == '\n' || ch == '\r') ch = 0x0D; // CR
 		else ch = toupper(ch);
 		kbd_latch = ch | 0x80; // Set high bit (Strobe)

@@ -79,6 +79,7 @@ void prog_mode(void)
 	uint8_t *buf;
 
 	buf = cache_reuse();
+	Serial1.println("\r\nMonitor\n");
 
 	for (;;) {
 		while (!Serial.available());
@@ -87,6 +88,10 @@ void prog_mode(void)
 		switch (ch) {
 			case 0x80: // enter program mode
 				break;
+			case 'r':
+				cpu_reset();
+				cache_init();
+				return;
 			case 0x1B: // (ESC) exit program mode
 				Serial.write(ch);
 				goto resume;
