@@ -1,0 +1,128 @@
+... some .dsk notes I got from gemini ...
+
+Precomputing the full encoded sector blob offline on the PC is a *super* smart move—you do the messy 4-and-4, 6-and-2, and checksum math once in a quick Python/C script instead of debugging bit-packing on an ATtiny3226.
+
+### Do You Have Room in 512 Bytes?
+
+Almost—one complete encoded sector is slightly over 512 bytes, so it won't fit in a *single* 512-byte SD block, though it easily fits in **two** (`1 KB`):
+
+* **Address field:** `3` prologue (`D5 AA 96`) + `8` 4x4 bytes (vol, track, sector, checksum) + `3` epilogue (`DE AA EB`) = **14 bytes**
+* **Gap sync bytes:** usually ~`6–16` `$FF` bytes = **~10 bytes**
+* **Data field:** `3` prologue (`D5 AA AD`) + `342` 6-and-2 bytes + `1` checksum byte + `3` epilogue (`DE AA EB`) = **349 bytes**
+* **Total per sector:** **~373 bytes** (plus a few `$FF` gap bytes between sectors)
+
+Because `373` bytes is ~117 bytes over `512`, storing **one encoded sector per two 512-byte SD blocks (`1 KB` stride)** gives you plenty of breathing room—you can keep the exact raw wire bytes starting right at offset `0` of each `1 KB` slot and even put a byte-length header or `$FF` pad at the end.
+
+### What the AVR Actually Has to Do Then
+
+Yes, your runtime loop gets dramatically simpler:
+
+* **Watch stepper phases:** Track phase transitions to step the current track (in half-tracks or whole tracks) when the motor moves.
+* **Loop sectors on the current track:** Pick the sector index (`0..15`) for the current track, stream out the pre-encoded bytes (sync `$FF`s, address header, data body, checksum, epilogue) through your MMIO shift register with `MSB = 1` set, and advance to the next sector on that track.
+* **Wait for the 6502:** Let the 6502 ROM/DOS/ProDOS code scan for `$D5 $AA $96`, match the track/sector number, and read the 342 data bytes—your AVR doesn't even have to care which sector the 6502 wants next, as long as it keeps rotating around the current track's sectors.
+
+### Two Tiny Details to Keep in Mind
+
+* **Sector order on the disk:** Most `.dsk` images are in DOS 3.3 logical sector order (`0..15`), whereas physical track order is interleaved (`0, 7, 14, 6, 13, 5, 12, 4, 11, 3, 10, 2, 9, 1, 8, 15`). If you stamp the physical sector ID in the 4-and-4 address header while pulling data from the right `.dsk` sector, DOS/ProDOS finds sectors way faster without extra rotational waits.
+* **Track-to-track transition:** When the head steps to a new track while streaming a sector, cleanly resetting your byte pointer to the start of a sector on the new track avoids feeding half a sector from the old track into the new one.
+
+Offloading the encoding to your PC pre-pass and keeping the AVR down to "step track + stream bytes" is peak KISS—way less to go wrong on live hardware.
+
+Haha, fair catch—373 *is* less than 512! My brain added `256` and `373` instead of noticing 373 already includes the 256-byte payload. One pre-encoded sector easily fits inside a single 512-byte SD block with ~139 bytes to spare—making the math `sd_sector = slot_base + (track * 16 + sector)` even cleaner.
+
+Yes, there **is** a motor on/off pair, plus a couple of mode/status switches. On a real Apple II Disk II card in slot `s` (`1..7`), all soft switches live in the 16-address block **`$C080 + s*16`** through **`$C08F + s*16`** (often written `$C080,X` where `X = s * 16`).
+
+### All 16 Soft Switches (`$C080`–`$C08F` + `slot * 16`)
+
+* **Stepper motor phases (`$C080`–`$C087`):** Four coils (`phase 0..3`), each with an **OFF** (even offset) and **ON** (odd offset) address:
+* `$C080` / `$C081`: Phase 0 OFF / Phase 0 ON
+* `$C082` / `$C083`: Phase 1 OFF / Phase 1 ON
+* `$C084` / `$C085`: Phase 2 OFF / Phase 2 ON
+* `$C086` / `$C087`: Phase 3 OFF / Phase 3 ON
+
+
+* **Drive motor (`$C088` / `$C089`):**
+* `$C088`: Motor OFF
+* `$C089`: Motor ON *(note: on real hardware, the motor actually has a brief spin-down delay after `$C088` is accessed, though your emulator can treat it immediately or keep a spin-down timer if you care about timing)*
+
+
+* **Drive select (`$C08A` / `$C08B`):**
+* `$C08A`: Select Drive 1
+* `$C08B`: Select Drive 2 *(handy if you ever support two slots/drives, otherwise harmless to ignore)*
+
+
+* **Data shift register / latch (`$C08C` / `$C08D`):**
+* `$C08C`: Read data register (in read mode, shifts/returns the byte with `MSB = 1` when ready) / Write data register (in write mode)
+* `$C08D`: Load/shift mode switch (accessing `$C08D` typically shifts/loads the latch in hardware; in a read-only emulator, reading `$C08C` is the main thing 6502 code hits)
+
+
+* **Read/Write & Write-Protect switches (`$C08E` / `$C08F`):**
+* `$C08E`: Set **READ** mode (and reads write-protect status—bit 7 set if write-protected)
+* `$C08F`: Set **WRITE** mode (and clears/checks write-protect depending on read/write access)
+
+
+
+### What You Actually Need for Read-Only `.dsk` Playback
+
+You don't need to build all 16 switches with full hardware fidelity right away—a minimal read-only MMIO slice only needs to respond to:
+
+1. **`$C080..$C087` (odd addresses):** Stepper phase ON signals to update your track position.
+2. **`$C089` (and optionally `$C088`):** Motor ON/OFF state so you know whether to advance/stream bytes or sit idle.
+3. **`$C08C` (read):** Return the next pre-encoded byte from the current sector/track (with bit 7 set).
+4. **`$C08E` (read/access):** Acknowledge read mode / return non-write-protected status if any ROM/DOS routine checks it.
+
+For any other address in that slot's `$C080..$C08F` window that you don't care about yet, returning `0` (or a dummy byte) is usually fine during early bring-up.
+
+For an emulator, it is **literally just reacting to the address accesses** (`posedge` on the soft-switch decode/read/write hit—no real-time motor timer needed).
+
+### How It Works in Practice
+
+* **No hard real-time clock required:** On real hardware, the 6502 code (DOS 3.3 / ProDOS / boot ROM) runs a software delay loop between stepping phases so the physical stepper coil has time to pull the head arm into detent (typically on the order of milliseconds, depending on the routine). Your emulator doesn't have to police that delay—whenever the 6502 hits a phase ON switch (`$C081`, `$C083`, `$C085`, `$C087` + `slot*16`), you can step immediately.
+* **Edge/access trigger:** In bus/MMIO terms, treat a soft-switch hit on an odd phase address (`phase_on = addr_match && (addr[3:1] == phase) && addr[0]`) as your event trigger, rather than worrying about mechanical settle time.
+
+### Stepping Direction (Half-Tracks)
+
+Standard Disk II routines step through phases `0 -> 1 -> 2 -> 3 -> 0` to move inward (higher track numbers) and `3 -> 2 -> 1 -> 0 -> 3` to move outward (lower track numbers), advancing **1 half-track per step**:
+
+* Track `0` = half-track `0`
+* Track `1` = half-track `2`
+* Track `34` = half-track `68`
+
+A simple, rock-solid way to track position without getting tripped up by weird or skipped phase patterns:
+
+1. Keep a `uint8_t half_track` (or `int8_t` so you can clamp cleanly at `0` and `68`, i.e., tracks `0..34`) and `uint8_t last_phase`.
+2. When `phase_on` fires for `p` (`0..3`):
+* If `((last_phase + 1) & 3) == p`, increment `half_track` (clamped at `68`).
+* Else if `((last_phase + 3) & 3) == p`, decrement `half_track` (clamped at `0`).
+* Update `last_phase = p`.
+
+3. Map `track = half_track >> 1` (ignoring half-tracks for a `.dsk` image, or snapping to the nearest track when `half_track` crosses an even boundary).
+
+*(A few copy-protected disks do clever half-track or non-adjacent phase tricks, but for standard `.dsk` boot/DOS/ProDOS images, tracking adjacent forward/backward phase steps and clamping to `0..34` handles 99% of what you'll run.)*
+
+Yes—on real Disk II hardware, if the 6502 doesn't read the shift register in time, **the incoming bit stream keeps shifting through the `74LS323` and overwrites it** as the next byte finishes clocking in every ~32 µs.
+
+### How Real Disk II Hardware Behaves
+
+* **Continuous bit shifting:** The drive's read circuitry feeds serial pulses into the shift register continuously at ~4 µs per bit (1 byte every 32 µs). There is no FIFO or hardware "hold" buffer—once a full byte shifts into place with bit 7 = `1`, the next 8 bits arriving from the disk simply push it out.
+* **Why 6502 read loops are tight:** Because there's no buffer, real Disk II routines have to poll `$C08C` (`LDA $C08C,X : BPL ...`) in a tight loop and grab the byte before the next 8 bits clock in—which is why timing-sensitive Disk II code has to be careful with cycle counts and interrupts.
+* **The "clear" / latch behavior:** In read mode, reading `$C08C` grabs the current byte and clears/shifts the register for the next incoming byte; other accesses in the `$C08C–$C08F` range (like `$C08D` load/shift or `$C08E` read mode) control shift/load/read/write state rather than acting as a multi-byte queue.
+
+### How Your Emulator Can Handle It (Way More Forgivingly)
+
+Since your ATtiny3226 is running around ~80–100 kHz emulated 6502 cycles—and you're streaming pre-encoded bytes from SD/cache rather than real-time 4 µs magnetic flux pulses—you don't have to race a real-time 32 µs clock:
+
+* **Advance on read (or demand):** Each time the 6502 reads `$C08C` in read mode, you can return the current byte (with `MSB = 1`) and step your byte index forward to the next byte in the pre-encoded sector/track stream.
+* **No accidental missed bytes during slow polls:** Advancing on `$C08C` read means even if the 6502 takes 40 or 60 emulated cycles between reads, it won't silently drop a byte out of the stream.
+
+That makes read-only `.dsk` playback much less fussy on an emulated CPU—reading `$C08C` simply pops the next byte off your track stream.
+
+Yep, tossing a handful of `$FF` bytes (say ~6–16 bytes) right before the `D5 AA 96` address prologue—and a small gap of `$FF`s between the address epilogue (`DE AA EB`) and the `D5 AA AD` data prologue—is classic Disk II practice.
+
+### Why Those `$FF`s Help
+
+* **Gives the 6502 scanner room to lock on:** When the boot ROM or DOS/ProDOS RWTS is hunting for a sector header, it reads bytes looking for the three-byte prologue (`$D5`, `$AA`, `$96`). Having a short run of `$FF` sync bytes beforehand gives the read loop plenty of valid (`MSB = 1`) bytes to sync up and catch the exact `$D5` start byte without stumbling over leftover bytes from the previous sector's epilogue.
+* **Works great when wrapping at `sector_len`:** If each preformatted sector starts with, say, 8–12 `$FF`s followed by `D5 AA 96 ... DE AA EB` + a few `$FF`s + `D5 AA AD ... DE AA EB`, then jumping straight from the end of sector `k` to byte `0` of sector `k+1` automatically drops the 6502 into a fresh sync run before the next address header.
+* **Cheap to bake in offline:** Since you're generating the preformatted sectors on your PC anyway, adding or adjusting the `$FF` count is just changing one constant in your generator script—zero runtime cost on the ATtiny3226.
+
+One minor detail to watch in your generator: make sure `$FF` only appears in the sync gaps and never inside the 4-and-4 or 6-and-2 encoded payloads (the 6-and-2 table already guarantees all outputs stay in `$96..$FF` with proper bit transitions, and `$FF` is standard sync filler). A short run of `$FF`s before the headers is simple, authentic, and very forgiving.
