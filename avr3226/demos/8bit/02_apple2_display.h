@@ -426,3 +426,5 @@ void display_apple2_draw(void) {
 #endif // BOARD_APPLE2
 
 #endif // APPLE2_DISPLAY_H
+
+#undef LOG

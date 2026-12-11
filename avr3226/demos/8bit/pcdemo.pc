@@ -98,6 +98,15 @@ int main(void)
 	// execute machine
 	for (;;) {
 		platform_step();
+		if (cpu_cycles > 10000000) {  // halt after 10M CPU cycles
+			// dump the memory
+			FILE *f;
+			f = fopen("mem.bin", "wb");
+			fwrite(mem, 1, sizeof mem, f);
+			fclose(f);
+			fclose(logfile);
+			exit(0);
+		}
 	}
 }
 #endif

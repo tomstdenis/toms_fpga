@@ -39,7 +39,7 @@ def encode_sector_6and2(sector_256: bytes) -> bytes:
         aux[i % 86] |= SWAP2[b & 0x03] << (2 * (i // 86))
 
     primary = [b >> 2 for b in sector_256]
-    stream_6bit = list(reversed(aux)) + primary
+    stream_6bit = list((aux)) + primary
     
     out = bytearray()
     prev = 0
@@ -106,6 +106,7 @@ def main() -> None:
             off = ((track * 16) + log_sec) * 256
             sec_data = src[off : off + 256]
             if len(sec_data) < 256:
+                print(f"sec data is too short!!! {len(sec_data)}");
                 sec_data = sec_data.ljust(256, b"\x00")
             out.extend(build_512_block(sec_data, track, phys_sec, args.volume))
 

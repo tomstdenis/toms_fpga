@@ -60,7 +60,7 @@ void platform_step()
 
 #ifdef TRACE
 #ifdef HOSTPC
-	fprintf(stderr, "TRACE: ");
+	fprintf(logfile, "TRACE: ");
 #endif
 	cache_trace();
 #endif
@@ -99,13 +99,6 @@ void platform_step()
 	cpu_step(32); // run 32 opcodes at a go
 #ifdef BENCHMARK
 	cpu_micros += micros() - m;
-#endif
-
-#ifdef TRACE
-#ifdef HOSTPC
-	fprintf(stderr, "\n");
-	refresh();
-#endif
 #endif
 }
 

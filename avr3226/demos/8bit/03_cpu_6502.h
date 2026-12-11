@@ -20,11 +20,10 @@ static struct {
 
 #ifdef TRACE
 #ifdef HOSTPC
-#define LOG printw
 #include <ncurses.h>
 void trace_6502(void)
 {
-	printw("CPU{PC=%04x,A=%02x,X=%02x,Y=%02X,SR=%02x,SP=%02x} ",
+	fprintf(logfile, "CPU: {PC=%04x,A=%02x,X=%02x,Y=%02X,SR=%02x,SP=%02x}\n",
 		cpu6502.regPC, cpu6502.regA, cpu6502.regX, cpu6502.regY, cpu6502.regSR, cpu6502.regSP);
 }
 #else
@@ -32,8 +31,6 @@ void trace_6502(void)
 {
 }
 #endif
-#else
-#define LOG(...)
 #endif
 
 #define FLAGS_N 0x80
@@ -80,9 +77,10 @@ static void update_NZC(uint16_t val)
 	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z | FLAGS_C); // clear NZC bits
 	cpu6502.regSR |= (val & FLAGS_N);   // N bit is MSB of result
 	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z); // Z bit is !val
-	cpu6502.regSR |= ((val & 0x100) >> 8); // C bit
+	cpu6502.regSR |= ((val & 0x100) ? FLAGS_C : 0); // C bit
 }
 
+// maybe buggy?
 static void update_NZC2(uint16_t val)
 {
 	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z | FLAGS_C); // clear NZC bits
@@ -137,24 +135,22 @@ static void do_sbc(uint8_t val1, uint8_t val2)
 		uint16_t res2;
 		res = (val1 & 0xF) - (val2 & 0xF) - (1 ^ (cpu6502.regSR & FLAGS_C));
 		if (res > 9) {
-			res += 10;
-			res2 = 0;
+			res += 10; res2 = 1; 
 		} else {
-			res2 = 1;
+			res2 = 0;
 		}
 		res2 = (val1 >> 4) - (val2 >> 4) - res2;
 		if (res2 > 9) {
-			res2 += 10;
-			cpu6502.regSR |= FLAGS_C;
+			res2 += 10; cpu6502.regSR &= ~FLAGS_C; 
 		} else {
-			cpu6502.regSR &= ~FLAGS_C;
+			cpu6502.regSR |= FLAGS_C;
 		}
 		cpu6502.regA = (res2 << 4) | res;
 		update_NZ(cpu6502.regA);
 	} else {
 		res = (uint16_t)val1 - val2 - (1 ^ (cpu6502.regSR & FLAGS_C));
 		cpu6502.regA = res;
-		update_NZCV(res ^ 0x100, val1, val2); // invert carry flag...
+		update_NZCV(res ^ 0x100, val1, ~val2); // invert carry flag...
 	}
 }
 
@@ -195,7 +191,6 @@ void step_6502(uint16_t steps)
 	#ifdef TRACE
 		trace_6502();
 	#endif
-		LOG("step_6502: (%04x) => %02x\n", cpu6502.regPC-1, opcode);
 
 		// val1 is usually A...
 		val1 = cpu6502.regA;
@@ -414,7 +409,8 @@ void step_6502(uint16_t steps)
 	BIT_val:
 				cpu6502.regSR &= ~(FLAGS_N | FLAGS_V | FLAGS_Z);
 				cpu6502.regSR |= (cpu6502.regA & val1) ? 0 : FLAGS_Z;
-				cpu6502.regSR |= val1 & (0x80 | 0x40);
+				cpu6502.regSR |= (val1 & 0x80) ? FLAGS_N : 0;
+				cpu6502.regSR |= (val1 & 0x40) ? FLAGS_V : 0;
 				break;
 
 			case 0x80: // WDC65C02 BRA relative
@@ -425,11 +421,11 @@ void step_6502(uint16_t steps)
 				break;
 
 			case 0x00: // BRK
-				addr = cpu6502.regPC + 2;
+				addr = cpu6502.regPC + 1;
 				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), (addr  >> 8) & 0xFF);
 				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), addr & 0xFF);
 				// 2. Push SR with Break flag set
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regSR | FLAGS_B);
+				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regSR | FLAGS_B | 0x20);
 				// 3. Set Interrupt disable and Jump to IRQ/BRK vector
 				cpu6502.regSR |= FLAGS_I;
 				cpu6502.regPC = cache_read_word(0xFFFE);
@@ -1037,7 +1033,7 @@ void step_6502(uint16_t steps)
 				COUNT(3);
 				break;
 			case 0x08: // PHP
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regSR | FLAGS_B);
+				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regSR | FLAGS_B | 0x20);
 				COUNT(3);
 				break;
 			case 0xDA: // WDC65C02 PHX
@@ -1064,7 +1060,7 @@ void step_6502(uint16_t steps)
 				COUNT(4);
 				break;
 			case 0x28: // PLP
-				cpu6502.regSR = cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF)) & ~FLAGS_B;
+				cpu6502.regSR = cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF)) & ~(0x20 | FLAGS_B);
 				COUNT(4);
 				break;
 
@@ -1421,3 +1417,4 @@ TSB_BIT:
 #endif
 
 #endif
+#undef LOG

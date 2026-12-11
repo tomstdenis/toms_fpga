@@ -3,7 +3,7 @@
 
 #if defined(TRACE) && defined(HOSTPC)
 #include <ncurses.h>
-#define LOG(...) fprintf(stderr, __VA_ARGS__) 
+#define LOG(...) fprintf(logfile, __VA_ARGS__) 
 #else
 #define LOG(...)
 #endif
@@ -323,3 +323,5 @@ void flash_read_block(uint32_t addr, uint8_t *dst, uint16_t len)
 #endif
 
 #endif
+
+#undef LOG

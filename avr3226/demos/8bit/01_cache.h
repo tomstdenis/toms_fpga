@@ -25,9 +25,9 @@
 uint32_t cache_trace_hit, cache_trace_miss, cache_trace_split_read, cache_trace_split_write;
 #endif
 
-#if defined(TRACE) && defined(HOSTPC)
+#if defined(TRACE2) && defined(HOSTPC)
 #include <ncurses.h>
-#define LOG(...) fprintf(stderr, __VA_ARGS__) 
+#define LOG(...) fprintf(logfile, __VA_ARGS__) 
 #else
 #define LOG(...)
 #endif
@@ -283,8 +283,10 @@ uint16_t cache_read_word(cache_addr_t addr)
 	uint8_t x;
 	LOG("cache_read_word: %04x\n", addr);
 #ifdef CPU_6502
-	if (addr < 0xFF) {
-		return cpu6502_zero_page[addr] | ((uint16_t)cpu6502_zero_page[addr+1] << 8);
+	if (addr < 0x100) {
+		// zero page operations would wrap around
+		return cpu6502_zero_page[addr&0xFF] | 
+				((uint16_t)cpu6502_zero_page[(addr+1)&0xFF] << 8);
 	}
 #endif
 	if ((addr + 1) & (CACHE_LINE_BYTES - 1)) {
@@ -379,9 +381,10 @@ void cache_write_word(cache_addr_t addr, uint16_t val)
 	uint8_t x;
 	LOG("cache_write_word: %04x\n", addr);
 #ifdef CPU_6502
-	if (addr < 0xFF) {
-		cpu6502_zero_page[addr] = val;
-		cpu6502_zero_page[addr+1] = val>>8;
+	if (addr < 0x100) {
+		// zero page operations would wrap around
+		cpu6502_zero_page[addr&0xFF] = val;
+		cpu6502_zero_page[(addr+1)&0xFF] = val>>8;
 		return;
 	}
 #endif
@@ -459,3 +462,4 @@ void cache_invalidate(void)
 }
 
 #endif
+#undef LOG

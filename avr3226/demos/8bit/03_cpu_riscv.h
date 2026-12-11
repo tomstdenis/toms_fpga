@@ -9,7 +9,7 @@ static struct {
 
 #if defined(TRACE) && defined(HOSTPC)
 #include <ncurses.h>
-#define LOG(...) fprintf(stderr, __VA_ARGS__) 
+#define LOG(...) fprintf(logfile, __VA_ARGS__) 
 #else
 #define LOG(...)
 #endif

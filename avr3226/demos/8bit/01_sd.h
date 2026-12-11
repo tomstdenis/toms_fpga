@@ -16,7 +16,9 @@ void sd_read_sector(uint32_t sector, uint8_t *buf)
 {
     memset(buf, 0, 512);
     if (sd_host_file) {
-fprintf(logfile, "\nSeeking to sector %u\n", sector);
+#ifdef TRACE
+        fprintf(logfile, "\nSeeking to sector %u\n", sector);
+#endif        
         fseek(sd_host_file, sector * 512, SEEK_SET);
         fread(buf, 1, 512, sd_host_file);
     }
