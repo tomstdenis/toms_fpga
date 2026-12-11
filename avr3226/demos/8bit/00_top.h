@@ -205,6 +205,7 @@ uint8_t read_platform(uint16_t addr);
 void write_platform(uint16_t addr, uint8_t val);
 #ifdef HOSTPC
 extern uint32_t platform_cycles;
+extern FILE *logfile;
 #endif
 
 // cpus

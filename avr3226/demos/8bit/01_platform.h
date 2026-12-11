@@ -11,6 +11,15 @@ static uint16_t cycles = 0;
 
 #ifdef HOSTPC
 uint32_t platform_cycles = 0;
+FILE *logfile;
+
+// keyboard fifo
+#include <ncurses.h>
+#include <stdio.h>
+#include <ctype.h>
+
+int kbd_fifo[1024];
+unsigned kbd_fifo_wptr, kbd_fifo_rptr;
 #endif
 
 void platform_init()
@@ -21,19 +30,14 @@ void platform_init()
 	display_init();
 	cpu_init();
 	sd_init_card();
-
+	if (sd_card_active) {
+		apple2_dsk_switch(0);
+	}
 	// TODO: platform specific init here
-}
-
 #ifdef HOSTPC
-// keyboard fifo
-#include <ncurses.h>
-#include <stdio.h>
-#include <ctype.h>
-
-int kbd_fifo[1024];
-unsigned kbd_fifo_wptr, kbd_fifo_rptr;
+	logfile = fopen("emu.log", "w");
 #endif
+}
 
 void platform_step()
 {

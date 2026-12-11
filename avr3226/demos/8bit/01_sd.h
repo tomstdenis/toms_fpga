@@ -9,11 +9,13 @@ FILE *sd_host_file = NULL;
 void sd_init_card(void)
 {
     sd_host_file = fopen("disk.img", "rb");
+    sd_card_active = sd_host_file ? 1 : 0;
 }
 
 void sd_read_sector(uint32_t sector, uint8_t *buf)
 {
     if (sd_host_file) {
+//fprintf(stderr, "\nSeeking to sector %u\n", sector);
         fseek(sd_host_file, sector * 512, SEEK_SET);
         fread(buf, 1, 512, sd_host_file);
     }

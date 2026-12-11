@@ -32,6 +32,6 @@ avrupload:
 
 .PHONY: clean
 clean:
-	rm -rf build pcdemo emuflash.bin riscv/test riscv/test_c *lst *map
+	rm -rf build pcdemo emuflash.bin riscv/test riscv/test_c *lst *map disk.img emu.log
 	make -C roms clean
 	make -C tools clean

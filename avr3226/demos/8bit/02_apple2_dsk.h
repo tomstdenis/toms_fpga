@@ -41,6 +41,7 @@ void apple2_dsk_phase(uint16_t phase)
     apple2_dsk.sector        = 0;
     apple2_dsk.sector_offset = 0;
 #ifdef HOSTPC
+    fprintf(logfile, "DSK: htrack = %u\n", apple2_dsk.htrack);
 #else
     Serial.print("DSK: htrack = "); Serial.println(apple2_dsk.htrack, DEC);
 #endif
@@ -70,6 +71,7 @@ uint8_t apple2_dsk_next_byte(void)
     }
     // return the sector byte from SRAM
 #ifdef HOSTPC
+    fprintf(logfile, "DSK: read from track = %u, sector = %u, off = %u, byte == 0x%02x\n", apple2_dsk.htrack >> 1, apple2_dsk.sector, apple2_dsk.sector_offset, mem_read_byte(MEM_PAGE_APPLE2_DSK + apple2_dsk.sector_offset));
 #else
     Serial.print("DSK: read from track = ");
     Serial.print(apple2_dsk.htrack >> 1, DEC);
