@@ -40,32 +40,44 @@ void apple2_dsk_phase(uint16_t phase)
     apple2_dsk.restart_read  = 1;            // changing track means we should restart reading sectors
     apple2_dsk.sector        = 0;
     apple2_dsk.sector_offset = 0;
+#ifdef HOSTPC
+#else
     Serial.print("DSK: htrack = "); Serial.println(apple2_dsk.htrack, DEC);
+#endif
 }
 
 uint8_t apple2_dsk_next_byte(void)
 {
     if (apple2_dsk.sector_offset == 512 || apple2_dsk.restart_read) {
+        uint8_t *buf;
         if (!apple2_dsk.restart_read) {
             // we hit the end of a sector
             apple2_dsk.sector_offset = 0;
             apple2_dsk.sector = (apple2_dsk.sector + 1) & 0xF;
         }
         apple2_dsk.restart_read = 0;
-        // TODO: 
-        // cache_reuse()
+        // use cache as buffer 
+        buf = cache_reuse();
         // read from disk_sector_start + (htrack/2) * 16 + sector
-        // read sector into memory
+        sd_read_sector(
+            apple2_dsk.disk_sector_start + 
+            (apple2_dsk.htrack >> 1) +
+            apple2_dsk.sector, buf);
         // blast it out to SRAM at MEM_PAGE_APPLE2_DSK
+        mem_write_block(MEM_PAGE_APPLE2_DSK, 512, buf);
         // re init the cache
+        cache_init();
     }
     // return the sector byte from SRAM
+#ifdef HOSTPC
+#else
     Serial.print("DSK: read from track = ");
     Serial.print(apple2_dsk.htrack >> 1, DEC);
     Serial.print(", sector = ");
-    Serial.print(apple2_dsk.sector >> 1, DEC);
+    Serial.print(apple2_dsk.sector, DEC);
     Serial.print(", sectoroff = ");
-    Serial.println(apple2_dsk.sector_offset >> 1, DEC);
+    Serial.println(apple2_dsk.sector_offset, DEC);
+#endif
     return mem_read_byte(MEM_PAGE_APPLE2_DSK + apple2_dsk.sector_offset++);
 }
 

@@ -16,136 +16,160 @@ uint8_t apple2_textmode = 1, apple2_mixedmode = 0, apple2_display_dirty = 1, app
 #ifdef HOSTPC
 #include <ncurses.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 void display_apple2_init(void) {
+    apple2_display_dirty = 1;
+    memset(apple2_display_dirty_matrix, 1, sizeof(apple2_display_dirty_matrix));
     apple2_textmode_addr = 0x400;
     apple2_textmode = 1;
     apple2_mixedmode = 0;
-    start_color();
-    // Apple II Color Mapping (approximate for 8-color terminals)
-    init_pair(0, COLOR_BLACK, COLOR_BLACK);   // 0: Black
-    init_pair(1, COLOR_MAGENTA, COLOR_BLACK); // 1: Magenta
-    init_pair(2, COLOR_BLUE, COLOR_BLACK);    // 2: Dark Blue
-    init_pair(3, COLOR_MAGENTA, COLOR_BLACK); // 3: Purple
-    init_pair(4, COLOR_GREEN, COLOR_BLACK);   // 4: Dark Green
-    init_pair(5, COLOR_WHITE, COLOR_BLACK);   // 5: Grey 1
-    init_pair(6, COLOR_BLUE, COLOR_BLACK);    // 6: Med Blue
-    init_pair(7, COLOR_CYAN, COLOR_BLACK);    // 7: Light Blue
-    init_pair(8, COLOR_YELLOW, COLOR_BLACK);  // 8: Brown
-    init_pair(9, COLOR_RED, COLOR_BLACK);     // 9: Orange
-    init_pair(10, COLOR_WHITE, COLOR_BLACK);  // 10: Grey 2
-    init_pair(11, COLOR_RED, COLOR_BLACK);    // 11: Pink
-    init_pair(12, COLOR_GREEN, COLOR_BLACK);  // 12: Green
-    init_pair(13, COLOR_YELLOW, COLOR_BLACK); // 13: Yellow
-    init_pair(14, COLOR_CYAN, COLOR_BLACK);   // 14: Aqua
-    init_pair(15, COLOR_WHITE, COLOR_BLACK);  // 15: White
+
+    if (has_colors()) {
+        start_color();
+        // Apple II Color Mapping (approximate for terminal color pairs)
+        init_pair(0, COLOR_BLACK, COLOR_BLACK);    // 0: Black
+        init_pair(1, COLOR_MAGENTA, COLOR_BLACK);  // 1: Magenta
+        init_pair(2, COLOR_BLUE, COLOR_BLACK);     // 2: Dark Blue
+        init_pair(3, COLOR_MAGENTA, COLOR_BLACK);  // 3: Purple
+        init_pair(4, COLOR_GREEN, COLOR_BLACK);    // 4: Dark Green
+        init_pair(5, COLOR_WHITE, COLOR_BLACK);    // 5: Grey 1
+        init_pair(6, COLOR_BLUE, COLOR_BLACK);     // 6: Med Blue
+        init_pair(7, COLOR_CYAN, COLOR_BLACK);     // 7: Light Blue
+        init_pair(8, COLOR_YELLOW, COLOR_BLACK);   // 8: Brown
+        init_pair(9, COLOR_RED, COLOR_BLACK);      // 9: Orange
+        init_pair(10, COLOR_WHITE, COLOR_BLACK);   // 10: Grey 2
+        init_pair(11, COLOR_RED, COLOR_BLACK);     // 11: Pink
+        init_pair(12, COLOR_GREEN, COLOR_BLACK);   // 12: Green
+        init_pair(13, COLOR_YELLOW, COLOR_BLACK);  // 13: Yellow
+        init_pair(14, COLOR_CYAN, COLOR_BLACK);    // 14: Aqua
+        init_pair(15, COLOR_WHITE, COLOR_BLACK);   // 15: White
+    }
 }
 
-void display_apple2_draw(void)
-{
-    uint16_t x, y;
-    y = 0;
-    if (apple2_textmode == 1) {
-        static uint8_t first = 1;
-textonly:
-        for (; y < 24; y++) {
-            uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + (y >> 3) * 40;
-            uint8_t shadow[40];
-            mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
+static void hostpc_draw_text_rows(uint8_t start_y, uint8_t end_y, uint8_t screen_y_offset, uint8_t force) {
+    for (uint8_t y = start_y; y < end_y; y++) {
+        if (!force && !apple2_display_dirty_matrix[y]) {
+            continue;
+        }
+        apple2_display_dirty_matrix[y] = 0;
 
-            for (x = 0; x < 40; x++) {
-                uint8_t raw = cache_read_byte(row_addr + x);
-                uint8_t visual;
+        uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
+        uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+        uint8_t shadow[40], real[40];
+        uint8_t delta = 0;
 
-                if (!first && raw == shadow[x]) {
-                    continue;
-                } else {
-                    shadow[x] = raw;
-                    // 1. Determine the character to show
-                    if (raw >= 0x80) {
-                        // NORMAL TEXT (0x80 - 0xFF)
-                        visual = raw & 0x7F;
-                    } else {
-                        // INVERSE OR FLASHING (0x00 - 0x7F)
-                        visual = raw;
-                        attron(A_REVERSE);
-                    }
+        mem_read_block(sh_addr, 40, shadow);
+        mem_read_block(row_addr, 40, real);
 
-                    // 2. Apple II internal mapping to ASCII
-                    // Apple II stores 'A'-'Z' at 0x01-0x1A (for inverse)
-                    // and 0xC1-0xDA (for normal). ASCII wants them at 0x41.
-                    if (visual < 0x20) {
-                        visual += 0x40; // Convert 0x00 (@) to 0x40 (@), 0x01 (A) to 0x41 (A), etc.
-                    }
-
-                    if (apple2_textmode == 0) {
-                        mvaddch(y+20, x, visual);
-                    } else {
-                        mvaddch(y, x, visual);
-                    }
-                    if (raw < 0x80) attroff(A_REVERSE);
-                }
+        for (uint8_t x = 0; x < 40; x++) {
+            uint8_t raw = real[x];
+            if (!force && raw == shadow[x]) {
+                continue;
             }
-            mem_write_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow);
-        }
-        first = 0;
-    } else {
-        static uint8_t first = 1;
-        uint8_t max = apple2_mixedmode ? 20 : 24;
-        // we're in graphics mode
-        // Inside display_apple2_draw, graphics branch:
-        for (y = 0; y < max; y++) {
-            uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((y >> 3) * 40);
-            uint8_t shadow[40];
-            mem_read_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow); // read the shadow buffer here
-            for (x = 0; x < 40; x++) {
-                uint8_t raw = cache_read_byte(row_addr + x);
-                
-                if (!first && raw == shadow[x]) {
-                    continue;
-                } else {
-                    shadow[x] = raw;
-                    // Low nibble = Top Pixel, High nibble = Bottom Pixel
-                    uint8_t color_top = raw & 0x0F;
-                    uint8_t color_bottom = (raw >> 4) & 0x0F;
 
-                    // Draw top pixel
-                    attron(COLOR_PAIR(color_top));
-                    mvaddch(2*y, x*2, ' ' | A_REVERSE | ((color_top >> 3)  ? A_BOLD: 0));
-                    mvaddch(2*y, x*2+1, ' ' | A_REVERSE | ((color_top >> 3)  ? A_BOLD: 0));
-                    attroff(COLOR_PAIR(color_top));
+            shadow[x] = raw;
+            delta = 1;
 
-                    // Draw bottom pixel
-                    attron(COLOR_PAIR(color_bottom));
-                    mvaddch(2*y + 1, x*2, ' ' | A_REVERSE  | ((color_bottom >> 3)  ? A_BOLD: 0));
-                    mvaddch(2*y + 1, x*2+1, ' ' | A_REVERSE  | ((color_bottom >> 3)  ? A_BOLD: 0));
-                    attroff(COLOR_PAIR(color_bottom));
-                }
+            uint8_t visual = (raw >= 0x80) ? (raw & 0x7F) : raw;
+            if (visual < 0x20) {
+                visual += 0x40;
             }
-            mem_write_block(SHADOW_TEXT_BUF + (apple2_textmode_addr - row_addr), 40, shadow);
+
+            if (raw < 0x80) {
+                attron(A_REVERSE);
+            }
+            mvaddch(y + screen_y_offset, x, visual);
+            if (raw < 0x80) {
+                attroff(A_REVERSE);
+            }
         }
-        if (apple2_mixedmode) {
-            y = 20;
-        } else {
-            y = 24;
+
+        if (delta || force) {
+            mem_write_block(sh_addr, 40, shadow);
         }
-        first = 0;
-        goto textonly;
     }
+}
+
+static void hostpc_draw_lores_rows(uint8_t max_y, uint8_t force) {
+    for (uint8_t y = 0; y < max_y; y++) {
+        if (!force && !apple2_display_dirty_matrix[y]) {
+            continue;
+        }
+        apple2_display_dirty_matrix[y] = 0;
+
+        uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
+        uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+        uint8_t shadow[40], real[40];
+        uint8_t delta = 0;
+
+        mem_read_block(sh_addr, 40, shadow);
+        mem_read_block(row_addr, 40, real);
+
+        for (uint8_t x = 0; x < 40; x++) {
+            uint8_t raw = real[x];
+            if (!force && raw == shadow[x]) {
+                continue;
+            }
+
+            shadow[x] = raw;
+            delta = 1;
+
+            uint8_t color_top = raw & 0x0F;
+            uint8_t color_bottom = (raw >> 4) & 0x0F;
+
+            attron(COLOR_PAIR(color_top));
+            mvaddch(2 * y, 2 * x,     ' ' | A_REVERSE | ((color_top >> 3) ? A_BOLD : 0));
+            mvaddch(2 * y, 2 * x + 1, ' ' | A_REVERSE | ((color_top >> 3) ? A_BOLD : 0));
+            attroff(COLOR_PAIR(color_top));
+
+            attron(COLOR_PAIR(color_bottom));
+            mvaddch(2 * y + 1, 2 * x,     ' ' | A_REVERSE | ((color_bottom >> 3) ? A_BOLD : 0));
+            mvaddch(2 * y + 1, 2 * x + 1, ' ' | A_REVERSE | ((color_bottom >> 3) ? A_BOLD : 0));
+            attroff(COLOR_PAIR(color_bottom));
+        }
+
+        if (delta || force) {
+            mem_write_block(sh_addr, 40, shadow);
+        }
+    }
+}
+
+void display_apple2_draw(void) {
+    // 0 = text, 1 = LRG full, 2 = LRG mixed
+    static uint8_t lastmode = 255;
+
+    if (!apple2_display_dirty) {
+        return;
+    }
+    apple2_display_dirty = 0;
+
+    uint8_t mode = apple2_textmode ? 0 : (apple2_mixedmode ? 2 : 1);
+    uint8_t force = 0;
+
+    if (mode != lastmode) {
+        clear();
+        lastmode = mode;
+        force = 1;
+        memset(apple2_display_dirty_matrix, 1, sizeof(apple2_display_dirty_matrix));
+    }
+
+    if (mode == 0) {
+        hostpc_draw_text_rows(0, 24, 0, force);
+    } else if (mode == 1) {
+        hostpc_draw_lores_rows(24, force);
+    } else {
+        hostpc_draw_lores_rows(20, force);
+        hostpc_draw_text_rows(20, 24, 0, force);
+    }
+
     uint8_t cursor_x = cache_read_byte(0x24);
     uint8_t cursor_y = cache_read_byte(0x25);
-
-    // Ensure coordinates are within bounds to prevent ncurses crashes
-    if (apple2_textmode == 0) {
-        if (cursor_x < 40 && cursor_y < 48) {
-            move(cursor_y+20, cursor_x);
-        }
-    } else {
-        if (cursor_x < 40 && cursor_y < 24) {
-            move(cursor_y, cursor_x);
-        }
+    if (cursor_x < 40 && cursor_y < 24) {
+        move(cursor_y, cursor_x);
     }
+
     refresh();
 }
 

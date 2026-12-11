@@ -186,6 +186,11 @@ void display_init(void);
 void display_draw(void);
 extern uint32_t display_micros;
 
+// SD subsystem
+void sd_init_card(void);
+void sd_read_sector(uint32_t sector, uint8_t *buf);
+extern int sd_card_active;
+
 #ifdef BOARD_APPLE2
 void display_apple2_init(void);
 void display_apple2_draw(void);
@@ -251,6 +256,7 @@ void apple2_dsk_switch(uint16_t disk);
 #include "01_flash.h"
 #include "01_mem.h"
 #include "01_platform.h"
+#include "01_sd.h"
 #include "02_apple_host.h"
 #include "02_apple1_pia.h"
 #include "02_apple2_display.h"

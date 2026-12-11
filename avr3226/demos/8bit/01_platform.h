@@ -20,6 +20,7 @@ void platform_init()
 	cache_init();
 	display_init();
 	cpu_init();
+	sd_init_card();
 
 	// TODO: platform specific init here
 }
@@ -42,7 +43,11 @@ void platform_step()
     int ch = getch();
     if (ch != ERR) {
 		if (((kbd_fifo_wptr + 1) & 1023) != (kbd_fifo_rptr & 1023)) {
-			kbd_fifo[kbd_fifo_wptr++ & 1023] = ch;
+			if (ch == KEY_F(3)) {
+				cpu_reset();
+			} else {
+				kbd_fifo[kbd_fifo_wptr++ & 1023] = ch;
+			}
 		}
 	}
 #else

@@ -27,8 +27,10 @@
 #define ROM_SIZE  0x2000
 #elif 1
 #include "roms/apple2_plus.h"
+#include "roms/apple_disk_ii_16_sector.h"
 #define ROM_START 0xD000
 #define ROM_SIZE 0x3000
+#define DEMO_DSK
 #else
 #include "roms/apple2iie.h"
 #define ROM_START 0xC000
@@ -81,6 +83,9 @@ int main(void)
 #ifdef ROM_START
 	// load firmware
 	mem_write_block(ROM_START, ROM_SIZE, (uint8_t*)rom);
+	#ifdef DEMO_DSK
+		mem_write_block(0xC600, 256, (uint8_t*)apple_disk_ii_16_sector_bin);
+	#endif
 	#ifdef BOARD_APPLE2
 		// copy cl65 demo to 1000 for size bytes
 		mem_write_block(0x1000, sizeof apple2_hello_bin, (uint8_t*)apple2_hello_bin);
