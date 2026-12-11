@@ -14,8 +14,9 @@ void sd_init_card(void)
 
 void sd_read_sector(uint32_t sector, uint8_t *buf)
 {
+    memset(buf, 0, 512);
     if (sd_host_file) {
-//fprintf(stderr, "\nSeeking to sector %u\n", sector);
+fprintf(logfile, "\nSeeking to sector %u\n", sector);
         fseek(sd_host_file, sector * 512, SEEK_SET);
         fread(buf, 1, 512, sd_host_file);
     }

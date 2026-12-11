@@ -31,23 +31,16 @@ def encode_sector_6and2(sector_256: bytes) -> bytes:
     if len(sector_256) != 256:
         raise ValueError("Expected exactly 256 bytes per sector")
 
-    # 86 aux bytes: each packs the low 2 bits (bits 1..0) of 3 sector bytes
-    # index i     -> low 2 bits of sector_256[i]       -> bits 1..0 of aux[i]
-    # index i+86  -> low 2 bits of sector_256[i + 86]  -> bits 3..2 of aux[i]
-    # index i+172 -> low 2 bits of sector_256[i + 172] -> bits 5..4 of aux[i]
+    SWAP2 = (0, 2, 1, 3)
+    #SWAP2 = (0, 1, 2, 3)
+
     aux = bytearray(86)
-    for i in range(86):
-        b0 = sector_256[i] & 0x03
-        b1 = (sector_256[i + 86] & 0x03) if (i + 86) < 256 else 0
-        b2 = (sector_256[i + 172] & 0x03) if (i + 172) < 256 else 0
-        aux[i] = (b2 << 4) | (b1 << 2) | b0
+    for i, b in enumerate(sector_256):
+        aux[i % 86] |= SWAP2[b & 0x03] << (2 * (i // 86))
 
-    # 256 primary nibbles: top 6 bits (bits 7..2) of each byte
-    primary = [(sector_256[i] >> 2) & 0x3F for i in range(256)]
-
-    # Disk II writes aux nibbles in reverse order (85..0), then primary (0..255)
-    stream_6bit = list(aux) + primary
-
+    primary = [b >> 2 for b in sector_256]
+    stream_6bit = list(reversed(aux)) + primary
+    
     out = bytearray()
     prev = 0
     for cur in stream_6bit:

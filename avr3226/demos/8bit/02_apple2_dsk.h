@@ -62,16 +62,16 @@ uint8_t apple2_dsk_next_byte(void)
         // read from disk_sector_start + (htrack/2) * 16 + sector
         sd_read_sector(
             apple2_dsk.disk_sector_start + 
-            (apple2_dsk.htrack >> 1) +
+            16*(apple2_dsk.htrack >> 1) +
             apple2_dsk.sector, buf);
         // blast it out to SRAM at MEM_PAGE_APPLE2_DSK
-        mem_write_block(MEM_PAGE_APPLE2_DSK, 512, buf);
+        mem_write_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK), 512, buf);
         // re init the cache
         cache_init();
     }
     // return the sector byte from SRAM
 #ifdef HOSTPC
-    fprintf(logfile, "DSK: read from track = %u, sector = %u, off = %u, byte == 0x%02x\n", apple2_dsk.htrack >> 1, apple2_dsk.sector, apple2_dsk.sector_offset, mem_read_byte(MEM_PAGE_APPLE2_DSK + apple2_dsk.sector_offset));
+    fprintf(logfile, "DSK: read from track = %u, sector = %u, off = %u, byte == 0x%02x\n", apple2_dsk.htrack >> 1, apple2_dsk.sector, apple2_dsk.sector_offset, mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset));
 #else
     Serial.print("DSK: read from track = ");
     Serial.print(apple2_dsk.htrack >> 1, DEC);
@@ -80,7 +80,7 @@ uint8_t apple2_dsk_next_byte(void)
     Serial.print(", sectoroff = ");
     Serial.println(apple2_dsk.sector_offset, DEC);
 #endif
-    return mem_read_byte(MEM_PAGE_APPLE2_DSK + apple2_dsk.sector_offset++);
+    return mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset++);
 }
 
 uint8_t read_apple2_dsk(uint16_t addr) {
