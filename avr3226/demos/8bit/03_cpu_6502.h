@@ -80,15 +80,6 @@ static void update_NZC(uint16_t val)
 	cpu6502.regSR |= ((val & 0x100) ? FLAGS_C : 0); // C bit
 }
 
-// maybe buggy?
-static void update_NZC2(uint16_t val)
-{
-	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z | FLAGS_C); // clear NZC bits
-	cpu6502.regSR |= (val & FLAGS_N);   // N bit is MSB of result
-	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z); // Z bit is !val
-	cpu6502.regSR |= (((val ^ 0x100) & 0x100) >> 8); // C bit
-}
-
 static void update_NZCV(uint16_t val, uint8_t val1, uint8_t val2)
 {
 	cpu6502.regSR &= ~(FLAGS_N | FLAGS_V | FLAGS_Z | FLAGS_C); // clear NZCV bits
@@ -96,6 +87,14 @@ static void update_NZCV(uint16_t val, uint8_t val1, uint8_t val2)
 	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z); // Z bit is !val
 	cpu6502.regSR |= ((val & 0x100) >> 8); // C bit
 	cpu6502.regSR |= ((val1 ^ val2 ^ 0x80) & (val1 ^ val) & 0x80) >> 1; // oVerflow set if op1/op2 are the same sign and result has diff sign
+}
+
+static void update_cmp(uint16_t diff)
+{
+	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z | FLAGS_C);
+	cpu6502.regSR |= (diff & FLAGS_N);
+	cpu6502.regSR |= ((diff & 0xFF) ? 0 : FLAGS_Z);
+	cpu6502.regSR |= ((diff & 0x100) ? 0 : FLAGS_C); // C=1 when no borrow (lhs >= rhs)
 }
 
 static void do_adc(uint8_t val1, uint8_t val2)
@@ -573,28 +572,28 @@ void step_6502(uint16_t steps)
 
 			// CMP opcodes
 			case 0xD2: // WDC65C02 CMP (zeropage)
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++))));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++))));
 				COUNT(5);
 				break;
 			case 0xC9: //CMP #oper
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(cpu6502.regPC++));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cpu6502.regPC++));
 				COUNT(2);
 				break;
 			case 0xC5: //CMP $zp
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
 				COUNT(3);
 				break;
 			case 0xD5: //CMP zp,X
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
 				COUNT(4);
 				break;
 			case 0xCD: //CMP $oper
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word(cpu6502.regPC)));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word(cpu6502.regPC)));
 				cpu6502.regPC += 2;
 				COUNT(4);
 				break;
 			case 0xDD: //CMP $oper,X
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
 				cpu6502.regPC += 2;
 				if ((X ^ Y) & 0xFF00) {
 					COUNT(5);
@@ -603,7 +602,7 @@ void step_6502(uint16_t steps)
 				}
 				break;
 			case 0xD9: //CMP $oper,Y
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
 				cpu6502.regPC += 2;
 				if ((X ^ Y) & 0xFF00) {
 					COUNT(5);
@@ -612,11 +611,11 @@ void step_6502(uint16_t steps)
 				}
 				break;
 			case 0xC1: // CMP ($oper,X)
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)));
 				COUNT(6);
 				break;
 			case 0xD1: // CMP ($oper),Y
-				update_NZC2((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY));
+				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY));
 				if ((X ^ Y) & 0xFF00) {
 					COUNT(6);
 				} else {
@@ -625,29 +624,29 @@ void step_6502(uint16_t steps)
 				break;
 
 			case 0xE0: //CPX #oper
-				update_NZC2((uint16_t)cpu6502.regX - cache_read_byte(cpu6502.regPC++));
+				update_cmp((uint16_t)cpu6502.regX - cache_read_byte(cpu6502.regPC++));
 				COUNT(2);
 				break;
 			case 0xE4: //CPX $zp
-				update_NZC2((uint16_t)cpu6502.regX - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
+				update_cmp((uint16_t)cpu6502.regX - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
 				COUNT(3);
 				break;
 			case 0xEC: //CPX $oper
-				update_NZC2((uint16_t)cpu6502.regX - cache_read_byte(cache_read_word(cpu6502.regPC)));
+				update_cmp((uint16_t)cpu6502.regX - cache_read_byte(cache_read_word(cpu6502.regPC)));
 				cpu6502.regPC += 2;
 				COUNT(4);
 				break;
 
 			case 0xC0: //CPY #oper
-				update_NZC2((uint16_t)cpu6502.regY - cache_read_byte(cpu6502.regPC++));
+				update_cmp((uint16_t)cpu6502.regY - cache_read_byte(cpu6502.regPC++));
 				COUNT(2);
 				break;
 			case 0xC4: //CPY $zp
-				update_NZC2((uint16_t)cpu6502.regY - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
+				update_cmp((uint16_t)cpu6502.regY - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
 				COUNT(3);
 				break;
 			case 0xCC: //CPY $oper
-				update_NZC2((uint16_t)cpu6502.regY - cache_read_byte(cache_read_word(cpu6502.regPC)));
+				update_cmp((uint16_t)cpu6502.regY - cache_read_byte(cache_read_word(cpu6502.regPC)));
 				cpu6502.regPC += 2;
 				COUNT(4);
 				break;
@@ -932,7 +931,7 @@ void step_6502(uint16_t steps)
 			case 0x4A: //LSR A
 				res = cpu6502.regA;
 				val1 = res >> 1;
-				res = val1 | ((res << 8) & 0x100);
+				res = val1 | (((uint16_t)res << 8) & 0x100);
 				cpu6502.regA = val1;
 				update_NZC(res);
 				COUNT(2);
@@ -940,7 +939,7 @@ void step_6502(uint16_t steps)
 			case 0x46: //LSR $zp
 				res = cache_read_byte(addr = cache_read_byte(cpu6502.regPC++));
 				val1 = res >> 1;
-				res = val1 | ((res << 8) & 0x100);
+				res = val1 | (((uint16_t)res << 8) & 0x100);
 				cache_write_byte(addr, val1);
 				update_NZC(res);
 				COUNT(5);
@@ -948,7 +947,7 @@ void step_6502(uint16_t steps)
 			case 0x56: //LSR zp,X
 				res = cache_read_byte(addr = ((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
 				val1 = res >> 1;
-				res = val1 | ((res << 8) & 0x100);
+				res = val1 | (((uint16_t)res << 8) & 0x100);
 				cache_write_byte(addr, val1);
 				update_NZC(res);
 				COUNT(6);
@@ -957,7 +956,7 @@ void step_6502(uint16_t steps)
 				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC));
 				cpu6502.regPC += 2;
 				val1 = res >> 1;
-				res = val1 | ((res << 8) & 0x100);
+				res = val1 | (((uint16_t)res << 8) & 0x100);
 				cache_write_byte(addr, val1);
 				update_NZC(res);
 				COUNT(6);
@@ -966,7 +965,7 @@ void step_6502(uint16_t steps)
 				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC) + cpu6502.regX);
 				cpu6502.regPC += 2;
 				val1 = res >> 1;
-				res = val1 | ((res << 8) & 0x100);
+				res = val1 | (((uint16_t)res << 8) & 0x100);
 				cache_write_byte(addr, val1);
 				update_NZC(res);
 				COUNT(7);
@@ -1160,7 +1159,7 @@ void step_6502(uint16_t steps)
 				break;
 
 			case 0x40: // RTI
-				cpu6502.regSR = cache_read_byte(0x100 + (++cpu6502.regSP));
+				cpu6502.regSR = cache_read_byte(0x100 + (++cpu6502.regSP)) & ~(0x20 | FLAGS_B);
 				res = cache_read_byte(0x100 + (++cpu6502.regSP));
 				res |= (uint16_t)cache_read_byte(0x100 + (++cpu6502.regSP)) << 8;
 				cpu6502.regPC = res;

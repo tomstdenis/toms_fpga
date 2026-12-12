@@ -23,6 +23,7 @@ void apple2_dsk_switch(uint16_t disk)
 
 void apple2_dsk_phase(uint16_t phase)
 {
+    uint8_t changed = 0;
     // only react to odd addresses (ON)
     if (!(phase & 1)) return;
     // now a shift right to get the phase num
@@ -30,21 +31,25 @@ void apple2_dsk_phase(uint16_t phase)
     if (((apple2_dsk.last_phase + 1) & 3) == phase) {
         if (apple2_dsk.htrack < 68) {
             ++apple2_dsk.htrack;
+            changed = 1;
         }
     } else if (((apple2_dsk.last_phase + 3) & 3) == phase) {
         if (apple2_dsk.htrack) {
             --apple2_dsk.htrack;
+            changed = 1;
         }
     }
-    apple2_dsk.last_phase    = phase;
-    apple2_dsk.restart_read  = 1;            // changing track means we should restart reading sectors
-    apple2_dsk.sector        = 0;
-    apple2_dsk.sector_offset = 0;
-#ifdef HOSTPC
-    fprintf(logfile, "DSK: htrack = %u\n", apple2_dsk.htrack);
-#else
-    Serial.print("DSK: htrack = "); Serial.println(apple2_dsk.htrack, DEC);
-#endif
+    apple2_dsk.last_phase        = phase;
+    if (changed) {
+        apple2_dsk.restart_read  = 1;            // changing track means we should restart reading sectors
+        apple2_dsk.sector        = 0;
+        apple2_dsk.sector_offset = 0;
+    #ifdef HOSTPC
+        fprintf(logfile, "DSK: htrack = %u\n", apple2_dsk.htrack);
+    #else
+        Serial.print("DSK: htrack = "); Serial.println(apple2_dsk.htrack, DEC);
+    #endif
+    }
 }
 
 uint8_t apple2_dsk_next_byte(void)
@@ -84,6 +89,7 @@ uint8_t apple2_dsk_next_byte(void)
 }
 
 uint8_t read_apple2_dsk(uint16_t addr) {
+    fprintf(logfile, "DSK: read from MMIO 0x%04x\n", addr);
     switch ((addr - APPLE2_DSK_BASE) & 0xF) { // Masking for 0xC0xx
         case 0:
         case 1:
@@ -92,7 +98,7 @@ uint8_t read_apple2_dsk(uint16_t addr) {
         case 4:
         case 5:
         case 6:
-        case 7: apple2_dsk_phase(addr); return 0x00;
+        case 7: apple2_dsk_phase((addr - APPLE2_DSK_BASE) & 0xF); return 0x00;
         case 0xC: return apple2_dsk_next_byte();        // read data latch
     }
     return 0;
@@ -100,6 +106,7 @@ uint8_t read_apple2_dsk(uint16_t addr) {
 
 void write_apple2_dsk(uint16_t addr, uint8_t data)
 {
+    fprintf(logfile, "DSK: write 0x%02x to MMIO 0x%04x\n", data, addr);
     switch ((addr - APPLE2_DSK_BASE) & 0xF) {
         case 0:
         case 1:

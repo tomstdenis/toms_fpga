@@ -105,6 +105,12 @@ int main(void)
 		if (cpu_cycles > 10000000) {  // halt after 10M CPU cycles
 			// dump the memory
 			FILE *f;
+			uint32_t x;
+
+			// the zero page is not stored in the memory backer
+			for (x = 0; x < 256; x++) {
+				mem[x] = cache_read_byte(x);
+			}
 			f = fopen("mem.bin", "wb");
 			fwrite(mem, 1, sizeof mem, f);
 			fclose(f);
