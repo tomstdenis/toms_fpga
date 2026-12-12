@@ -20,9 +20,10 @@ LFF58           := $FF58
 ; ----------------------------------------------------------------------------
 
 ; COMPUTE lookup table for denibblebibbleling
+; essentially ($2D6 + 8-bit data) == 6-bit decoded nibble
         ldx     #$20                            ; header?  Otherwise why load X just to overwrite it)
-        ldy     #$00                            ; Y = 0 (with post increment this causes 128-3 step loop)
-        ldx     #$03                            ; X = #$03
+        ldy     #$00                            ; Y = 0 decoded 8-to-6 nibble
+        ldx     #$03                            ; X = #$03, start at $83 in the table
 LC606:  stx     $3C                             ; ($3C) = X
         txa                                     ; A = X
         asl     a                               ; A = A << 1
@@ -34,10 +35,11 @@ LC606:  stx     $3C                             ; ($3C) = X
 LC614:  bcs     LC61E                           ; Jump to Cx1E if C
         lsr     a                               ; A = A >> 1
         bne     LC614                           ; Jump to Cx14 if A > 0
+; store next decoded nibble (Y) to ($356 + X)
         tya                                     ; A = Y
         sta     $0356,x                         ; ($0356 + X) = A (($300) is the start of the AUX array, it's $56 bytes long)
-        iny                                     ; Y = Y + 1
-LC61E:  inx                                     ; X = X + 1
+        iny                                     ; Y = Y + 1 (move to next decoded nibble value)
+LC61E:  inx                                     ; X = X + 1 (move to next spot in lookup table)
         bpl     LC606                           ; Jump to Cx06, loop 128-3 times
 
 ; COMPUTE Determine which slot we're in
