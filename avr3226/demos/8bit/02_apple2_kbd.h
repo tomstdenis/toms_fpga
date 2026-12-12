@@ -55,6 +55,7 @@ uint8_t read_apple2_kbd(uint16_t addr) {
 		case 0x53: apple2_mixedmode = 1; apple2_display_dirty = 1; break; //MIXEDON
 		case 0x54: apple2_textmode_addr = 0x400; apple2_display_dirty = 1; break;
 		case 0x55: apple2_textmode_addr = 0x800; apple2_display_dirty = 1; break;
+		default: fprintf(logfile, "LATCH: Unhandled read at $%x\n", addr);
     }
     return 0;
 }
@@ -65,7 +66,7 @@ void write_apple2_kbd(uint16_t addr, uint8_t data)
 	if (addr >= 0x50 && addr <= 0x55) {
 		mem_write_byte(APPLE2_KBD_BASE + addr, data);
 	}
-    switch (addr) {
+    switch (addr & 0xFF) {
 		// strobe signal
         case 0x10:
 			kbd_latch &= 0x7F; // clear bit 7 of the strobe
@@ -76,6 +77,7 @@ void write_apple2_kbd(uint16_t addr, uint8_t data)
 		case 0x53: apple2_mixedmode = 1; break; //MIXEDON
 		case 0x54: apple2_textmode_addr = 0x400; break;
 		case 0x55: apple2_textmode_addr = 0x800; break;
+		default: fprintf(logfile, "LATCH: Unhandled write of #$%x at $%x\n", data, addr);
     }
 }
 
