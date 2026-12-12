@@ -49,7 +49,7 @@ void apple2_dsk_phase(uint16_t phase)
 
 uint8_t apple2_dsk_next_byte(void)
 {
-    if (apple2_dsk.sector_offset == 384 || apple2_dsk.restart_read) {
+    if (apple2_dsk.sector_offset == 512 || apple2_dsk.restart_read) {
         uint8_t *buf;
         if (!apple2_dsk.restart_read) {
             // we hit the end of a sector

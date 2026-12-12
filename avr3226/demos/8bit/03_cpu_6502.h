@@ -186,11 +186,11 @@ void step_6502(uint16_t steps)
 			cpu6502.regPC = cache_read_word(0xFFFE);
 		}
 
-		opcode = cache_read_byte(cpu6502.regPC++); // read the current opcode byte
-
 	#ifdef TRACE
 		trace_6502();
 	#endif
+
+		opcode = cache_read_byte(cpu6502.regPC++); // read the current opcode byte
 
 		// val1 is usually A...
 		val1 = cpu6502.regA;
@@ -800,10 +800,11 @@ void step_6502(uint16_t steps)
 				break;
 			case 0x6C: // JMP ($OPER)
 				addr = cache_read_word(cpu6502.regPC);
-				if ((addr & 0xFF) == 0xFF) {
-					// JMP ($oper) doesn't do 16-bit math on $oper
+				if (0 && (addr & 0xFF) == 0xFF) {
+					// JMP ($oper) doesn't do 16-bit math on $oper (this is the NMOS path)
 					cpu6502.regPC = cache_read_byte(addr) | ((uint16_t)cache_read_byte(addr & 0xFF00) << 8);
 				} else {
+					// CMOS handles wrapping into next page
 					cpu6502.regPC = cache_read_word(addr);
 				}
 				COUNT(5);

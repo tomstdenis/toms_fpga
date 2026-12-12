@@ -129,7 +129,7 @@ L08B4:  lda     ($4A),y                         ; 08B4 B1 4A                    
         sty     $61                             ; 08DE 84 61                    .a
         iny                                     ; 08E0 C8                       .
         sty     $4D                             ; 08E1 84 4D                    .M
-L08E3:  jsr     L0912                           ; 08E3 20 12 09                  ..
+L08E3:  jsr     L0912                           ; call stage 2 entry point (this must return C=1?)
 L08E6:  bcs     L08FF                           ; 08E6 B0 17                    ..
         inc     $61                             ; 08E8 E6 61                    .a
         inc     $61                             ; 08EA E6 61                    .a
@@ -144,4 +144,7 @@ L08E6:  bcs     L08FF                           ; 08E6 B0 17                    
         jmp     L2000                           ; 08FC 4C 00 20                 L. 
 
 ; ----------------------------------------------------------------------------
+
+; this is the last byte before the start of the stage 2 boot sector which 
+; begins with 0x3F 0x09 which means 0x4C 0x3F 0x09 is "JMP 0x93F"
 L08FF:  .byte   $4C                             ; 08FF 4C                       L
