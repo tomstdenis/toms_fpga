@@ -25,6 +25,8 @@
 #include "roms/apple2_bare.h"
 #define ROM_START 0xE000
 #define ROM_SIZE  0x2000
+#include "roms/apple_disk_ii_16_sector.h"
+#define DEMO_DSK
 #elif 1
 #include "roms/apple2_plus.h"
 #include "roms/apple_disk_ii_16_sector.h"
@@ -35,6 +37,8 @@
 #include "roms/apple2iie.h"
 #define ROM_START 0xC000
 #define ROM_SIZE 0x4000
+#include "roms/apple_disk_ii_16_sector.h"
+#define DEMO_DSK
 #endif
 #endif
 

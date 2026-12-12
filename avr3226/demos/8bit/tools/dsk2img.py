@@ -19,6 +19,16 @@ DOS33_SECTOR_SKEW = [
     0xB, 0x3, 0xA, 0x2, 0x9, 0x1, 0x8, 0xF,
 ]
 
+PASCAL_SECTOR_SKEW = [
+    0x0, 0x8, 0x1, 0x9, 0x2, 0xA, 0x3, 0xB,
+    0x4, 0xC, 0x5, 0xD, 0x6, 0xE, 0x7, 0xF,
+]
+
+CPM_SECTOR_SKEW = [
+    0x0, 0xB, 0x6, 0x1, 0xC, 0x7, 0x2, 0xD,
+    0x8, 0x3, 0xE, 0x9, 0x4, 0xF, 0xA, 0x5,
+]
+
 
 def encode_4and4(val: int) -> bytes:
     """Encode a byte into two Disk II 4-and-4 bytes: (odd bits | 0xAA), (even bits | 0xAA)."""
@@ -92,7 +102,7 @@ def main() -> None:
     parser.add_argument("input_dsk")
     parser.add_argument("output_img")
     parser.add_argument("--volume", type=int, default=254)
-    parser.add_argument("--skew", choices=["dos", "po"], default="dos")
+    parser.add_argument("--skew", choices=["cpm", "pascal", "dos", "po"], default="dos")
     parser.add_argument("--append", action="store_true")
     args = parser.parse_args()
 
@@ -102,7 +112,14 @@ def main() -> None:
     out = bytearray()
     for track in range(35):
         for phys_sec in range(16):
-            log_sec = DOS33_SECTOR_SKEW[phys_sec] if args.skew == "dos" else phys_sec
+            if (args.skew == "dos"):
+                log_sec = DOS33_SECTOR_SKEW[phys_sec]
+            elif args.skew == "pascal":
+                log_sec = PASCAL_SECTOR_SKEW[phys_sec]
+            elif args.skew == "cpm":
+                log_sec = CPM_SECTOR_SKEW[phys_sec]
+            else:
+                log_sec = phys_sec
             off = ((track * 16) + log_sec) * 256
             sec_data = src[off : off + 256]
             if len(sec_data) < 256:

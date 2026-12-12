@@ -25,7 +25,7 @@
 uint32_t cache_trace_hit, cache_trace_miss, cache_trace_split_read, cache_trace_split_write;
 #endif
 
-#if defined(TRACE2) && defined(HOSTPC)
+#if defined(TRACE3) && defined(HOSTPC)
 #include <ncurses.h>
 #define LOG(...) fprintf(logfile, __VA_ARGS__) 
 #else
