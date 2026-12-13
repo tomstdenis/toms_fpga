@@ -238,7 +238,7 @@ static void cache_prep_line(cache_addr_t addr)
 	// line wasn't found so we must evict the last (least recently used) line
 	CACHE_MISS();
 	
-	// it's not in the cache so we evict cache_lines[cache_map[CACHE_LINES-1]]
+	// it's not in the cache so we evict the last line (which is least used on in the cache)
 	cache_evict(cache_map[CACHE_LINES-1]);
 	
 	// load cache line
@@ -336,21 +336,19 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 	uint8_t x;
 	LOG("cache_write_byte: %04x\n", addr);
 
-#ifdef CPU_6502
-	// can't write to ROM eh
-	// TODO for Language card support we'll need to detect if writes are enabled
-	//      and then allow writes to $D000.$FFFF
-	if (addr >= 0xC100) {
 #ifdef BOARD_APPLE2
+	// can't write to ROM eh
+	if (addr >= 0xC100) {
 		if (apple2_kbd_langcard_write_enabled && addr >= 0xD000) {
 			goto do_access;
 		}
-#endif
 	#if defined(TRACE) && defined(HOSTPC)		
 		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
 	#endif		
 		return;
 	}
+#endif
+#ifdef CPU_6502
 	if (addr < 0x100) {
 		cpu6502_zero_page[addr] = val;
 		return;
@@ -397,21 +395,19 @@ void cache_write_word(cache_addr_t addr, uint16_t val)
 	uint8_t x;
 	LOG("cache_write_word: %04x\n", addr);
 
-#ifdef CPU_6502
-	// can't write to ROM eh
-	// TODO for Language card support we'll need to detect if writes are enabled
-	//      and then allow writes to $D000.$FFFF
-	if (addr >= 0xC100) {
 #ifdef BOARD_APPLE2
+	// can't write to ROM eh
+	if (addr >= 0xC100) {
 		if (apple2_kbd_langcard_write_enabled && addr >= 0xD000) {
 			goto do_access;
 		}
-#endif
 	#if defined(TRACE) && defined(HOSTPC)		
 		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
-#endif		
+	#endif		
 		return;
 	}
+#endif
+#ifdef CPU_6502
 	if (addr < 0x100) {
 		// zero page operations would wrap around
 		cpu6502_zero_page[addr&0xFF] = val;
