@@ -102,7 +102,8 @@ int main(void)
 	// execute machine
 	for (;;) {
 		platform_step();
-		if (0 && cpu_cycles > 10000000) {  // halt after some CPU cycles
+	#ifdef TRACE
+		if (cpu_cycles > 10000000) {  // halt after some CPU cycles to avoid spamming my disk too hard
 			// dump the memory
 			FILE *f;
 			uint32_t x;
@@ -118,6 +119,7 @@ int main(void)
 			fclose(logfile);
 			exit(0);
 		}
+	#endif
 	}
 }
 #endif

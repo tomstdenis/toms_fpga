@@ -35,7 +35,7 @@ void platform_init()
 	}
 	// TODO: platform specific init here
 #ifdef HOSTPC
-	logfile = fopen("emu.log", "w");
+	logfile = fopen("/tmp/emu.log", "w");
 #endif
 }
 

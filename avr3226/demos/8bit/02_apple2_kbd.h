@@ -21,10 +21,61 @@ extern uint8_t apple2_textmode, apple2_mixedmode;
 // handle accessing latch addr (e.g. $8x), with write enabled or read enable
 void apple2_langcard_latch_access(uint8_t addr, uint8_t wr_en)
 {
-	// invalidate cache 
+	// the latches are aliased so this reduces them to the truth
+	uint8_t filtered = (addr & 3) | (addr & 8);
+
+	if (wr_en) {
+		// writes disable write mode
+		apple2_kbd_langcard_last_access = 0xF;
+	}
+	apple2_kbd_langcard_write_enabled = 0;
+
+	// invalidate cache
+	cache_invalidate();
+
 	// delete all lang card related bank mappings
+	mem_remap(0xD000, 0xDFFF, 0, 0);
+	mem_remap(0xE000, 0xFFFF, 0, 0);
+
 	// remap based on addr
-	// enable write_enable based on "last_access"
+	switch (addr & 3) {
+		case 0: // READ=RAM, WRITE=OFF
+			// 0xD000 bounces depending on bit 4 of addr
+			mem_remap(0xD000, 0xDFFF, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF, 0);
+			// 0xE000 bank is constant
+			mem_remap(0xE000, 0xFFFF, LC_E000_BANK_BUF, 0);
+			break;
+		case 2: // READ=ROM, WRITE=OFF
+			// we already unmapped the banks
+			break;
+		case 1: // READ=ROM, WRITE=ON (if read twice)
+			// 0xD000 bounces depending on bit 4 of addr
+			mem_remap(0xD000, 0xDFFF, 0, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF);
+			// 0xE000 bank is constant
+			mem_remap(0xE000, 0xFFFF, 0, LC_E000_BANK_BUF);
+			if (apple2_kbd_langcard_last_access == filtered) {
+				apple2_kbd_langcard_write_enabled = 1;
+			}
+			break;
+		case 3: // READ=RAM, WRITE=ON (if read twice)
+			// 0xD000 bounces depending on bit 4 of addr
+			mem_remap(0xD000, 0xDFFF, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF);
+			// 0xE000 bank is constant
+			mem_remap(0xE000, 0xFFFF, LC_E000_BANK_BUF, LC_E000_BANK_BUF);
+			if (apple2_kbd_langcard_last_access == filtered) {
+				apple2_kbd_langcard_write_enabled = 1;
+			}
+			break;
+	}
+
+	apple2_kbd_langcard_last_access = wr_en ? 0xF : filtered;
+	/*	
+	* **`0` (`$C080` / `$C088`)**: Read from **RAM**, writes **off** (write-protected).
+	* **`2` (`$C082` / `$C08A`)**: Read from **ROM**, writes **off** (write-protected).
+	* **`1` (`$C081` / `$C089`)**: Read from **ROM**, and a **2nd consecutive read** turns **on** writes to the RAM backing `$D000–$FFFF`.
+	* **`3` (`$C083` / `$C08B`)**: Read from **RAM**, and a **2nd consecutive read** turns **on** writes to the RAM backing `$D000–$FFFF`.
+	*/
+
 }
 
 #ifdef HOSTPC

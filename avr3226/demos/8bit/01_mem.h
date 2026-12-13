@@ -21,11 +21,16 @@ static struct {
 void mem_remap(uint32_t start, uint32_t end, uint32_t read_offset, uint32_t write_offset)
 {
 	uint8_t x;
+
+#if defined(HOSTPC) && defined(TRACE)
+	fprintf(logfile, "mem_remap: start=%x, end=%x, read_off=%x, write_off=%x\n",
+		start, end, read_offset, write_offset);
+#endif
 	// are we updating an existing mapping
 	for (x = 0; x < MAX_REMAPS; x++) {
 		if (mem_remaps[x].start == start && mem_remaps[x].end == end) {
 store:
-			if (read_offset != 0) {
+			if (read_offset != 0 || write_offset != 0) {
 				// update the offset of this mapping, the start/end are set when it's first create below
 				mem_remaps[x].read_offset  = read_offset - start;
 				mem_remaps[x].write_offset = write_offset - start;
@@ -73,6 +78,10 @@ uint32_t mem_translate(uint32_t addr, uint8_t wr_en)
 void mem_memcpy(uint32_t src, uint32_t dst, uint16_t len)
 {
 	uint8_t buf[8];
+
+	// translate pointers
+	src = mem_translate(src, 0);
+	dst = mem_translate(dst, 1);
 	while (len) {
 		uint16_t blklen = (len > sizeof(buf)) ? sizeof(buf) : len;
 		mem_read_block(src, blklen, buf);
