@@ -98,7 +98,7 @@ uint8_t read_apple2_dsk(uint16_t addr) {
         case 4:
         case 5:
         case 6:
-        case 7: apple2_dsk_phase((addr - APPLE2_DSK_BASE) & 0xF); return 0x00;
+        case 7: apple2_dsk_phase((addr - APPLE2_DSK_BASE) & 0xF); return 0xFF;
         case 0xC: return apple2_dsk_next_byte();        // read data latch
     }
     return 0;

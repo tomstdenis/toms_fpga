@@ -86,7 +86,9 @@ static void update_NZCV(uint16_t val, uint8_t val1, uint8_t val2)
 	cpu6502.regSR |= (val & FLAGS_N);   // N bit is MSB of result
 	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z); // Z bit is !val
 	cpu6502.regSR |= ((val & 0x100) >> 8); // C bit
-	cpu6502.regSR |= ((val1 ^ val2 ^ 0x80) & (val1 ^ val) & 0x80) >> 1; // oVerflow set if op1/op2 are the same sign and result has diff sign
+
+	// oVerflow set if op1/op2 are the same sign and result has diff sign
+	cpu6502.regSR |= ((val1 ^ val2 ^ 0x80) & (val1 ^ val) & 0x80) >> 1;
 }
 
 static void update_cmp(uint16_t diff)
@@ -195,6 +197,13 @@ void step_6502(uint16_t steps)
 		val1 = cpu6502.regA;
 
 		switch (opcode) {
+			default:
+				#ifdef HOSTPC
+				#ifdef TRACE
+				fprintf(logfile, "CPU: Unhandled opcode 0x%02x\n", opcode);
+				#endif
+				#endif
+				break;
 			// ADC opcodes
 			case 0x72: // WDC65C02 ADC ($zp)
 				val2 = cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++)));

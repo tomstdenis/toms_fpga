@@ -315,7 +315,7 @@ uint16_t cache_read_word(cache_addr_t addr)
 	}
 
 	// read from memory
-	if (((addr & ((1U << CACHE_LINE_BITS) - 1)) + 1) == CACHE_LINE_BYTES) {
+	if (!((addr + 1) & (CACHE_LINE_BYTES - 1))) {
 		// read spans two lines
 		CACHE_SPLIT_READ();
 		return ((uint16_t)cache_read_byte(addr+1) << 8) | cache_read_byte(addr);
@@ -336,6 +336,13 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 	uint8_t x;
 	LOG("cache_write_byte: %04x\n", addr);
 #ifdef CPU_6502
+	// can't write to ROM eh
+	if (addr >= 0xC100) {
+#if defined(TRACE) && defined(HOSTPC)		
+		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
+#endif
+		return;
+	}
 	if (addr < 0x100) {
 		cpu6502_zero_page[addr] = val;
 		return;
@@ -381,6 +388,13 @@ void cache_write_word(cache_addr_t addr, uint16_t val)
 	uint8_t x;
 	LOG("cache_write_word: %04x\n", addr);
 #ifdef CPU_6502
+	// can't write to ROM eh
+	if (addr >= 0xC100) {
+#if defined(TRACE) && defined(HOSTPC)		
+		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
+#endif		
+		return;
+	}
 	if (addr < 0x100) {
 		// zero page operations would wrap around
 		cpu6502_zero_page[addr&0xFF] = val;

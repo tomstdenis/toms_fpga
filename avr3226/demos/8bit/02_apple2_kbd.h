@@ -55,7 +55,7 @@ uint8_t read_apple2_kbd(uint16_t addr) {
 		case 0x53: apple2_mixedmode = 1; apple2_display_dirty = 1; break; //MIXEDON
 		case 0x54: apple2_textmode_addr = 0x400; apple2_display_dirty = 1; break;
 		case 0x55: apple2_textmode_addr = 0x800; apple2_display_dirty = 1; break;
-		default: fprintf(logfile, "LATCH: Unhandled read at $%x\n", addr);
+		default: fprintf(logfile, "LATCH: Unhandled read at $%x\n", addr); return 0;
     }
     return 0;
 }
