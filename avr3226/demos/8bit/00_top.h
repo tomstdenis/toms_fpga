@@ -91,26 +91,44 @@ void mem_write_word(uint32_t addr, uint16_t val);
 
 // memory layouts
 // each enum slot represents a 1KB page of SPI SRAM
-
 #if defined(BOARD_APPLE2) || defined(BOARD_APPLE1)
 enum mem_pages_t {
 	// CPU must be first 64KB of SPI SRAM for now...
 	MEM_PAGE_CPU0=0,						// first KB of CPU bound memory
 	MEM_PAGE_CPUn=MEM_PAGE_CPU0+63,			// last KB of CPU bound memory (64KB)
-
 // peripherals
 #ifdef BOARD_APPLE2
-	MEM_PAGE_SHADOW_TEXT,
-	MEM_PAGE2_SHADOW_TEXT,
-	MEM_PAGE_APPLE2_DSK,
+	MEM_PAGE_SHADOW_TEXT,				   // Video memory page 1 shadow (used for dirty region)
+	MEM_PAGE2_SHADOW_TEXT,                 // and page 2 of vid mem
+	MEM_PAGE_APPLE2_DSK,                   // bounce buffer for SD card read/writes
+// Language card memory (16KB of banked memory)
+	MEM_PAGE_D000_BANK1_0,                 // first KB of BANK1 for D000
+	MEM_PAGE_D000_BANK1_1,                 // 
+	MEM_PAGE_D000_BANK1_2,                 // 
+	MEM_PAGE_D000_BANK1_3,                 // last KB of BANK1 for D000
+	MEM_PAGE_D000_BANK2_0,                 // first KB of BANK2 for D000
+	MEM_PAGE_D000_BANK2_1,                 // 
+	MEM_PAGE_D000_BANK2_2,                 // 
+	MEM_PAGE_D000_BANK2_3,                 // last KB of BANK2 for D000
+	MEM_PAGE_E000_BANK_0,                  // first KB of BANK for E000.FFFF
+	MEM_PAGE_E000_BANK_1,                  // 
+	MEM_PAGE_E000_BANK_2,                  // 
+	MEM_PAGE_E000_BANK_3,                  // 
+	MEM_PAGE_E000_BANK_4,                  // 
+	MEM_PAGE_E000_BANK_5,                  // 
+	MEM_PAGE_E000_BANK_6,                  // 
+	MEM_PAGE_E000_BANK_7,                  // last KB of BANK for E000.FFFF
 #endif
 };
 
 // convert a MEM_PAGE enum to a 32-bit address into the SPI SRAM
-#define MEM_PAGE_TO_OFFSET(x) ((uint32_t)(x) << 10)
+#define MEM_PAGE_TO_OFFSET(x) ((uint32_t)(x) << 10UL)
 
 #ifdef BOARD_APPLE2
-#define SHADOW_TEXT_BUF MEM_PAGE_TO_OFFSET(MEM_PAGE_SHADOW_TEXT)
+#define SHADOW_TEXT_BUF     MEM_PAGE_TO_OFFSET(MEM_PAGE_SHADOW_TEXT)
+#define LC_D000_BANK1_BUF   MEM_PAGE_TO_OFFSET(MEM_PAGE_D000_BANK1_0)
+#define LC_D000_BANK2_BUF   MEM_PAGE_TO_OFFSET(MEM_PAGE_D000_BANK2_0)
+#define LC_E000_BANK_BUF    MEM_PAGE_TO_OFFSET(MEM_PAGE_E000_BANK_0)
 #endif
 
 // FLASH subsystem (1MBit)
@@ -245,6 +263,8 @@ void write_apple1_pia(uint16_t addr, uint8_t data);
 #ifdef APPLE2_KBD_BASE
 uint8_t read_apple2_kbd(uint16_t addr);
 void write_apple2_kbd(uint16_t addr, uint8_t data);
+extern uint8_t apple2_kbd_langcard_last_access;			// which latch was accessed last
+extern uint8_t apple2_kbd_langcard_write_enabled;		// are writes to D000.FFFF valid?
 #endif
 #ifdef APPLE2_DSK_BASE
 uint8_t read_apple2_dsk(uint16_t addr);

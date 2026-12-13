@@ -341,9 +341,14 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 	// TODO for Language card support we'll need to detect if writes are enabled
 	//      and then allow writes to $D000.$FFFF
 	if (addr >= 0xC100) {
-#if defined(TRACE) && defined(HOSTPC)		
-		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
+#ifdef BOARD_APPLE2
+		if (apple2_kbd_langcard_write_enabled && addr >= 0xD000) {
+			goto do_access;
+		}
 #endif
+	#if defined(TRACE) && defined(HOSTPC)		
+		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
+	#endif		
 		return;
 	}
 	if (addr < 0x100) {
@@ -351,6 +356,7 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 		return;
 	}
 #endif
+do_access:
 	if (!cache_access_page(addr)) {
 		for (x = 0; x < (sizeof(regions) / sizeof(regions[0])); x++) {
 			if (regions[x].byte_write && regions[x].start <= addr && regions[x].end >= addr) {
@@ -396,7 +402,12 @@ void cache_write_word(cache_addr_t addr, uint16_t val)
 	// TODO for Language card support we'll need to detect if writes are enabled
 	//      and then allow writes to $D000.$FFFF
 	if (addr >= 0xC100) {
-#if defined(TRACE) && defined(HOSTPC)		
+#ifdef BOARD_APPLE2
+		if (apple2_kbd_langcard_write_enabled && addr >= 0xD000) {
+			goto do_access;
+		}
+#endif
+	#if defined(TRACE) && defined(HOSTPC)		
 		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
 #endif		
 		return;
@@ -408,6 +419,7 @@ void cache_write_word(cache_addr_t addr, uint16_t val)
 		return;
 	}
 #endif
+do_access:
 	if (!cache_access_page(addr) || !cache_access_page(addr+1)) {
 		for (x = 0; x < (sizeof(regions) / sizeof(regions[0])); x++) {
 			if (regions[x].word_write && regions[x].start <= addr && regions[x].end >= addr) {

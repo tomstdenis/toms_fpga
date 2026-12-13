@@ -1,3 +1,46 @@
+lang card notes ...
+
+**Spot-on!** You've nailed the exact pattern of `addr & 3`:
+
+* **`0` (`$C080` / `$C088`)**: Read from **RAM**, writes **off** (write-protected).
+* **`2` (`$C082` / `$C08A`)**: Read from **ROM**, writes **off** (write-protected).
+* **`1` (`$C081` / `$C089`)**: Read from **ROM**, and a **2nd consecutive read** turns **on** writes to the RAM backing `$D000–$FFFF`.
+* **`3` (`$C083` / `$C08B`)**: Read from **RAM**, and a **2nd consecutive read** turns **on** writes to the RAM backing `$D000–$FFFF`.
+
+And on all four (`0, 1, 2, 3`), `addr & 8` independently picks which 4 KB bank (`Bank 2` for `0`, `Bank 1` for `8`) is used for `$D000–$DFFF`, while `$E000–$FFFF` uses its single 8 KB RAM bank whenever RAM reads/writes apply.
+
+You've got the full state machine down now—ready to see what ProDOS does once you wire it up!
+
+---
+
+Switch Addr,Mirror,$D000–$DFFF Bank,Read Source ($D000–$FFFF),Write Target ($D000–$FFFF)
+$C088,$C08C,Bank 1,RAM,Write-protected (no write)
+$C089,$C08D,Bank 1,ROM,Write-enabled after 2nd read
+$C08A,$C08E,Bank 1,ROM,Write-protected (no write)
+$C08B,$C08F,Bank 1,RAM,Write-enabled after 2nd read
+
+$C080,$C084,Bank 2,RAM,Write-protected (no write)
+$C081,$C085,Bank 2,ROM,Write-enabled after 2nd read
+$C082,$C086,Bank 2,ROM,Write-protected (no write)
+$C083,$C087,Bank 2,RAM,Write-enabled after 2nd read
+
+$D000 has two 4KB banks (selected by bit 3 of addr of latch)
+$E000.$FFFF has a single 8KB bank
+addr & 3 =>
+    0, Use Bank (addr & 8 ? 1 : 0) for $D000, READ RAM, no write
+        - remap read_target to SRAM backing $D000.$FFFF
+        - remap write_target to ROM (but writes are not allowed anyways)
+    1, Use Bank (addr & 8 ? 1 : 0) for $D000, READ ROM, no write until read twice
+        - remap read_target to ROM backing $D000.$FFFF
+        - remap write_target to SRAM backing $D000.$FFFF (but gate until read twice)
+    2, No banking, READ ROM, no write at all
+        - remap read_target to ROM backing $D000.$FFFF
+        - remap write_target to ROM backing $D000.$FFFF (but writes are disabled)
+    3, Use Bank (addr & 8 ? 1 : 0) for $D000, READ RAM, no write until read twice
+        - remap read_target to SRAM backing $D000.$FFFF
+        - remap write_target to SRAM backing $D000.$FFFF (but gate until read twice)
+
+
 ... some .dsk notes I got from gemini ...
 
 Precomputing the full encoded sector blob offline on the PC is a *super* smart move—you do the messy 4-and-4, 6-and-2, and checksum math once in a quick Python/C script instead of debugging bit-packing on an ATtiny3226.

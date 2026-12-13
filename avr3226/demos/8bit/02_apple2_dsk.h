@@ -45,7 +45,9 @@ void apple2_dsk_phase(uint16_t phase)
         apple2_dsk.sector        = 0;
         apple2_dsk.sector_offset = 0;
     #ifdef HOSTPC
-        fprintf(logfile, "DSK: htrack = %u\n", apple2_dsk.htrack);
+        #ifdef TRACE
+            fprintf(logfile, "DSK: htrack = %u\n", apple2_dsk.htrack);
+        #endif
     #else
         Serial.print("DSK: htrack = "); Serial.println(apple2_dsk.htrack, DEC);
     #endif
@@ -75,8 +77,10 @@ uint8_t apple2_dsk_next_byte(void)
         cache_init();
     }
     // return the sector byte from SRAM
-#ifdef HOSTPC
-    fprintf(logfile, "DSK: read from track = %u, sector = %u, off = %u, byte == 0x%02x\n", apple2_dsk.htrack >> 1, apple2_dsk.sector, apple2_dsk.sector_offset, mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset));
+#if defined(HOSTPC)
+    #ifdef TRACE
+        fprintf(logfile, "DSK: read from track = %u, sector = %u, off = %u, byte == 0x%02x\n", apple2_dsk.htrack >> 1, apple2_dsk.sector, apple2_dsk.sector_offset, mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset));
+    #endif
 #else
     Serial.print("DSK: read from track = ");
     Serial.print(apple2_dsk.htrack >> 1, DEC);
@@ -89,7 +93,9 @@ uint8_t apple2_dsk_next_byte(void)
 }
 
 uint8_t read_apple2_dsk(uint16_t addr) {
+#if defined(HOSTPC) && defined(TRACE)
     fprintf(logfile, "DSK: read from MMIO 0x%04x\n", addr);
+#endif    
     switch ((addr - APPLE2_DSK_BASE) & 0xF) { // Masking for 0xC0xx
         case 0:
         case 1:
@@ -106,7 +112,9 @@ uint8_t read_apple2_dsk(uint16_t addr) {
 
 void write_apple2_dsk(uint16_t addr, uint8_t data)
 {
+#if defined(HOSTPC) && defined(TRACE)
     fprintf(logfile, "DSK: write 0x%02x to MMIO 0x%04x\n", data, addr);
+#endif
     switch ((addr - APPLE2_DSK_BASE) & 0xF) {
         case 0:
         case 1:

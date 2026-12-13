@@ -3,6 +3,10 @@
 
 #ifdef APPLE2_KBD_BASE
 
+// Language Card bank switching flags
+uint8_t apple2_kbd_langcard_last_access = 0xF;	// which latch was accessed last
+uint8_t apple2_kbd_langcard_write_enabled = 0;	// are writes to D000.FFFF valid?
+
 // The KBD as used by Apple 2
 extern uint16_t apple2_textmode_addr;
 extern uint8_t apple2_textmode, apple2_mixedmode;
@@ -13,6 +17,15 @@ extern uint8_t apple2_textmode, apple2_mixedmode;
 #else
 #define LOG(...)
 #endif
+
+// handle accessing latch addr (e.g. $8x), with write enabled or read enable
+void apple2_langcard_latch_access(uint8_t addr, uint8_t wr_en)
+{
+	// invalidate cache 
+	// delete all lang card related bank mappings
+	// remap based on addr
+	// enable write_enable based on "last_access"
+}
 
 #ifdef HOSTPC
 #include <ncurses.h>
@@ -37,11 +50,12 @@ void update_host_input() {
 
 uint8_t read_apple2_kbd(uint16_t addr) {
 	update_host_input();
+	addr &= 0xFF;
 	// reads from video latches
 	if (addr >= 0x50 && addr <= 0x55) {
 		mem_read_byte(APPLE2_KBD_BASE + addr);
 	}
-    switch (addr & 0xFF) { // Masking for 0xC0xx
+    switch (addr) { // Masking for 0xC0xx
         case 0x00: 
             return kbd_latch; // Bit 7 stays high until $C010 accessed
         case 0x10: 
@@ -55,18 +69,27 @@ uint8_t read_apple2_kbd(uint16_t addr) {
 		case 0x53: apple2_mixedmode = 1; apple2_display_dirty = 1; break; //MIXEDON
 		case 0x54: apple2_textmode_addr = 0x400; apple2_display_dirty = 1; break;
 		case 0x55: apple2_textmode_addr = 0x800; apple2_display_dirty = 1; break;
-		default: fprintf(logfile, "LATCH: Unhandled read at $%x\n", addr); return 0;
+		default:
+			// language card latches
+			if (addr >= 0x80 && addr <= 0x8F) {
+				apple2_langcard_latch_access(addr, 0);
+				return 0;
+			}
     }
+#if defined(HOSTPC) && defined(TRACE)
+	fprintf(logfile, "LATCH: Unhandled read at $%x\n", addr); return 0;
+#endif
     return 0;
 }
 
 void write_apple2_kbd(uint16_t addr, uint8_t data)
 {
+	addr &= 0xFF;
 	// writes to video latches
 	if (addr >= 0x50 && addr <= 0x55) {
 		mem_write_byte(APPLE2_KBD_BASE + addr, data);
 	}
-    switch (addr & 0xFF) {
+    switch (addr) {
 		// strobe signal
         case 0x10:
 			kbd_latch &= 0x7F; // clear bit 7 of the strobe
@@ -77,8 +100,16 @@ void write_apple2_kbd(uint16_t addr, uint8_t data)
 		case 0x53: apple2_mixedmode = 1; break; //MIXEDON
 		case 0x54: apple2_textmode_addr = 0x400; break;
 		case 0x55: apple2_textmode_addr = 0x800; break;
-		default: fprintf(logfile, "LATCH: Unhandled write of #$%x at $%x\n", data, addr);
+		default:
+			// language card latches
+			if (addr >= 0x80 && addr <= 0x8F) {
+				apple2_langcard_latch_access(addr, 1);
+				return;
+			}
     }
+#if defined(HOSTPC) && defined(TRACE)
+	fprintf(logfile, "LATCH: Unhandled write of #$%x at $%x\n", data, addr);
+#endif
 }
 
 #else
@@ -96,8 +127,9 @@ void update_host_input() {
 }
 
 uint8_t read_apple2_kbd(uint16_t addr) {
+	addr &= 0xFF;
 	update_host_input();
-    switch (addr & 0xFF) { // Masking for 0xC0xx
+    switch (addr) { // Masking for 0xC0xx
         case 0x00: 
             return kbd_latch; // Bit 7 stays high until $C010 accessed
         case 0x10: 
@@ -111,13 +143,20 @@ uint8_t read_apple2_kbd(uint16_t addr) {
 		case 0x53: apple2_mixedmode = 1; apple2_display_dirty = 1; break; //MIXEDON
 		case 0x54: apple2_textmode_addr = 0x400; apple2_display_dirty = 1; break;
 		case 0x55: apple2_textmode_addr = 0x800; apple2_display_dirty = 1; break;
+		default:
+			// language card latches
+			if (addr >= 0x80 && addr <= 0x8F) {
+				apple2_langcard_latch_access(addr, 0);
+				return 0;
+			}
     }
     return 0;
 }
 
 void write_apple2_kbd(uint16_t addr, uint8_t data)
 {
-    switch (addr) {
+	addr &= 0xFF;
+	switch (addr) {
 		// strobe signal
         case 0x10:
 			kbd_latch &= 0x7F; // clear bit 7 of the strobe
@@ -128,6 +167,12 @@ void write_apple2_kbd(uint16_t addr, uint8_t data)
 		case 0x53: apple2_mixedmode = 1; break; //MIXEDON
 		case 0x54: apple2_textmode_addr = 0x400; break;
 		case 0x55: apple2_textmode_addr = 0x800; break;
+		default:
+			// language card latches
+			if (addr >= 0x80 && addr <= 0x8F) {
+				apple2_langcard_latch_access(addr, 1);
+				return;
+			}
     }
 }
 
