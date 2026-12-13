@@ -6,7 +6,7 @@
 ; variables
 ; ($26...$27) indirect pointer where to store sector data.
 ; ($2B) = (slot number * 16)
-; ($3C) = (I think this is a temp)
+; ($3C),($40) = (I think these are temps)
 ; ($3D) = target checksum
 ; ($41) = target sector
 ; ($356..$3D5) = lookup table used to decode (offset by $2D6 + data where data is guaranteed to be >= $80)

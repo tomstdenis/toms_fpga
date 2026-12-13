@@ -102,7 +102,7 @@ int main(void)
 	// execute machine
 	for (;;) {
 		platform_step();
-		if (cpu_cycles > 10000000) {  // halt after some CPU cycles
+		if (0 && cpu_cycles > 10000000) {  // halt after some CPU cycles
 			// dump the memory
 			FILE *f;
 			uint32_t x;

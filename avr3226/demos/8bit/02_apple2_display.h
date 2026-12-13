@@ -56,7 +56,7 @@ static void hostpc_draw_text_rows(uint8_t start_y, uint8_t end_y, uint8_t screen
         apple2_display_dirty_matrix[y] = 0;
 
         uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
-        uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+        uint32_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
         uint8_t shadow[40], real[40];
         uint8_t delta = 0;
 
@@ -100,7 +100,7 @@ static void hostpc_draw_lores_rows(uint8_t max_y, uint8_t force) {
         apple2_display_dirty_matrix[y] = 0;
 
         uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
-        uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+        uint32_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
         uint8_t shadow[40], real[40];
         uint8_t delta = 0;
 

@@ -72,7 +72,7 @@ static const struct {
 		{ APPLE_PLATFORM_BASE, APPLE_PLATFORM_BASE, &write_platform, &read_platform, NULL, NULL },
 	#endif
 	#ifdef APPLE2_KBD_BASE
-		{ APPLE2_KBD_BASE, APPLE2_KBD_BASE + 0x7F, &write_apple2_kbd, &read_apple2_kbd, NULL, NULL },
+		{ APPLE2_KBD_BASE, APPLE2_KBD_BASE + 0x8F, &write_apple2_kbd, &read_apple2_kbd, NULL, NULL },
 	#endif
 	#ifdef APPLE2_DSK_BASE
 		{ APPLE2_DSK_BASE, APPLE2_DSK_BASE + 0xF, &write_apple2_dsk, &read_apple2_dsk, NULL, NULL },
@@ -335,8 +335,11 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 {
 	uint8_t x;
 	LOG("cache_write_byte: %04x\n", addr);
+
 #ifdef CPU_6502
 	// can't write to ROM eh
+	// TODO for Language card support we'll need to detect if writes are enabled
+	//      and then allow writes to $D000.$FFFF
 	if (addr >= 0xC100) {
 #if defined(TRACE) && defined(HOSTPC)		
 		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
@@ -368,7 +371,7 @@ void cache_write_byte(cache_addr_t addr, uint8_t val)
 		cache1_bytes[addr & ((1U << CACHE_LINE_BITS) - 1)] = val;
 	}
 
-#ifdef CPU_6502
+#ifdef BOARD_APPLE2
 	// video memory pages are 0x400..0x7FF and 0x800..0xFFF
 	if (addr >= 0x400 && addr < 0x1000)	{
 		static const uint8_t add[128] = {
@@ -387,8 +390,11 @@ void cache_write_word(cache_addr_t addr, uint16_t val)
 {
 	uint8_t x;
 	LOG("cache_write_word: %04x\n", addr);
+
 #ifdef CPU_6502
 	// can't write to ROM eh
+	// TODO for Language card support we'll need to detect if writes are enabled
+	//      and then allow writes to $D000.$FFFF
 	if (addr >= 0xC100) {
 #if defined(TRACE) && defined(HOSTPC)		
 		fprintf(logfile, "CACHE: Write to ROM 0x%x blocked.\n", addr);
