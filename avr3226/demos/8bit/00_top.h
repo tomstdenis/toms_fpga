@@ -75,9 +75,9 @@ void mem_read_block(uint32_t addr, uint16_t len, uint8_t *dst);
 // write a block of RAM into SRAM
 void mem_write_block(uint32_t addr, uint16_t len, uint8_t *src);
 // remap addresses in the region [start,end] to an offset of target-start (use target==0 to delete the mapping)
-void mem_remap(uint32_t start, uint32_t end, uint32_t target);
+void mem_remap(uint32_t start, uint32_t end, uint32_t read_target, uint32_t write_target);
 // translate an address into an SRAM address
-uint32_t mem_translate(uint32_t addr);
+uint32_t mem_translate(uint32_t addr, uint8_t wr_en);
 
 // mem helpers
 // copy from one non-overlapping region of SRAM to another

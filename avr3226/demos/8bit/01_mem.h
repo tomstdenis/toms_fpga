@@ -13,21 +13,22 @@
 
 // table of remaps that map anything inside a region to a new offset (offset = target_addr - start)
 static struct {
-	uint32_t start, end, offset;
+	uint32_t start, end, read_offset, write_offset;
 } mem_remaps[MAX_REMAPS];
 
 // remap a range to another base address.  This will form the basis of bank switching in the future
 // map to a target of 0 to remove this entry (null entries are where start == end == 0)
-void mem_remap(uint32_t start, uint32_t end, uint32_t target)
+void mem_remap(uint32_t start, uint32_t end, uint32_t read_offset, uint32_t write_offset)
 {
 	uint8_t x;
 	// are we updating an existing mapping
 	for (x = 0; x < MAX_REMAPS; x++) {
 		if (mem_remaps[x].start == start && mem_remaps[x].end == end) {
 store:
-			if (target != 0) {
+			if (read_offset != 0) {
 				// update the offset of this mapping, the start/end are set when it's first create below
-				mem_remaps[x].offset = target - start;
+				mem_remaps[x].read_offset  = read_offset - start;
+				mem_remaps[x].write_offset = write_offset - start;
 			} else {
 				// we're deleting this mapping so shift the array up and clear the last.
 				for (; x < (MAX_REMAPS-1); x++) {
@@ -53,12 +54,16 @@ store:
 }
 
 // translate an address based on current mappings or return identity function if not found
-uint32_t mem_translate(uint32_t addr)
+uint32_t mem_translate(uint32_t addr, uint8_t wr_en)
 {
 	uint8_t x;
 	for (x = 0; x < MAX_REMAPS && mem_remaps[x].end; x++) {
 		if (addr >= mem_remaps[x].start && addr <= mem_remaps[x].end) {
-			return addr + mem_remaps[x].offset;
+			if (wr_en) {
+				return addr + mem_remaps[x].write_offset;
+			} else {
+				return addr + mem_remaps[x].read_offset;
+			}
 		}
 	}
 	return addr;
@@ -92,25 +97,25 @@ int mem_init(void)
 void mem_read_block(uint32_t addr, uint16_t len, uint8_t *dst)
 {
 	LOG("mem_read_block: %04x %04x\n", addr, len);
-	memcpy(dst, &mem[mem_translate(addr)], len);
+	memcpy(dst, &mem[mem_translate(addr, 0)], len);
 }
 
 void mem_write_block(uint32_t addr, uint16_t len, uint8_t *src)
 {
 	LOG("mem_write_block: %04x %04x\n", addr, len);
-	memcpy(&mem[mem_translate(addr)], src, len);
+	memcpy(&mem[mem_translate(addr, 1)], src, len);
 }
 
 
 uint8_t mem_read_byte(uint32_t addr)
 {
 	LOG("mem_read_byte: %04x\n", addr);
-	return mem[mem_translate(addr)];
+	return mem[mem_translate(addr, 0)];
 }
 
 uint16_t mem_read_word(uint32_t addr)
 {
-	uint32_t ta = mem_translate(addr);
+	uint32_t ta = mem_translate(addr, 0);
 	LOG("mem_read_word: %04x\n", addr);
 	return ((uint16_t)mem[ta+1] << 8) | mem[ta];
 }
@@ -118,12 +123,12 @@ uint16_t mem_read_word(uint32_t addr)
 void mem_write_byte(uint32_t addr, uint8_t val)
 {
 	LOG("mem_write_byte: %04x %02x\n", addr, val);
-	mem[mem_translate(addr)] = val;
+	mem[mem_translate(addr, 1)] = val;
 }
 
 void mem_write_word(uint32_t addr, uint16_t val)
 {
-	uint32_t ta = mem_translate(addr);
+	uint32_t ta = mem_translate(addr, 1);
 	LOG("mem_write_byte: %04x %04x\n", addr, val);
 	mem[ta] = val&0xFF;
 	mem[ta+1] = val>>8;
@@ -259,7 +264,7 @@ int mem_init(void)
 void mem_read_block(uint32_t addr, uint16_t len, uint8_t *dst)
 {
 	// translate address to linear address
-    addr = mem_translate(addr);
+    addr = mem_translate(addr, 0);
     
     sram_read(SRAM_CS_PIN, addr, dst, len);
 }
@@ -267,7 +272,7 @@ void mem_read_block(uint32_t addr, uint16_t len, uint8_t *dst)
 void mem_write_block(uint32_t addr, uint16_t len, uint8_t *src)
 {
 	// translate address to linear address
-    addr = mem_translate(addr);
+    addr = mem_translate(addr, 1);
     
     sram_write(SRAM_CS_PIN, addr, src, len);
 }
