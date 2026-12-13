@@ -41,6 +41,15 @@ Modules
    - Does the full scanout generation exporting raw VGA red, green, blue, vsync, and hsync signals (also exports vblank and hblank signals for DVI TX generation)
    - Includes a CP437 8x8 font
 
+- **vga_timing**: VGA timing generator
+   - Module in **vga/blocks/vga_timing.v**
+   - Generates 640x480 timing by default
+
+- **texy_flexy**: 80x50 Mono/Colour text driver, requires vga timing and external font/pixel generator
+   - Module in **vga/blocks/texy_flexy.v**
+   - Supports independent X and Y font doubling (scales from 80x50 down to 40x25)
+   - Supports variable width symbols (e.g., symbol or symbol+attribute/colour)
+
 - Legacy **vga**: A smaller 2KB or 4KB VRAM VGA module
    - Uses **vga/blocks/vga_timing.v** for timing signals
    - Uses **vga/blocks/vga_text_driver.v** for text symbol generation
@@ -54,18 +63,25 @@ Modules
    - Relatively simple way to add a serial console to a project
    - Exports VGA scanout signals making it easy to wire up to a display
    - Only requires semi-dual-port memories so it's easy to port to low spec libraries or FPGAs
-   - Imports **uart** and **legacy vga** blocks internally.
+   - Imports **uart** and **texy_flexy** blocks internally.
    - Tested on my Tang Nano 1K
 
-- **spi**: A simple 8-bit SPI master transfer module that has variable SCK timing (counter divider).
-   - Module in **comms/spi/spi.v**
+- **Communication Protocols**
+  - **spi**: A simple 8-bit SPI controller and peripheral transfer module that has variable SCK timing (counter divider).
+    - Modules in **comms/spi/spi.v** (controller) and **comms/spi/spip.v** (peripheral)
+    - Includes simple test bench that uses a clock phase offset and oversampling
 
-- **uart**: A 8N1 serial UART with FIFO support.
-  - Individual transmit and receive implemented as
-    - Transmit: **comms/uart/tx_uart.v** with test bench **comms/uart/tx_uart_tb.v**
-    - Receive: **comms/uart/rx_uart.v** with test bench **comms/uart/rx_uart_tb.v**
-    - Transceiver (with FIFO): **comms/uart/uart.v** with test bench **comms/uart/uart_tb.v**
-      - Has parameters for FIFO depth, RX and TX enables.
+  - **p2s**: Parallel to Serial controller/peripheral
+    - Modules in **comms/p2s/p2s.v** (controller) and **comms/p2s/p2s_dev.v** (peripheral)
+    - Includes simple test bench that uses a clock phase offset and oversampling
+    - Supports LD/SH polarity as a parameter to support '165 and CD4021 devices
+
+  - **uart**: A 8N1 serial UART with FIFO support.
+    - Individual transmit and receive implemented as
+      - Transmit: **comms/uart/tx_uart.v** with test bench **comms/uart/tx_uart_tb.v**
+      - Receive: **comms/uart/rx_uart.v** with test bench **comms/uart/rx_uart_tb.v**
+      - Transceiver (with FIFO): **comms/uart/uart.v** with test bench **comms/uart/uart_tb.v**
+        - Has parameters for FIFO depth, RX and TX enables.
 
 - **spisddma**: SD SPI DMA controller for working with SDSC, SDHC, and SDXC cards
    - Tested with SDHC and SDXC cards
