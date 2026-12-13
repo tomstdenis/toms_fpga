@@ -1,7 +1,6 @@
 /* Parallel to serial-serial device
 
 */
-
 `default_nettype none
 
 module p2s_dev #(
@@ -38,7 +37,7 @@ module p2s_dev #(
         ser_in_l <= {ser_in_l[0], ser_in };
 
         if (~p_clk_l[2] & p_clk_l[1]) begin // posedge of clock
-            data <= {data[BITS-2:0], ser_in_l[1]};
+            data <= {ser_in_l[1], data[BITS-1:1]};
         end
 
         if (shld_l[2] == ~LATCH_POL && shld_l[1] == LATCH_POL) begin // edge of latch

@@ -74,7 +74,7 @@ module p2s #(
                 if (p_shld ^ LATCH_POL) begin   // only operate when SH/LD is in SH for a half cycle or more
                     p_clk    <= ~p_clk;
                     if (p_clk) begin            // shift data in when the clock is high going low
-                        data_out <= {data_out[BITS-2:0], ser_in_l[1] };
+                        data_out <= {ser_in_l[1], data_out[BITS-1:1]};
                         bitsleft <= bitsleft - 1'b1;
                         if (bitsleft == 0) begin
                             done  <= 1'b1;      // signal done
@@ -84,8 +84,8 @@ module p2s #(
                     end
                 end else begin
                     // the first bit is available immediately however so we sample that in
-                    data_out <= {{(BITS-1){1'b0}}, ser_in_l[1]};
-                    bitsleft <= BITS - 2;
+                    data_out <= {ser_in_l[1], {(BITS-1){1'b0}}};
+                    bitsleft <= BITS - 1;
                 end
             end
         end
