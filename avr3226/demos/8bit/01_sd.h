@@ -6,9 +6,16 @@ int sd_card_active = 0;
 #ifdef HOSTPC
 
 FILE *sd_host_file = NULL;
+int sd_card_no_disks = 0, sd_card_cur_disk = 0;
 void sd_init_card(void)
 {
     sd_host_file = fopen("disk.img", "rb");
+    if (sd_host_file) {
+        uint32_t size;
+        fseek(sd_host_file, 0, SEEK_END);
+        sd_card_no_disks = ftell(sd_host_file) / (35 * 16 * 512);
+        fseek(sd_host_file, 0, SEEK_SET);
+    }
     sd_card_active = sd_host_file ? 1 : 0;
 }
 
