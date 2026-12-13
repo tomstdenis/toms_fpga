@@ -194,7 +194,7 @@ void setup(void)
 void loop(void)
 {
 	platform_step();
-#ifdef CACHE_STATS
+#if defined(CACHE_STATS) && defined(TRACE)
 	static uint32_t cache_timer = millis();
 	if (cache_timer + 1000 < millis()) {
 		cache_timer = millis() - cache_timer;
