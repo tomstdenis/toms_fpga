@@ -44,24 +44,26 @@ module p2s_tb();
     reg        p2s_start;
     wire       p2s_done;
     wire [7:0] p2s_data_out;
-    wire       p2s_ser_in;
     wire       p2s_p_clk;
     wire       p2s_p_shld;
+
+    wire       p2s_dev_q8;
+    wire       p2s_dev_q7;
+    wire       p2s_dev_q6;
+
     p2s #(
         .CLKDIV(4)
     ) p2s_dut (
         .clk(clk), .rst_n(rst_n),
         .start(p2s_start), .done(p2s_done), .data_out(p2s_data_out),
-        .ser_in(p2s_ser_in), .p_clk(p2s_p_clk), .p_shld(p2s_p_shld)
+        .ser_in(p2s_dev_q8), .p_clk(p2s_p_clk), .p_shld(p2s_p_shld)
     );
 
     // P2S device (always latches the value 8'h4A)
-    wire       p2s_dev_q7;
-    wire       p2s_dev_q6;
     p2s_dev p2s_dev_dut (
         .clk(clk10), .rst_n(rst_n),
         .data_out(8'h4A), 
-        .q8(p2s_ser_in), .q7(p2s_dev_q7), .q6(p2s_dev_q6),
+        .q8(p2s_dev_q8), .q7(p2s_dev_q7), .q6(p2s_dev_q6),
         .ser_in(1'b0), .p_clk(p2s_p_clk), .shld(p2s_p_shld)
     );
 
