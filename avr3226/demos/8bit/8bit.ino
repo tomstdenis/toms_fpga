@@ -1,6 +1,6 @@
 // Configuration
-#define CACHE_STATS			// Collect cache stats and display all stats
-#define BENCHMARK			// Enable micros() timing of the CPU and display emulation
+//#define CACHE_STATS			// Collect cache stats and display all stats
+//#define BENCHMARK			// Enable micros() timing of the CPU and display emulation
 
 #define BOARD_APPLE2		// Enable Apple 2 board emulation
 
