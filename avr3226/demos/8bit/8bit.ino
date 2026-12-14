@@ -1,6 +1,6 @@
 // Configuration
-//#define CACHE_STATS			// Collect cache stats and display all stats
-//#define BENCHMARK			// Enable micros() timing of the CPU and display emulation
+#define CACHE_STATS			// Collect cache stats and display all stats
+#define BENCHMARK			// Enable micros() timing of the CPU and display emulation
 
 #define BOARD_APPLE2		// Enable Apple 2 board emulation
 
@@ -83,8 +83,7 @@ void warm_boot(void)
 void prog_mode(void)
 {
 	uint8_t ch;
-	uint32_t addr;
-	uint16_t len;
+	uint32_t addr, len;
 	uint8_t *buf;
 
 	buf = cache_reuse();
@@ -106,7 +105,7 @@ void prog_mode(void)
 				goto resume;
 			case 0xC0: // EEPROM write
 				read_ser_bytes((uint8_t*)&addr, 4);
-				read_ser_bytes((uint8_t*)&len, 2);
+				read_ser_bytes((uint8_t*)&len, 4);
 				while (len) {
 					uint16_t plen = len;
 
@@ -137,7 +136,7 @@ void prog_mode(void)
 				break;
 			case 0xC1: // EEPROM read
 				read_ser_bytes((uint8_t*)&addr, 4);
-				read_ser_bytes((uint8_t*)&len, 2);
+				read_ser_bytes((uint8_t*)&len, 4);
 				while (len) {
 					uint16_t plen = len;
 					if (plen > 32) {
@@ -194,7 +193,7 @@ void setup(void)
 void loop(void)
 {
 	platform_step();
-#if defined(CACHE_STATS) && defined(TRACE)
+#if defined(CACHE_STATS)
 	static uint32_t cache_timer = millis();
 	if (cache_timer + 1000 < millis()) {
 		cache_timer = millis() - cache_timer;

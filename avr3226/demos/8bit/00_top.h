@@ -119,6 +119,10 @@ enum mem_pages_t {
 	MEM_PAGE_E000_BANK_5,                  // 
 	MEM_PAGE_E000_BANK_6,                  // 
 	MEM_PAGE_E000_BANK_7,                  // last KB of BANK for E000.FFFF
+// 80col memory
+	MEM_PAGE_80COL_SHADOW,				   // shadow of 80col AUX memory
+	MEM_PAGE_AUX_MEM_0,					   // first KB of AUX mem (0000..03FF)
+	MEM_PAGE_AUX_MEM_END=MEM_PAGE_AUX_MEM_0+63, // last page
 #endif
 };
 
@@ -127,6 +131,7 @@ enum mem_pages_t {
 
 #ifdef BOARD_APPLE2
 #define SHADOW_TEXT_BUF     MEM_PAGE_TO_OFFSET(MEM_PAGE_SHADOW_TEXT)
+#define SHADOW_80COL_BUF    MEM_PAGE_TO_OFFSET(MEM_PAGE_80COL_SHADOW)
 #define LC_D000_BANK1_BUF   MEM_PAGE_TO_OFFSET(MEM_PAGE_D000_BANK1_0)
 #define LC_D000_BANK2_BUF   MEM_PAGE_TO_OFFSET(MEM_PAGE_D000_BANK2_0)
 #define LC_E000_BANK_BUF    MEM_PAGE_TO_OFFSET(MEM_PAGE_E000_BANK_0)

@@ -50,7 +50,7 @@ void write_ser(uint8_t *buf, uint32_t len)
 int upload(char *fname, uint32_t addr)
 {
     uint8_t buf[32];
-    uint16_t len, plen;
+    uint32_t len, plen;
     FILE *f;
 
     f = fopen(fname, "rb");
@@ -65,7 +65,7 @@ int upload(char *fname, uint32_t addr)
     buf[0] = 0xC0; // send EEPROM_WRITE command
     write_ser(buf, 1);
     write_ser((uint8_t*)&addr, 4);
-    write_ser((uint8_t*)&len, 2);
+    write_ser((uint8_t*)&len, 4);
 
     while (len) {
         if (len > 32) {
@@ -91,7 +91,7 @@ int upload(char *fname, uint32_t addr)
 int download(char *fname, uint32_t addr, uint32_t len)
 {
     uint8_t buf[32];
-    uint16_t plen;
+    uint32_t plen;
     FILE *f;
 
     f = fopen(fname, "wb");
@@ -103,7 +103,7 @@ int download(char *fname, uint32_t addr, uint32_t len)
     buf[0] = 0xC1; // send EEPROM_READ command
     write_ser(buf, 1);
     write_ser((uint8_t*)&addr, 4);
-    write_ser((uint8_t*)&len, 2);
+    write_ser((uint8_t*)&len, 4);
 
     while (len) {
         if (len > 32) {
