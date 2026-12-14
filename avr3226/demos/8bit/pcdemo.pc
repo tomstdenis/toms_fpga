@@ -103,7 +103,7 @@ int main(void)
 	for (;;) {
 		platform_step();
 	#ifdef TRACE
-		if (cpu_cycles > 10000000) {  // halt after some CPU cycles to avoid spamming my disk too hard
+		if (cpu_cycles > 100000000) {  // halt after some CPU cycles to avoid spamming my disk too hard
 			// dump the memory
 			FILE *f;
 			uint32_t x;

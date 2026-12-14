@@ -50,9 +50,9 @@ void apple2_langcard_latch_access(uint8_t addr, uint8_t wr_en)
 			break;
 		case 1: // READ=ROM, WRITE=ON (if read twice)
 			// 0xD000 bounces depending on bit 4 of addr
-			mem_remap(0xD000, 0xDFFF, 0, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF);
+			mem_remap(0xD000, 0xDFFF, 0xD000, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF);
 			// 0xE000 bank is constant
-			mem_remap(0xE000, 0xFFFF, 0, LC_E000_BANK_BUF);
+			mem_remap(0xE000, 0xFFFF, 0xE000, LC_E000_BANK_BUF);
 			if (apple2_kbd_langcard_last_access == filtered) {
 				apple2_kbd_langcard_write_enabled = 1;
 			}
