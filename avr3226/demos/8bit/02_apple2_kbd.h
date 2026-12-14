@@ -93,8 +93,8 @@ void update_host_input() {
         if (ch == '\n' || ch == '\r') ch = 0x0D; // CR
         else if (ch == KEY_F(1)) ch = 3; // BREAK 
         else if (ch == KEY_F(2)) ch = 2; // WARM START
-        else if (ch == KEY_F(3)) cpu_int(CPU_SIG_RESET);
-        else if (ch == KEY_F(4)) apple2_dsk_switch(sd_card_cur_disk = (sd_card_cur_disk + 1) % sd_card_no_disks);
+        else if (ch == KEY_F(3)) { platform_reset(); ch = ' '; }
+        else if (ch == KEY_F(4)) { apple2_dsk_switch(sd_card_cur_disk = (sd_card_cur_disk + 1) % sd_card_no_disks); ch = ' '; }
 		else if (ch == KEY_LEFT)  ch = 0x08;
 		else if (ch == KEY_RIGHT) ch = 0x15;
 		else if (ch == KEY_UP)    ch = 0x0B;

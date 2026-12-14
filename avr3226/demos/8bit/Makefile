@@ -23,8 +23,8 @@ avrupload:
 	arduino-cli upload ${FQBN} ${BOARD} -p ${PORT} -P serialupdi
 
 disk.img:
-	python3 tools/dsk2img.py --skew dos disks/apple_dos_3.3.dsk disk2.img
-	python3 tools/dsk2img.py --skew dos disks/prodos_2.4.2.dsk disk1.img
+	python3 tools/dsk2img.py --skew dos disks/apple_dos_3.3.dsk disk1.img
+	python3 tools/dsk2img.py --skew dos disks/prodos_2.4.2.dsk disk2.img
 	cat disk1.img disk2.img > disk.img
 	rm -f disk?.img
 

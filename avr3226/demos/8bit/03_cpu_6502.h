@@ -45,7 +45,6 @@ void reset_6502(void)
 {
 	memset(&cpu6502, 0, sizeof cpu6502);
 	cpu6502.regSR |= FLAGS_D; // decimal mode flag is default on reset
-	cache_invalidate();
 	cpu6502.ints |= CPU_SIG_RESET;
 	cpu6502.regSP = 0xFF;
 }

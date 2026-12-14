@@ -22,8 +22,25 @@ int kbd_fifo[1024];
 unsigned kbd_fifo_wptr, kbd_fifo_rptr;
 #endif
 
+void platform_reset(void)
+{
+	cache_init();
+	mem_init_remaps();
+#ifdef BOARD_APPLE2
+	apple2_kbd_langcard_last_access = 0xF;	// which latch was accessed last
+	apple2_kbd_langcard_write_enabled = 0;	// are writes to D000.FFFF valid?
+#endif
+	display_init();
+	cpu_init();
+}
+
 void platform_init()
 {
+	// TODO: platform specific init here
+#ifdef HOSTPC
+	logfile = fopen("/tmp/emu.log", "w");
+#endif
+
 	mem_init();
 	flash_init();
 	cache_init();
@@ -33,10 +50,6 @@ void platform_init()
 	if (sd_card_active) {
 		apple2_dsk_switch(0);
 	}
-	// TODO: platform specific init here
-#ifdef HOSTPC
-	logfile = fopen("/tmp/emu.log", "w");
-#endif
 }
 
 void platform_step()
@@ -45,14 +58,14 @@ void platform_step()
 	++platform_cycles;
 	// handle keyboard
     int ch = getch();
-    if (ch != ERR) {
-		if (((kbd_fifo_wptr + 1) & 1023) != (kbd_fifo_rptr & 1023)) {
-			if (ch == KEY_F(3)) {
-				cpu_reset();
-			} else {
-				kbd_fifo[kbd_fifo_wptr++ & 1023] = ch;
-			}
+    while (ch != ERR) {
+		if (ch == KEY_F(3)) {
+			platform_reset();
+			kbd_fifo_wptr = kbd_fifo_rptr = 0;
+		} else if (((kbd_fifo_wptr + 1) & 1023) != (kbd_fifo_rptr & 1023)) {
+			kbd_fifo[kbd_fifo_wptr++ & 1023] = ch;
 		}
+		ch = getch();
 	}
 #else
 	avr_kbd_update();

@@ -96,12 +96,18 @@ void mem_memcpy(uint32_t src, uint32_t dst, uint16_t len)
 
 static uint8_t mem[512UL*1024UL]; // 512KiB
 
+void mem_init_remaps(void)
+{
+	memset(mem_remaps, 0, sizeof mem_remaps);
+}
+
 int mem_init(void)
 {
 	memset(mem, 0, sizeof mem);
-	memset(mem_remaps, 0, sizeof mem_remaps);
+	mem_init_remaps();
 	return 0;
 }
+
 
 void mem_read_block(uint32_t addr, uint16_t len, uint8_t *dst)
 {

@@ -70,6 +70,7 @@ typedef uint16_t cache_addr_t;
 #define SPI_SRAM_TOP (128U << 10) // 128 KB
 
 int mem_init(void);
+void mem_init_remaps(void);
 // read a block of SRAM into RAM
 void mem_read_block(uint32_t addr, uint16_t len, uint8_t *dst);
 // write a block of RAM into SRAM
@@ -218,6 +219,7 @@ extern uint8_t apple2_display_dirty, apple2_display_dirty_matrix[];
 // PLATFORM subsystem
 #define TICKS_PER_FPS 32 // how many platform ticks per display call (a platform tick has multiple cpu ticks...)
 void platform_init();
+void platform_reset(void);
 void platform_step();
 uint8_t read_platform(uint16_t addr);
 void write_platform(uint16_t addr, uint8_t val);

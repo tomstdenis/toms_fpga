@@ -19,6 +19,9 @@ void apple2_dsk_switch(uint16_t disk)
     memset(&apple2_dsk, 0, sizeof apple2_dsk);
     apple2_dsk.restart_read      = 1;
     apple2_dsk.disk_sector_start = (uint32_t)disk * 560;  // # of sectors per disk image
+#if defined(HOSTPC) && defined(TRACE)
+    fprintf(logfile, "Changed disk to %d, sector start == %u\n", disk, apple2_dsk.disk_sector_start);
+#endif    
 }
 
 void apple2_dsk_phase(uint16_t phase)
