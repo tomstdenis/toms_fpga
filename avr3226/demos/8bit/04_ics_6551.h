@@ -11,7 +11,7 @@
 #include <ncurses.h>
 
 // read from one of the 4 byte regs
-uint8_t read_6551(uint16_t addr)
+uint8_t read_6551(cache_addr_t addr)
 {
 	int ch;
 	switch (addr) {
@@ -28,7 +28,7 @@ uint8_t read_6551(uint16_t addr)
 }
 
 // write to one of the 4 byte regs
-void write_6551(uint16_t addr, uint8_t data)
+void write_6551(cache_addr_t addr, uint8_t data)
 {
 	switch (addr) {
 		case 0: // DATA
@@ -44,7 +44,7 @@ void write_6551(uint16_t addr, uint8_t data)
 #else
 
 // read from one of the 4 byte regs
-uint8_t read_6551(uint16_t addr)
+uint8_t read_6551(cache_addr_t addr)
 {
 	switch (addr) {
 		case 0:
@@ -56,7 +56,7 @@ uint8_t read_6551(uint16_t addr)
 }
 
 // write to one of the 4 byte regs
-void write_6551(uint16_t addr, uint8_t data)
+void write_6551(cache_addr_t addr, uint8_t data)
 {
 	switch (addr) {
 		case 0: // DATA

@@ -105,7 +105,7 @@ void update_host_input() {
     }
 }
 
-uint8_t read_apple2_kbd(uint16_t addr) {
+uint8_t read_apple2_kbd(cache_addr_t addr) {
 	update_host_input();
 	addr &= 0xFF;
 	// reads from video latches
@@ -139,7 +139,7 @@ uint8_t read_apple2_kbd(uint16_t addr) {
     return 0;
 }
 
-void write_apple2_kbd(uint16_t addr, uint8_t data)
+void write_apple2_kbd(cache_addr_t addr, uint8_t data)
 {
 	addr &= 0xFF;
 	// writes to video latches
@@ -183,7 +183,7 @@ void update_host_input() {
 	}
 }
 
-uint8_t read_apple2_kbd(uint16_t addr) {
+uint8_t read_apple2_kbd(cache_addr_t addr) {
 	addr &= 0xFF;
 	update_host_input();
     switch (addr) { // Masking for 0xC0xx
@@ -210,7 +210,7 @@ uint8_t read_apple2_kbd(uint16_t addr) {
     return 0;
 }
 
-void write_apple2_kbd(uint16_t addr, uint8_t data)
+void write_apple2_kbd(cache_addr_t addr, uint8_t data)
 {
 	addr &= 0xFF;
 	switch (addr) {

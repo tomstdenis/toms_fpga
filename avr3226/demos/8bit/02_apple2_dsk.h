@@ -95,7 +95,7 @@ uint8_t apple2_dsk_next_byte(void)
     return mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset++);
 }
 
-uint8_t read_apple2_dsk(uint16_t addr) {
+uint8_t read_apple2_dsk(cache_addr_t addr) {
 #if defined(HOSTPC) && defined(TRACE)
     fprintf(logfile, "DSK: read from MMIO 0x%04x\n", addr);
 #endif    
@@ -113,7 +113,7 @@ uint8_t read_apple2_dsk(uint16_t addr) {
     return 0;
 }
 
-void write_apple2_dsk(uint16_t addr, uint8_t data)
+void write_apple2_dsk(cache_addr_t addr, uint8_t data)
 {
 #if defined(HOSTPC) && defined(TRACE)
     fprintf(logfile, "DSK: write 0x%02x to MMIO 0x%04x\n", data, addr);

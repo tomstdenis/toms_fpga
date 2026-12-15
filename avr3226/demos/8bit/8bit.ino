@@ -3,6 +3,7 @@
 #define BENCHMARK			// Enable micros() timing of the CPU and display emulation
 
 #define BOARD_APPLE2		// Enable Apple 2 board emulation
+//#define BOARD_RISCV
 
 // handle programming mode
 void prog_mode(void);
@@ -107,7 +108,7 @@ void prog_mode(void)
 				read_ser_bytes((uint8_t*)&addr, 4);
 				read_ser_bytes((uint8_t*)&len, 4);
 				while (len) {
-					uint16_t plen = len;
+					uint32_t plen = len;
 
 					// program chunks of 32 bytes
 					if (plen > 32) {
@@ -138,7 +139,7 @@ void prog_mode(void)
 				read_ser_bytes((uint8_t*)&addr, 4);
 				read_ser_bytes((uint8_t*)&len, 4);
 				while (len) {
-					uint16_t plen = len;
+					uint32_t plen = len;
 					if (plen > 32) {
 						plen = 32;
 					}
@@ -160,12 +161,13 @@ void prog_mode(void)
 	}
 
 resume:
-	// dump the first 64KB of EEPROM to SRAM
 	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2J");
+#if defined(BOARD_APPLE1) || defined(BOARD_APPLE2)
 	for (addr = 0; addr < 0x10000; addr += 32) {
 		flash_read_block(addr, buf, 32);
 		mem_write_block(addr, 32, buf);
 	}
+#endif
 	cpu_reset();
 	cache_init();
 	// reset keyboard handler

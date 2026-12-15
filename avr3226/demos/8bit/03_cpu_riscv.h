@@ -493,6 +493,7 @@ void step_riscv(uint16_t steps)
 	uint32_t inst;
 
 	while (steps--) {
+//		Serial.print("PC == "); Serial.println(cpu.regPC, HEX);
 		++cpu_cycles;
 		// read first 16 bits to deterine if it's a compact or not
 		inst = cache_read_word(cpu.regPC);

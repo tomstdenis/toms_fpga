@@ -17,7 +17,7 @@
 #include <ctype.h>
 #include <ncurses.h>
 
-uint8_t read_apple1_pia(uint16_t addr)
+uint8_t read_apple1_pia(cache_addr_t addr)
 {
     int ch;
     switch (addr) {
@@ -42,7 +42,7 @@ uint8_t read_apple1_pia(uint16_t addr)
     return 0;
 }
 
-void write_apple1_pia(uint16_t addr, uint8_t data)
+void write_apple1_pia(cache_addr_t addr, uint8_t data)
 {
     switch (addr) {
         case 0x12: // DSP (Display Data)
@@ -59,7 +59,7 @@ void write_apple1_pia(uint16_t addr, uint8_t data)
 
 #else
 
-uint8_t read_apple1_pia(uint16_t addr)
+uint8_t read_apple1_pia(cache_addr_t addr)
 {
     int ch;
     switch (addr) {
@@ -80,7 +80,7 @@ uint8_t read_apple1_pia(uint16_t addr)
     return 0;
 }
 
-void write_apple1_pia(uint16_t addr, uint8_t data)
+void write_apple1_pia(cache_addr_t addr, uint8_t data)
 {
     switch (addr) {
         case 0x12: // DSP (Display Data)

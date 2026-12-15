@@ -67,7 +67,7 @@ typedef uint16_t cache_addr_t;
 #endif
 
 // MEMORY subsystem (1MBit SRAM)
-#define SPI_SRAM_TOP (128U << 10) // 128 KB
+#define SPI_SRAM_TOP (128UL << 10) // 128 KB
 
 int mem_init(void);
 void mem_init_remaps(void);
@@ -226,8 +226,8 @@ extern uint8_t apple2_display_dirty, apple2_display_dirty_matrix[];
 void platform_init();
 void platform_reset(void);
 void platform_step();
-uint8_t read_platform(uint16_t addr);
-void write_platform(uint16_t addr, uint8_t val);
+uint8_t read_platform(cache_addr_t addr);
+void write_platform(cache_addr_t addr, uint8_t val);
 #ifdef HOSTPC
 extern uint32_t platform_cycles;
 extern FILE *logfile;
@@ -260,22 +260,22 @@ uint16_t load_riscv(uint16_t offset);
 
 // peripherals
 #ifdef ACIA6551_BASE
-uint8_t read_6551(uint16_t addr);
-void write_6551(uint16_t addr, uint8_t data);
+uint8_t read_6551(cache_addr_t addr);
+void write_6551(cache_addr_t addr, uint8_t data);
 #endif
 #ifdef APPLE1_PIA_BASE
-uint8_t read_apple1_pia(uint16_t addr);
-void write_apple1_pia(uint16_t addr, uint8_t data);
+uint8_t read_apple1_pia(cache_addr_t addr);
+void write_apple1_pia(cache_addr_t addr, uint8_t data);
 #endif
 #ifdef APPLE2_KBD_BASE
-uint8_t read_apple2_kbd(uint16_t addr);
-void write_apple2_kbd(uint16_t addr, uint8_t data);
+uint8_t read_apple2_kbd(cache_addr_t addr);
+void write_apple2_kbd(cache_addr_t addr, uint8_t data);
 extern uint8_t apple2_kbd_langcard_last_access;			// which latch was accessed last
 extern uint8_t apple2_kbd_langcard_write_enabled;		// are writes to D000.FFFF valid?
 #endif
 #ifdef APPLE2_DSK_BASE
-uint8_t read_apple2_dsk(uint16_t addr);
-void write_apple2_dsk(uint16_t addr, uint8_t data);
+uint8_t read_apple2_dsk(cache_addr_t addr);
+void write_apple2_dsk(cache_addr_t addr, uint8_t data);
 void apple2_dsk_switch(uint16_t disk);
 #endif
 #include "01_cache.h"

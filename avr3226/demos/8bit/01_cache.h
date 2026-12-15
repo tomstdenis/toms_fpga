@@ -37,10 +37,10 @@ uint32_t cache_trace_hit, cache_trace_miss, cache_trace_split_read, cache_trace_
 // if no match is found then it just goes to the cache which is backed by the memory
 static const struct {
 	cache_addr_t start, end;
-	void (*byte_write)(uint16_t bo, uint8_t val); // bo == offset from start of region
-	uint8_t (*byte_read)(uint16_t bo);
-	void (*word_write)(uint16_t bo, uint16_t val); // bo == offset from start of region
-	uint16_t (*word_read)(uint16_t bo);
+	void (*byte_write)(cache_addr_t bo, uint8_t val); // bo == offset from start of region
+	uint8_t (*byte_read)(cache_addr_t bo);
+	void (*word_write)(cache_addr_t bo, uint16_t val); // bo == offset from start of region
+	uint16_t (*word_read)(cache_addr_t bo);
 } regions[] = {
 #ifndef USING_BOARD
 	// manually add peripherals if we're hacking something not using a board config
