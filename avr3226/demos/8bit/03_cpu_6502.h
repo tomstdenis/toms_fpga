@@ -60,29 +60,134 @@ void int_6502(uint8_t sig)
 	cpu6502.ints |= sig;
 }
 
+// --- Stack Helpers ---
+
+static inline void push_byte(uint8_t val)
+{
+	cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), val);
+}
+
+static inline uint8_t pop_byte(void)
+{
+	return cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF));
+}
+
+// --- Addressing Mode Producers (with cycle counting) ---
+// page_penalty = 1 for read ops (4/5 or 5/6 cycles)
+// page_penalty = 0 for store/RMW ops (always takes the extra cycle: 5 or 6 cycles)
+
+static inline uint16_t addr_zp(void)
+{
+	cpu6502_count(3);
+	return cache_read_byte(cpu6502.regPC++);
+}
+
+static inline uint16_t addr_zpx(void)
+{
+	cpu6502_count(4);
+	return (cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF;
+}
+
+static inline uint16_t addr_zpy(void)
+{
+	cpu6502_count(4);
+	return (cache_read_byte(cpu6502.regPC++) + cpu6502.regY) & 0xFF;
+}
+
+static inline uint16_t addr_abs(void)
+{
+	uint16_t a = cache_read_word(cpu6502.regPC);
+	cpu6502.regPC += 2;
+	cpu6502_count(4);
+	return a;
+}
+
+static inline uint16_t addr_absx(uint8_t page_penalty)
+{
+	uint16_t base = cache_read_word(cpu6502.regPC);
+	uint16_t eff = base + cpu6502.regX;
+	cpu6502.regPC += 2;
+	if (!page_penalty || ((base ^ eff) & 0xFF00)) {
+		cpu6502_count(5);
+	} else {
+		cpu6502_count(4);
+	}
+	return eff;
+}
+
+static inline uint16_t addr_absy(uint8_t page_penalty)
+{
+	uint16_t base = cache_read_word(cpu6502.regPC);
+	uint16_t eff = base + cpu6502.regY;
+	cpu6502.regPC += 2;
+	if (!page_penalty || ((base ^ eff) & 0xFF00)) {
+		cpu6502_count(5);
+	} else {
+		cpu6502_count(4);
+	}
+	return eff;
+}
+
+static inline uint16_t addr_indx(void) // ($oper,X)
+{
+	cpu6502_count(6);
+	return cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF);
+}
+
+static inline uint16_t addr_indy(uint8_t page_penalty) // ($oper),Y
+{
+	uint16_t base = cache_read_word(cache_read_byte(cpu6502.regPC++));
+	uint16_t eff = base + cpu6502.regY;
+	if (!page_penalty || ((base ^ eff) & 0xFF00)) {
+		cpu6502_count(6);
+	} else {
+		cpu6502_count(5);
+	}
+	return eff;
+}
+
+static inline uint16_t addr_ind_zp(void) // WDC65C02 ($zp)
+{
+	cpu6502_count(5);
+	return cache_read_word(cache_read_byte(cpu6502.regPC++));
+}
+
+// --- RHS Value Producers ---
+
+static inline uint8_t rhs_imm(void)    { cpu6502_count(2); return cache_read_byte(cpu6502.regPC++); }
+static inline uint8_t rhs_zp(void)     { return cache_read_byte(addr_zp()); }
+static inline uint8_t rhs_zpx(void)    { return cache_read_byte(addr_zpx()); }
+static inline uint8_t rhs_zpy(void)    { return cache_read_byte(addr_zpy()); }
+static inline uint8_t rhs_abs(void)    { return cache_read_byte(addr_abs()); }
+static inline uint8_t rhs_absx(void)   { return cache_read_byte(addr_absx(1)); }
+static inline uint8_t rhs_absy(void)   { return cache_read_byte(addr_absy(1)); }
+static inline uint8_t rhs_indx(void)   { return cache_read_byte(addr_indx()); }
+static inline uint8_t rhs_indy(void)   { return cache_read_byte(addr_indy(1)); }
+static inline uint8_t rhs_ind_zp(void) { return cache_read_byte(addr_ind_zp()); }
+
+// --- Flag & ALU Helpers ---
+
 static void update_NZ(uint8_t val)
 {
-	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z); // clear NZ bits
-	cpu6502.regSR |= (val & FLAGS_N);   // N bit is MSB of result
-	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z); // Z bit is !val
+	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z);
+	cpu6502.regSR |= (val & FLAGS_N);
+	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z);
 }
 
 static void update_NZC(uint16_t val)
 {
-	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z | FLAGS_C); // clear NZC bits
-	cpu6502.regSR |= (val & FLAGS_N);   // N bit is MSB of result
-	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z); // Z bit is !val
-	cpu6502.regSR |= ((val & 0x100) ? FLAGS_C : 0); // C bit
+	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z | FLAGS_C);
+	cpu6502.regSR |= (val & FLAGS_N);
+	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z);
+	cpu6502.regSR |= ((val & 0x100) ? FLAGS_C : 0);
 }
 
 static void update_NZCV(uint16_t val, uint8_t val1, uint8_t val2)
 {
-	cpu6502.regSR &= ~(FLAGS_N | FLAGS_V | FLAGS_Z | FLAGS_C); // clear NZCV bits
-	cpu6502.regSR |= (val & FLAGS_N);   // N bit is MSB of result
-	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z); // Z bit is !val
-	cpu6502.regSR |= ((val & 0x100) >> 8); // C bit
-
-	// oVerflow set if op1/op2 are the same sign and result has diff sign
+	cpu6502.regSR &= ~(FLAGS_N | FLAGS_V | FLAGS_Z | FLAGS_C);
+	cpu6502.regSR |= (val & FLAGS_N);
+	cpu6502.regSR |= ((val & 0xFF) ? 0x00 : FLAGS_Z);
+	cpu6502.regSR |= ((val & 0x100) >> 8);
 	cpu6502.regSR |= ((val1 ^ val2 ^ 0x80) & (val1 ^ val) & 0x80) >> 1;
 }
 
@@ -91,14 +196,14 @@ static void update_cmp(uint16_t diff)
 	cpu6502.regSR &= ~(FLAGS_N | FLAGS_Z | FLAGS_C);
 	cpu6502.regSR |= (diff & FLAGS_N);
 	cpu6502.regSR |= ((diff & 0xFF) ? 0 : FLAGS_Z);
-	cpu6502.regSR |= ((diff & 0x100) ? 0 : FLAGS_C); // C=1 when no borrow (lhs >= rhs)
+	cpu6502.regSR |= ((diff & 0x100) ? 0 : FLAGS_C);
 }
 
-static void do_adc(uint8_t val1, uint8_t val2)
+static void do_adc(uint8_t val2)
 {
+	uint8_t val1 = cpu6502.regA;
 	uint16_t res;
 	if (cpu6502.regSR & FLAGS_D) {
-		// BCD math
 		uint16_t res2;
 		res = (val1 & 0xF) + (val2 & 0xF) + (cpu6502.regSR & FLAGS_C);
 		if (res > 9) {
@@ -123,21 +228,21 @@ static void do_adc(uint8_t val1, uint8_t val2)
 	}
 }
 
-static void do_sbc(uint8_t val1, uint8_t val2)
+static void do_sbc(uint8_t val2)
 {
+	uint8_t val1 = cpu6502.regA;
 	uint16_t res;
 	if (cpu6502.regSR & FLAGS_D) {
-		// BCD math
 		uint16_t res2;
 		res = (val1 & 0xF) - (val2 & 0xF) - (1 ^ (cpu6502.regSR & FLAGS_C));
 		if (res > 9) {
-			res += 10; res2 = 1; 
+			res += 10; res2 = 1;
 		} else {
 			res2 = 0;
 		}
 		res2 = (val1 >> 4) - (val2 >> 4) - res2;
 		if (res2 > 9) {
-			res2 += 10; cpu6502.regSR &= ~FLAGS_C; 
+			res2 += 10; cpu6502.regSR &= ~FLAGS_C;
 		} else {
 			cpu6502.regSR |= FLAGS_C;
 		}
@@ -146,39 +251,124 @@ static void do_sbc(uint8_t val1, uint8_t val2)
 	} else {
 		res = (uint16_t)val1 - val2 - (1 ^ (cpu6502.regSR & FLAGS_C));
 		cpu6502.regA = res;
-		update_NZCV(res ^ 0x100, val1, ~val2); // invert carry flag...
+		update_NZCV(res ^ 0x100, val1, ~val2);
 	}
 }
 
+static inline void do_bit(uint8_t val)
+{
+	cpu6502.regSR &= ~(FLAGS_N | FLAGS_V | FLAGS_Z);
+	cpu6502.regSR |= (cpu6502.regA & val) ? 0 : FLAGS_Z;
+	cpu6502.regSR |= (val & 0x80) ? FLAGS_N : 0;
+	cpu6502.regSR |= (val & 0x40) ? FLAGS_V : 0;
+}
+
+static inline void do_branch(uint8_t cond)
+{
+	if (cond) {
+		uint16_t rel = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80;
+		uint16_t oldPC = cpu6502.regPC;
+		cpu6502.regPC += rel;
+		cpu6502_count(((oldPC ^ cpu6502.regPC) & 0xFF00) ? 4 : 3);
+	} else {
+		++cpu6502.regPC;
+		cpu6502_count(2);
+	}
+}
+
+// --- Read-Modify-Write Memory Helpers (+2 cycles over base addr_*) ---
+
+static inline void do_asl_mem(uint16_t addr)
+{
+	uint16_t res = (uint16_t)cache_read_byte(addr) << 1;
+	cache_write_byte(addr, res);
+	update_NZC(res);
+	cpu6502_count(2);
+}
+
+static inline void do_lsr_mem(uint16_t addr)
+{
+	uint16_t orig = cache_read_byte(addr);
+	uint8_t val = orig >> 1;
+	cache_write_byte(addr, val);
+	update_NZC(val | ((orig << 8) & 0x100));
+	cpu6502_count(2);
+}
+
+static inline void do_rol_mem(uint16_t addr)
+{
+	uint16_t res = ((uint16_t)cache_read_byte(addr) << 1) | (cpu6502.regSR & FLAGS_C);
+	cache_write_byte(addr, res);
+	update_NZC(res);
+	cpu6502_count(2);
+}
+
+static inline void do_ror_mem(uint16_t addr)
+{
+	uint16_t orig = cache_read_byte(addr);
+	uint8_t val = (orig >> 1) | (((uint16_t)cpu6502.regSR & FLAGS_C) << 7);
+	cache_write_byte(addr, val);
+	update_NZC(val | ((orig & 1) << 8));
+	cpu6502_count(2);
+}
+
+static inline void do_dec_mem(uint16_t addr)
+{
+	uint8_t res = cache_read_byte(addr) - 1;
+	cache_write_byte(addr, res);
+	update_NZ(res);
+	cpu6502_count(2);
+}
+
+static inline void do_inc_mem(uint16_t addr)
+{
+	uint8_t res = cache_read_byte(addr) + 1;
+	cache_write_byte(addr, res);
+	update_NZ(res);
+	cpu6502_count(2);
+}
+
+static inline void do_trb_mem(uint16_t addr)
+{
+	uint8_t val = cache_read_byte(addr);
+	cpu6502.regSR &= ~FLAGS_Z;
+	cpu6502.regSR |= (cpu6502.regA & val) ? 0 : FLAGS_Z;
+	cache_write_byte(addr, val & ~cpu6502.regA);
+	cpu6502_count(2);
+}
+
+static inline void do_tsb_mem(uint16_t addr)
+{
+	uint8_t val = cache_read_byte(addr);
+	cpu6502.regSR &= ~FLAGS_Z;
+	cpu6502.regSR |= (cpu6502.regA & val) ? 0 : FLAGS_Z;
+	cache_write_byte(addr, val | cpu6502.regA);
+	cpu6502_count(2);
+}
+
+// --- Main Execution Loop ---
+
 void step_6502(uint16_t steps)
 {
-	uint16_t
-		res, X, Y,
-		addr;
-	uint8_t
-		val1, val2,
-		opcode;
+	uint16_t res, addr;
+	uint8_t val1, opcode;
 
 	while (steps--) {
-	// handle interrupts
+		// handle interrupts
 		if (cpu6502.ints & CPU_SIG_NMI) {
 			cpu6502.ints &= ~CPU_SIG_NMI;
-			// push PC
-				cache_write_byte(0x100 + (cpu6502.regSP--), cpu6502.regPC >> 8);
-				cache_write_byte(0x100 + (cpu6502.regSP--), cpu6502.regPC & 0xFF);
-			// push SR
-				cache_write_byte(0x100 + (cpu6502.regSP--), cpu6502.regSR);
+			push_byte(cpu6502.regPC >> 8);
+			push_byte(cpu6502.regPC & 0xFF);
+			push_byte(cpu6502.regSR);
 			cpu6502.regPC = cache_read_word(0xFFFA);
 		} else if (cpu6502.ints & CPU_SIG_RESET) {
 			cpu6502.ints &= ~CPU_SIG_RESET;
 			cpu6502.regPC = cache_read_word(0xFFFC);
 		} else if ((cpu6502.ints & CPU_SIG_IRQ) && !(cpu6502.regSR & FLAGS_I)) {
 			cpu6502.ints &= ~CPU_SIG_IRQ;
-			// push PC
-				cache_write_byte(0x100 + (cpu6502.regSP--), cpu6502.regPC >> 8);
-				cache_write_byte(0x100 + (cpu6502.regSP--), cpu6502.regPC & 0xFF);
-			// push SR
-				cache_write_byte(0x100 + (cpu6502.regSP--), cpu6502.regSR);
+			push_byte(cpu6502.regPC >> 8);
+			push_byte(cpu6502.regPC & 0xFF);
+			push_byte(cpu6502.regSR);
 			cpu6502.regPC = cache_read_word(0xFFFE);
 		}
 
@@ -186,10 +376,7 @@ void step_6502(uint16_t steps)
 		trace_6502();
 	#endif
 
-		opcode = cache_read_byte(cpu6502.regPC++); // read the current opcode byte
-
-		// val1 is usually A...
-		val1 = cpu6502.regA;
+		opcode = cache_read_byte(cpu6502.regPC++);
 
 		switch (opcode) {
 			default:
@@ -199,600 +386,151 @@ void step_6502(uint16_t steps)
 				#endif
 				#endif
 				break;
-			// ADC opcodes
-			case 0x72: // WDC65C02 ADC ($zp)
-				val2 = cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++)));
-				do_adc(val1, val2);
-				cpu6502_count(5);
-				break;
-			case 0x69: // ADC #oper
-				val2 = cache_read_byte(cpu6502.regPC++);
-				do_adc(val1, val2);
-				cpu6502_count(2);
-				break;
-			case 0x65: // ADC $zp
-				val2 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
-				do_adc(val1, val2);
-				cpu6502_count(3);
-				break;
-			case 0x75: // ADC zp,X
-				val2 = cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF);
-				do_adc(val1, val2);
-				cpu6502_count(4);
-				break;
-			case 0x6D: // ADC $oper
-				val2 = cache_read_byte(cache_read_word(cpu6502.regPC));
-				cpu6502.regPC += 2;
-				do_adc(val1, val2);
-				cpu6502_count(4);
-				break;
-			case 0x7D: // ADC $oper,X
-				val2 = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX);
-				cpu6502.regPC += 2;
-				do_adc(val1, val2);
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x79: // ADC $oper,Y
-				val2 = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY);
-				cpu6502.regPC += 2;
-				do_adc(val1, val2);
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x61: // ADC ($oper,X)
-				val2 = cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				do_adc(val1, val2);
-				cpu6502_count(6);
-				break;
-			case 0x71: // ADC ($oper),Y
-				val2 = cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY);
-				do_adc(val1, val2);
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(6);
-				} else {
-					cpu6502_count(5);
-				}
-				break;
 
-			// AND opcodes
-			case 0x32: // WDC65C02 AND ($zp)
-				val2 = cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++)));
-				update_NZ(cpu6502.regA &= val2);
-				cpu6502_count(2);
-				break;
-			case 0x29: // AND #oper
-				update_NZ(cpu6502.regA &= cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0x25: // AND $zp
-				update_NZ(cpu6502.regA &= cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0x35: // AND zp,X
-				update_NZ(cpu6502.regA &= cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				cpu6502_count(4);
-				break;
-			case 0x2D: // AND $oper
-				update_NZ(cpu6502.regA &= cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0x3D: // AND $oper,X
-				update_NZ(cpu6502.regA &= cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x39: // AND $oper,Y
-				update_NZ(cpu6502.regA &= cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x21: // AND ($oper,X)
-				update_NZ(cpu6502.regA &= cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)));
-				cpu6502_count(6);
-				break;
-			case 0x31: // AND ($oper),Y
-				update_NZ(cpu6502.regA &= cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY));
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(6);
-				} else {
-					cpu6502_count(5);
-				}
-				break;
+			// ADC
+			case 0x72: do_adc(rhs_ind_zp()); break; // WDC65C02 ADC ($zp)
+			case 0x69: do_adc(rhs_imm());    break; // ADC #oper
+			case 0x65: do_adc(rhs_zp());     break; // ADC $zp
+			case 0x75: do_adc(rhs_zpx());    break; // ADC zp,X
+			case 0x6D: do_adc(rhs_abs());    break; // ADC $oper
+			case 0x7D: do_adc(rhs_absx());   break; // ADC $oper,X
+			case 0x79: do_adc(rhs_absy());   break; // ADC $oper,Y
+			case 0x61: do_adc(rhs_indx());   break; // ADC ($oper,X)
+			case 0x71: do_adc(rhs_indy());   break; // ADC ($oper),Y
 
-			// ASL opcodes
+			// AND
+			case 0x32: update_NZ(cpu6502.regA &= rhs_ind_zp()); break; // WDC65C02 AND ($zp)
+			case 0x29: update_NZ(cpu6502.regA &= rhs_imm());    break; // AND #oper
+			case 0x25: update_NZ(cpu6502.regA &= rhs_zp());     break; // AND $zp
+			case 0x35: update_NZ(cpu6502.regA &= rhs_zpx());    break; // AND zp,X
+			case 0x2D: update_NZ(cpu6502.regA &= rhs_abs());    break; // AND $oper
+			case 0x3D: update_NZ(cpu6502.regA &= rhs_absx());   break; // AND $oper,X
+			case 0x39: update_NZ(cpu6502.regA &= rhs_absy());   break; // AND $oper,Y
+			case 0x21: update_NZ(cpu6502.regA &= rhs_indx());   break; // AND ($oper,X)
+			case 0x31: update_NZ(cpu6502.regA &= rhs_indy());   break; // AND ($oper),Y
+
+			// ASL
 			case 0x0A: // ASL A
 				res = (uint16_t)cpu6502.regA << 1;
 				cpu6502.regA = res;
 				update_NZC(res);
 				cpu6502_count(2);
 				break;
-			case 0x06: // ASL $zp
-				res = (uint16_t)cache_read_byte(addr = cache_read_byte(cpu6502.regPC++)) << 1;
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502_count(5);
-				break;
-			case 0x16: // ASL zp,X
-				res = (uint16_t)cache_read_byte(addr = ((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)) << 1;
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502_count(6);
-				break;
-			case 0x0E: // ASL $oper
-				res = (uint16_t)cache_read_byte(addr = cache_read_word(cpu6502.regPC)) << 1;
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502.regPC += 2;
-				cpu6502_count(6);
-				break;
-			case 0x1E: // ASL $oper,X
-				res = (uint16_t)cache_read_byte(addr = cache_read_word(cpu6502.regPC) + cpu6502.regX) << 1;
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502.regPC += 2;
-				cpu6502_count(7);
-				break;
+			case 0x06: do_asl_mem(addr_zp());      break; // ASL $zp
+			case 0x16: do_asl_mem(addr_zpx());     break; // ASL zp,X
+			case 0x0E: do_asl_mem(addr_abs());     break; // ASL $oper
+			case 0x1E: do_asl_mem(addr_absx(0));   break; // ASL $oper,X
 
-			// WDC65C02 BBR opcodes
-			case 0x0F:
-			case 0x1F:
-			case 0x2F:
-			case 0x3F:
-			case 0x4F:
-			case 0x5F:
-			case 0x6F:
-			case 0x7F:
-				val2 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
-				addr = cache_read_byte(cpu6502.regPC++);
-				addr = (addr ^ 0x80) - 0x80;
-				// branch if bit (opcode >> 4) is clear
-				if (!(val2 & (1 << (opcode >> 4)))) {
-					cpu6502.regPC += addr;
-				}
-				cpu6502_count(5);
-				break;
-
-			// WDC65C02 BBS opcodes
-			case 0x8F:
-			case 0x9F:
-			case 0xAF:
-			case 0xBF:
-			case 0xCF:
-			case 0xDF:
-			case 0xEF:
-			case 0xFF:
-				val2 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
-				addr = cache_read_byte(cpu6502.regPC++);
-				addr = (addr ^ 0x80) - 0x80;
-				// branch if bit (opcode >> 4) - 8 is set
-				if ((val2 & (1 << ((opcode >> 4) - 8)))) {
-					cpu6502.regPC += addr;
-				}
-				cpu6502_count(5);
-				break;
-
-			case 0x24: // BIT $zp
+			// WDC65C02 BBR
+			case 0x0F: case 0x1F: case 0x2F: case 0x3F:
+			case 0x4F: case 0x5F: case 0x6F: case 0x7F:
 				val1 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(3);
-				goto BIT_val;
-			case 0x2C: // BIT $oper
-				val1 = cache_read_byte(cache_read_word(cpu6502.regPC));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				goto BIT_val;
-			case 0x89: // WDC65C02 BIT #oper
-				val1 = cache_read_byte(cpu6502.regPC++);
-				cpu6502_count(2);
-				goto BIT_val;
-			case 0x3C: // WDC65C02 BIT oper,x (absolute+x)
-				val1 = cache_read_byte(cache_read_word(cpu6502.regPC) + cpu6502.regX);
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				goto BIT_val;
-			case 0x34: // WDC65C02 BIT oper,X (ZP+X)
-				val1 = cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF);
-				cpu6502_count(4);
-				goto BIT_val;
-	BIT_val:
-				cpu6502.regSR &= ~(FLAGS_N | FLAGS_V | FLAGS_Z);
-				cpu6502.regSR |= (cpu6502.regA & val1) ? 0 : FLAGS_Z;
-				cpu6502.regSR |= (val1 & 0x80) ? FLAGS_N : 0;
-				cpu6502.regSR |= (val1 & 0x40) ? FLAGS_V : 0;
+				addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80;
+				if (!(val1 & (1 << (opcode >> 4)))) cpu6502.regPC += addr;
+				cpu6502_count(5);
 				break;
 
-			case 0x80: // WDC65C02 BRA relative
-				addr = cache_read_byte(cpu6502.regPC++);
-				addr = (addr ^ 0x80) - 0x80;
+			// WDC65C02 BBS
+			case 0x8F: case 0x9F: case 0xAF: case 0xBF:
+			case 0xCF: case 0xDF: case 0xEF: case 0xFF:
+				val1 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
+				addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80;
+				if (val1 & (1 << ((opcode >> 4) - 8))) cpu6502.regPC += addr;
+				cpu6502_count(5);
+				break;
+
+			// BIT
+			case 0x24: do_bit(rhs_zp());   break; // BIT $zp
+			case 0x2C: do_bit(rhs_abs());  break; // BIT $oper
+			case 0x89: do_bit(rhs_imm());  break; // WDC65C02 BIT #oper
+			case 0x3C: do_bit(rhs_absx()); break; // WDC65C02 BIT oper,X
+			case 0x34: do_bit(rhs_zpx());  break; // WDC65C02 BIT zp,X
+
+			// BRA (WDC65C02)
+			case 0x80:
+				addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80;
 				cpu6502.regPC += addr;
 				cpu6502_count(3);
 				break;
 
-			case 0x00: // BRK
+			// BRK
+			case 0x00:
 				addr = cpu6502.regPC + 1;
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), (addr  >> 8) & 0xFF);
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), addr & 0xFF);
-				// 2. Push SR with Break flag set
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regSR | FLAGS_B | 0x20);
-				// 3. Set Interrupt disable and Jump to IRQ/BRK vector
+				push_byte((addr >> 8) & 0xFF);
+				push_byte(addr & 0xFF);
+				push_byte(cpu6502.regSR | FLAGS_B | 0x20);
 				cpu6502.regSR |= FLAGS_I;
 				cpu6502.regPC = cache_read_word(0xFFFE);
 				cpu6502_count(7);
 				break;
 
-			// branches
-			case 0x90: // BCC
-				if (!(cpu6502.regSR & FLAGS_C)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
-			case 0xB0: // BCS
-				if ((cpu6502.regSR & FLAGS_C)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
-			case 0xF0: // BEQ
-				if ((cpu6502.regSR & FLAGS_Z)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
-			case 0x30: // BMI
-				if ((cpu6502.regSR & FLAGS_N)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
-			case 0xD0: // BNE
-				if (!(cpu6502.regSR & FLAGS_Z)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
-			case 0x10: // BPL
-				if (!(cpu6502.regSR & FLAGS_N)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
-			case 0x50: // BVC
-				if (!(cpu6502.regSR & FLAGS_V)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
-			case 0x70: // BVS
-				if ((cpu6502.regSR & FLAGS_V)) {
-					addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80; // sign extend 'relative'
-					res = cpu6502.regPC;
-					cpu6502.regPC += addr;
-					if ((res ^ cpu6502.regPC) & 0xFF00) {
-						cpu6502_count(4);
-					} else {
-						cpu6502_count(3);
-					}
-				} else {
-					++cpu6502.regPC;
-					cpu6502_count(2);
-				}
-				break;
+			// Branches
+			case 0x90: do_branch(!(cpu6502.regSR & FLAGS_C)); break; // BCC
+			case 0xB0: do_branch( (cpu6502.regSR & FLAGS_C)); break; // BCS
+			case 0xF0: do_branch( (cpu6502.regSR & FLAGS_Z)); break; // BEQ
+			case 0x30: do_branch( (cpu6502.regSR & FLAGS_N)); break; // BMI
+			case 0xD0: do_branch(!(cpu6502.regSR & FLAGS_Z)); break; // BNE
+			case 0x10: do_branch(!(cpu6502.regSR & FLAGS_N)); break; // BPL
+			case 0x50: do_branch(!(cpu6502.regSR & FLAGS_V)); break; // BVC
+			case 0x70: do_branch( (cpu6502.regSR & FLAGS_V)); break; // BVS
 
-			case 0x18: // CLC
-				cpu6502.regSR &= ~FLAGS_C;
-				cpu6502_count(2);
-				break;
-			case 0xD8: // CLD
-				cpu6502.regSR &= ~FLAGS_D;
-				cpu6502_count(2);
-				break;
-			case 0x58: // CLI
-				cpu6502.regSR &= ~FLAGS_I;
-				cpu6502_count(2);
-				break;
-			case 0xB8: // CLV
-				cpu6502.regSR &= ~FLAGS_V;
-				cpu6502_count(2);
-				break;
+			// Flag clears
+			case 0x18: cpu6502.regSR &= ~FLAGS_C; cpu6502_count(2); break; // CLC
+			case 0xD8: cpu6502.regSR &= ~FLAGS_D; cpu6502_count(2); break; // CLD
+			case 0x58: cpu6502.regSR &= ~FLAGS_I; cpu6502_count(2); break; // CLI
+			case 0xB8: cpu6502.regSR &= ~FLAGS_V; cpu6502_count(2); break; // CLV
 
-			// CMP opcodes
-			case 0xD2: // WDC65C02 CMP (zeropage)
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++))));
-				cpu6502_count(5);
-				break;
-			case 0xC9: //CMP #oper
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0xC5: //CMP $zp
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0xD5: //CMP zp,X
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				cpu6502_count(4);
-				break;
-			case 0xCD: //CMP $oper
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0xDD: //CMP $oper,X
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0xD9: //CMP $oper,Y
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0xC1: // CMP ($oper,X)
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)));
-				cpu6502_count(6);
-				break;
-			case 0xD1: // CMP ($oper),Y
-				update_cmp((uint16_t)cpu6502.regA - cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY));
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(6);
-				} else {
-					cpu6502_count(5);
-				}
-				break;
+			// CMP
+			case 0xD2: update_cmp((uint16_t)cpu6502.regA - rhs_ind_zp()); break; // WDC65C02 CMP ($zp)
+			case 0xC9: update_cmp((uint16_t)cpu6502.regA - rhs_imm());    break; // CMP #oper
+			case 0xC5: update_cmp((uint16_t)cpu6502.regA - rhs_zp());     break; // CMP $zp
+			case 0xD5: update_cmp((uint16_t)cpu6502.regA - rhs_zpx());    break; // CMP zp,X
+			case 0xCD: update_cmp((uint16_t)cpu6502.regA - rhs_abs());    break; // CMP $oper
+			case 0xDD: update_cmp((uint16_t)cpu6502.regA - rhs_absx());   break; // CMP $oper,X
+			case 0xD9: update_cmp((uint16_t)cpu6502.regA - rhs_absy());   break; // CMP $oper,Y
+			case 0xC1: update_cmp((uint16_t)cpu6502.regA - rhs_indx());   break; // CMP ($oper,X)
+			case 0xD1: update_cmp((uint16_t)cpu6502.regA - rhs_indy());   break; // CMP ($oper),Y
 
-			case 0xE0: //CPX #oper
-				update_cmp((uint16_t)cpu6502.regX - cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0xE4: //CPX $zp
-				update_cmp((uint16_t)cpu6502.regX - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0xEC: //CPX $oper
-				update_cmp((uint16_t)cpu6502.regX - cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
+			// CPX
+			case 0xE0: update_cmp((uint16_t)cpu6502.regX - rhs_imm()); break; // CPX #oper
+			case 0xE4: update_cmp((uint16_t)cpu6502.regX - rhs_zp());  break; // CPX $zp
+			case 0xEC: update_cmp((uint16_t)cpu6502.regX - rhs_abs()); break; // CPX $oper
 
-			case 0xC0: //CPY #oper
-				update_cmp((uint16_t)cpu6502.regY - cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0xC4: //CPY $zp
-				update_cmp((uint16_t)cpu6502.regY - cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0xCC: //CPY $oper
-				update_cmp((uint16_t)cpu6502.regY - cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
+			// CPY
+			case 0xC0: update_cmp((uint16_t)cpu6502.regY - rhs_imm()); break; // CPY #oper
+			case 0xC4: update_cmp((uint16_t)cpu6502.regY - rhs_zp());  break; // CPY $zp
+			case 0xCC: update_cmp((uint16_t)cpu6502.regY - rhs_abs()); break; // CPY $oper
 
-			// DEC opcodes
-			case 0x3A: // WDC65C02 DEC A
-				cpu6502.regA -= 1;
-				update_NZ(cpu6502.regA);
-				cpu6502_count(2);
-				break;
-			case 0xC6: //DEC $zp
-				res = cache_read_byte(addr = cache_read_byte(cpu6502.regPC++)) - 1;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(5);
-				break;
-			case 0xD6: //DEC $zp,X
-				res = cache_read_byte(addr = ((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)) - 1;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(6);
-				break;
-			case 0xCE: //DEC $oper
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC)) - 1;
-				cpu6502.regPC += 2;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(6);
-				break;
-			case 0xDE: //DEC $oper,X
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC) + cpu6502.regX) - 1;
-				cpu6502.regPC += 2;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(7);
-				break;
+			// DEC / DEX / DEY
+			case 0x3A: update_NZ(--cpu6502.regA); cpu6502_count(2); break; // WDC65C02 DEC A
+			case 0xC6: do_dec_mem(addr_zp());    break; // DEC $zp
+			case 0xD6: do_dec_mem(addr_zpx());   break; // DEC $zp,X
+			case 0xCE: do_dec_mem(addr_abs());   break; // DEC $oper
+			case 0xDE: do_dec_mem(addr_absx(0)); break; // DEC $oper,X
+			case 0xCA: update_NZ(--cpu6502.regX); cpu6502_count(2); break; // DEX
+			case 0x88: update_NZ(--cpu6502.regY); cpu6502_count(2); break; // DEY
 
-			case 0xCA: // DEX
-				update_NZ(cpu6502.regX -= 1);
-				cpu6502_count(2);
-				break;
-			case 0x88: // DEY
-				update_NZ(cpu6502.regY -= 1);
-				cpu6502_count(2);
-				break;
+			// EOR
+			case 0x52: update_NZ(cpu6502.regA ^= rhs_ind_zp()); break; // WDC65C02 EOR ($zp)
+			case 0x49: update_NZ(cpu6502.regA ^= rhs_imm());    break; // EOR #oper
+			case 0x45: update_NZ(cpu6502.regA ^= rhs_zp());     break; // EOR $zp
+			case 0x55: update_NZ(cpu6502.regA ^= rhs_zpx());    break; // EOR zp,X
+			case 0x4D: update_NZ(cpu6502.regA ^= rhs_abs());    break; // EOR $oper
+			case 0x5D: update_NZ(cpu6502.regA ^= rhs_absx());   break; // EOR $oper,X
+			case 0x59: update_NZ(cpu6502.regA ^= rhs_absy());   break; // EOR $oper,Y
+			case 0x41: update_NZ(cpu6502.regA ^= rhs_indx());   break; // EOR ($oper,X)
+			case 0x51: update_NZ(cpu6502.regA ^= rhs_indy());   break; // EOR ($oper),Y
 
-			// EOR opcodes
-			case 0x52: // WDC65C02 EOR ($zp)
-				update_NZ(cpu6502.regA ^= cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++))));
-				cpu6502_count(5);
-				break;
-			case 0x49: // EOR #oper
-				update_NZ(cpu6502.regA ^= cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0x45: // EOR $zp
-				update_NZ(cpu6502.regA ^= cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0x55: // EOR zp,X
-				update_NZ(cpu6502.regA ^= cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				cpu6502_count(4);
-				break;
-			case 0x4D: // EOR $oper
-				update_NZ(cpu6502.regA ^= cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0x5D: // EOR $oper,X
-				update_NZ(cpu6502.regA ^= cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x59: // EOR $oper,Y
-				update_NZ(cpu6502.regA ^= cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x41: // EOR ($oper,X)
-				update_NZ(cpu6502.regA ^= cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)));
-				cpu6502_count(6);
-				break;
-			case 0x51: // EOR ($oper),Y
-				update_NZ(cpu6502.regA ^= cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY));
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(6);
-				} else {
-					cpu6502_count(5);
-				}
-				break;
+			// INC / INX / INY
+			case 0x1A: update_NZ(++cpu6502.regA); cpu6502_count(2); break; // WDC65C02 INC A
+			case 0xE6: do_inc_mem(addr_zp());    break; // INC $zp
+			case 0xF6: do_inc_mem(addr_zpx());   break; // INC $zp,X
+			case 0xEE: do_inc_mem(addr_abs());   break; // INC $oper
+			case 0xFE: do_inc_mem(addr_absx(0)); break; // INC $oper,X
+			case 0xE8: update_NZ(++cpu6502.regX); cpu6502_count(2); break; // INX
+			case 0xC8: update_NZ(++cpu6502.regY); cpu6502_count(2); break; // INY
 
-			// INC opcodes
-			case 0x1A: // WDC65C02 INC a
-				cpu6502.regA += 1;
-				update_NZ(cpu6502.regA);
-				cpu6502_count(2);
-				break;
-			case 0xE6: //INC $zp
-				res = cache_read_byte(addr = cache_read_byte(cpu6502.regPC++)) + 1;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(5);
-				break;
-			case 0xF6: //INC $zp,X
-				res = cache_read_byte(addr = ((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)) + 1;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(6);
-				break;
-			case 0xEE: //INC $oper
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC)) + 1;
-				cpu6502.regPC += 2;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(6);
-				break;
-			case 0xFE: //INC $oper,X
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC) + cpu6502.regX) + 1;
-				cpu6502.regPC += 2;
-				cache_write_byte(addr, res);
-				update_NZ(res);
-				cpu6502_count(7);
-				break;
-
-			case 0xE8: // INX
-				update_NZ(cpu6502.regX += 1);
-				cpu6502_count(2);
-				break;
-			case 0xC8: // INY
-				update_NZ(cpu6502.regY += 1);
-				cpu6502_count(2);
-				break;
-
-			// JMP
+			// JMP / JSR
 			case 0x7C: // WDC65C02 JMP (abs,X)
 				cpu6502.regPC = cache_read_word(cache_read_word(cpu6502.regPC) + cpu6502.regX);
 				cpu6502_count(6);
@@ -801,619 +539,196 @@ void step_6502(uint16_t steps)
 				cpu6502.regPC = cache_read_word(cpu6502.regPC);
 				cpu6502_count(3);
 				break;
-			case 0x6C: // JMP ($OPER)
+			case 0x6C: // JMP ($oper)
 				addr = cache_read_word(cpu6502.regPC);
 				if (0 && (addr & 0xFF) == 0xFF) {
-					// JMP ($oper) doesn't do 16-bit math on $oper (this is the NMOS path)
 					cpu6502.regPC = cache_read_byte(addr) | ((uint16_t)cache_read_byte(addr & 0xFF00) << 8);
 				} else {
-					// CMOS handles wrapping into next page
 					cpu6502.regPC = cache_read_word(addr);
 				}
 				cpu6502_count(5);
 				break;
-
 			case 0x20: // JSR $oper
-				addr = cpu6502.regPC + 1; // Address of the LAST byte of the JSR instruction
-				// Push HI then LO
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), (addr >> 8) & 0xFF);
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), addr & 0xFF);
+				addr = cpu6502.regPC + 1;
+				push_byte((addr >> 8) & 0xFF);
+				push_byte(addr & 0xFF);
 				cpu6502.regPC = cache_read_word(cpu6502.regPC);
 				cpu6502_count(6);
 				break;
 
-			// LDA opcodes
-			case 0xB2: // WDC65C02 LDA (zp)
-				update_NZ(cpu6502.regA = cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++))));
-				cpu6502_count(5);
-				break;
-			case 0xA9: //LDA #oper
-				update_NZ(cpu6502.regA = cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0xA5: //LDA $zp
-				update_NZ(cpu6502.regA = cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0xB5: //LDA zp,X
-				update_NZ(cpu6502.regA = cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				cpu6502_count(4);
-				break;
-			case 0xAD: //LDA $oper
-				update_NZ(cpu6502.regA = cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0xBD: //LDA $oper,X
-				update_NZ(cpu6502.regA = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0xB9: //LDA $oper,Y
-				update_NZ(cpu6502.regA = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0xA1: // LDA ($oper,X)
-				update_NZ(cpu6502.regA = cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)));
-				cpu6502_count(6);
-				break;
-			case 0xB1: // LDA ($oper),Y
-				update_NZ(cpu6502.regA = cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY));
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(6);
-				} else {
-					cpu6502_count(5);
-				}
-				break;
+			// LDA
+			case 0xB2: update_NZ(cpu6502.regA = rhs_ind_zp()); break; // WDC65C02 LDA ($zp)
+			case 0xA9: update_NZ(cpu6502.regA = rhs_imm());    break; // LDA #oper
+			case 0xA5: update_NZ(cpu6502.regA = rhs_zp());     break; // LDA $zp
+			case 0xB5: update_NZ(cpu6502.regA = rhs_zpx());    break; // LDA zp,X
+			case 0xAD: update_NZ(cpu6502.regA = rhs_abs());    break; // LDA $oper
+			case 0xBD: update_NZ(cpu6502.regA = rhs_absx());   break; // LDA $oper,X
+			case 0xB9: update_NZ(cpu6502.regA = rhs_absy());   break; // LDA $oper,Y
+			case 0xA1: update_NZ(cpu6502.regA = rhs_indx());   break; // LDA ($oper,X)
+			case 0xB1: update_NZ(cpu6502.regA = rhs_indy());   break; // LDA ($oper),Y
 
-			// LDX opcodes
-			case 0xA2: //LDX #oper
-				update_NZ(cpu6502.regX = cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0xA6: //LDX $zp
-				update_NZ(cpu6502.regX = cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0xB6: //LDX zp,Y
-				update_NZ(cpu6502.regX = cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regY) & 0xFF));
-				cpu6502_count(4);
-				break;
-			case 0xAE: //LDX $oper
-				update_NZ(cpu6502.regX = cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0xBE: //LDX $oper,Y
-				update_NZ(cpu6502.regX = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
+			// LDX
+			case 0xA2: update_NZ(cpu6502.regX = rhs_imm());  break; // LDX #oper
+			case 0xA6: update_NZ(cpu6502.regX = rhs_zp());   break; // LDX $zp
+			case 0xB6: update_NZ(cpu6502.regX = rhs_zpy());  break; // LDX zp,Y
+			case 0xAE: update_NZ(cpu6502.regX = rhs_abs());  break; // LDX $oper
+			case 0xBE: update_NZ(cpu6502.regX = rhs_absy()); break; // LDX $oper,Y
 
-			// LDY opcodes
-			case 0xA0: //LDY #oper
-				update_NZ(cpu6502.regY = cache_read_byte(cpu6502.regPC++));
-				cpu6502_count(2);
-				break;
-			case 0xA4: //LDY $zp
-				update_NZ(cpu6502.regY = cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0xB4: //LDY zp,X
-				update_NZ(cpu6502.regY = cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				cpu6502_count(4);
-				break;
-			case 0xAC: //LDY $oper
-				update_NZ(cpu6502.regY = cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0xBC: //LDY $oper,X
-				update_NZ(cpu6502.regY = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
+			// LDY
+			case 0xA0: update_NZ(cpu6502.regY = rhs_imm());  break; // LDY #oper
+			case 0xA4: update_NZ(cpu6502.regY = rhs_zp());   break; // LDY $zp
+			case 0xB4: update_NZ(cpu6502.regY = rhs_zpx());  break; // LDY zp,X
+			case 0xAC: update_NZ(cpu6502.regY = rhs_abs());  break; // LDY $oper
+			case 0xBC: update_NZ(cpu6502.regY = rhs_absx()); break; // LDY $oper,X
 
-			// LSR opcodes
-			case 0x4A: //LSR A
+			// LSR
+			case 0x4A: // LSR A
 				res = cpu6502.regA;
 				val1 = res >> 1;
-				res = val1 | (((uint16_t)res << 8) & 0x100);
 				cpu6502.regA = val1;
-				update_NZC(res);
+				update_NZC(val1 | (((uint16_t)res << 8) & 0x100));
 				cpu6502_count(2);
 				break;
-			case 0x46: //LSR $zp
-				res = cache_read_byte(addr = cache_read_byte(cpu6502.regPC++));
-				val1 = res >> 1;
-				res = val1 | (((uint16_t)res << 8) & 0x100);
-				cache_write_byte(addr, val1);
-				update_NZC(res);
-				cpu6502_count(5);
-				break;
-			case 0x56: //LSR zp,X
-				res = cache_read_byte(addr = ((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				val1 = res >> 1;
-				res = val1 | (((uint16_t)res << 8) & 0x100);
-				cache_write_byte(addr, val1);
-				update_NZC(res);
-				cpu6502_count(6);
-				break;
-			case 0x4E: //LSR $oper
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC));
-				cpu6502.regPC += 2;
-				val1 = res >> 1;
-				res = val1 | (((uint16_t)res << 8) & 0x100);
-				cache_write_byte(addr, val1);
-				update_NZC(res);
-				cpu6502_count(6);
-				break;
-			case 0x5E: //LSR $oper,X
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC) + cpu6502.regX);
-				cpu6502.regPC += 2;
-				val1 = res >> 1;
-				res = val1 | (((uint16_t)res << 8) & 0x100);
-				cache_write_byte(addr, val1);
-				update_NZC(res);
-				cpu6502_count(7);
-				break;
+			case 0x46: do_lsr_mem(addr_zp());    break; // LSR $zp
+			case 0x56: do_lsr_mem(addr_zpx());   break; // LSR zp,X
+			case 0x4E: do_lsr_mem(addr_abs());   break; // LSR $oper
+			case 0x5E: do_lsr_mem(addr_absx(0)); break; // LSR $oper,X
 
-			case 0xEA: // NOP
-				cpu6502_count(2);
-				break;
+			// NOP
+			case 0xEA: cpu6502_count(2); break;
 
 			// ORA
-			case 0x12: // ORA WDC65C02 (zp)
-				update_NZ(cpu6502.regA |= cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++))));
-				cpu6502_count(5);
-				break;
-			case 0x09: // ORA #oper
-				update_NZ(cpu6502.regA |= cache_read_byte(cpu6502.regPC++));
+			case 0x12: update_NZ(cpu6502.regA |= rhs_ind_zp()); break; // WDC65C02 ORA ($zp)
+			case 0x09: update_NZ(cpu6502.regA |= rhs_imm());    break; // ORA #oper
+			case 0x05: update_NZ(cpu6502.regA |= rhs_zp());     break; // ORA $zp
+			case 0x15: update_NZ(cpu6502.regA |= rhs_zpx());    break; // ORA zp,X
+			case 0x0D: update_NZ(cpu6502.regA |= rhs_abs());    break; // ORA $oper
+			case 0x1D: update_NZ(cpu6502.regA |= rhs_absx());   break; // ORA $oper,X
+			case 0x19: update_NZ(cpu6502.regA |= rhs_absy());   break; // ORA $oper,Y
+			case 0x01: update_NZ(cpu6502.regA |= rhs_indx());   break; // ORA ($oper,X)
+			case 0x11: update_NZ(cpu6502.regA |= rhs_indy());   break; // ORA ($oper),Y
+
+			// Stack Push / Pull
+			case 0x48: push_byte(cpu6502.regA); cpu6502_count(3); break; // PHA
+			case 0x08: push_byte(cpu6502.regSR | FLAGS_B | 0x20); cpu6502_count(3); break; // PHP
+			case 0xDA: push_byte(cpu6502.regX); cpu6502_count(3); break; // WDC65C02 PHX
+			case 0x5A: push_byte(cpu6502.regY); cpu6502_count(3); break; // WDC65C02 PHY
+			case 0x68: update_NZ(cpu6502.regA = pop_byte()); cpu6502_count(4); break; // PLA
+			case 0xFA: update_NZ(cpu6502.regX = pop_byte()); cpu6502_count(4); break; // WDC65C02 PLX
+			case 0x7A: update_NZ(cpu6502.regY = pop_byte()); cpu6502_count(4); break; // WDC65C02 PLY
+			case 0x28: cpu6502.regSR = pop_byte() & ~(0x20 | FLAGS_B); cpu6502_count(4); break; // PLP
+
+			// WDC65C02 RMB
+			case 0x07: case 0x17: case 0x27: case 0x37:
+			case 0x47: case 0x57: case 0x67: case 0x77:
+				addr = addr_zp();
+				cache_write_byte(addr, cache_read_byte(addr) & ~(1 << (opcode >> 4)));
 				cpu6502_count(2);
 				break;
-			case 0x05: // ORA $zp
-				update_NZ(cpu6502.regA |= cache_read_byte(cache_read_byte(cpu6502.regPC++)));
-				cpu6502_count(3);
-				break;
-			case 0x15: // ORA zp,X
-				update_NZ(cpu6502.regA |= cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				cpu6502_count(4);
-				break;
-			case 0x0D: // ORA $oper
-				update_NZ(cpu6502.regA |= cache_read_byte(cache_read_word(cpu6502.regPC)));
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0x1D: // ORA $oper,X
-				update_NZ(cpu6502.regA |= cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x19: // ORA $oper,Y
-				update_NZ(cpu6502.regA |= cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY));
-				cpu6502.regPC += 2;
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0x01: // ORA ($oper,X)
-				update_NZ(cpu6502.regA |= cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF)));
-				cpu6502_count(6);
-				break;
-			case 0x11: // ORA ($oper),Y
-				update_NZ(cpu6502.regA |= cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY));
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(6);
-				} else {
-					cpu6502_count(5);
-				}
-				break;
 
-			case 0x48: // PHA
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regA);
-				cpu6502_count(3);
-				break;
-			case 0x08: // PHP
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regSR | FLAGS_B | 0x20);
-				cpu6502_count(3);
-				break;
-			case 0xDA: // WDC65C02 PHX
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regX);
-				cpu6502_count(3);
-				break;
-			case 0x5A: // WDC65C02 PHY
-				cache_write_byte(0x100 + (cpu6502.regSP-- & 0xFF), cpu6502.regY);
-				cpu6502_count(3);
-				break;
-			case 0x68: // PLA
-				cpu6502.regA = cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF));
-				update_NZ(cpu6502.regA);
-				cpu6502_count(4);
-				break;
-			case 0xFA: // WDC65C02 PLX
-				cpu6502.regX = cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF));
-				update_NZ(cpu6502.regX);
-				cpu6502_count(4);
-				break;
-			case 0x7A: // WDC65C02 PLY
-				cpu6502.regY = cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF));
-				update_NZ(cpu6502.regY);
-				cpu6502_count(4);
-				break;
-			case 0x28: // PLP
-				cpu6502.regSR = cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF)) & ~(0x20 | FLAGS_B);
-				cpu6502_count(4);
-				break;
-
-			// RMB WDC65C02 opcodes
-			case 0x07:
-			case 0x17:
-			case 0x27:
-			case 0x37:
-			case 0x47:
-			case 0x57:
-			case 0x67:
-			case 0x77:
-				addr = cache_read_byte(cpu6502.regPC++);
-				val1 = cache_read_byte(addr);
-				val1 &= ~(1<<(opcode>>4));
-				cache_write_byte(addr, val1);
-				cpu6502_count(5);
-				break;
-
-			// ROL opcodes
-			case 0x2A: //ROL A
-				res = cpu6502.regA;
-				res = (res << 1) | (cpu6502.regSR & FLAGS_C);
+			// ROL
+			case 0x2A: // ROL A
+				res = ((uint16_t)cpu6502.regA << 1) | (cpu6502.regSR & FLAGS_C);
 				cpu6502.regA = res;
 				update_NZC(res);
 				cpu6502_count(2);
 				break;
-			case 0x26: //ROL $zp
-				res = cache_read_byte(addr = cache_read_byte(cpu6502.regPC++));
-				res = (res << 1) | (cpu6502.regSR & FLAGS_C);
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502_count(5);
-				break;
-			case 0x36: //ROL zp,X
-				res = cache_read_byte(addr = ((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				res = (res << 1) | (cpu6502.regSR & FLAGS_C);
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502_count(6);
-				break;
-			case 0x2E: //ROL $oper
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC));
-				cpu6502.regPC += 2;
-				res = (res << 1) | (cpu6502.regSR & FLAGS_C);
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502_count(6);
-				break;
-			case 0x3E: //ROL $oper,X
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC) + cpu6502.regX);
-				cpu6502.regPC += 2;
-				res = (res << 1) | (cpu6502.regSR & FLAGS_C);
-				cache_write_byte(addr, res);
-				update_NZC(res);
-				cpu6502_count(7);
-				break;
+			case 0x26: do_rol_mem(addr_zp());    break; // ROL $zp
+			case 0x36: do_rol_mem(addr_zpx());   break; // ROL zp,X
+			case 0x2E: do_rol_mem(addr_abs());   break; // ROL $oper
+			case 0x3E: do_rol_mem(addr_absx(0)); break; // ROL $oper,X
 
-			// ROR opcodes
-			case 0x6A: //ROR A
+			// ROR
+			case 0x6A: // ROR A
 				res = cpu6502.regA;
 				val1 = (res >> 1) | (((uint16_t)cpu6502.regSR & FLAGS_C) << 7);
 				cpu6502.regA = val1;
 				update_NZC(val1 | ((res & 1) << 8));
 				cpu6502_count(2);
 				break;
-			case 0x66: //ROR $zp
-				res = cache_read_byte(addr = cache_read_byte(cpu6502.regPC++));
-				val1 = (res >> 1) | (((uint16_t)cpu6502.regSR & FLAGS_C) << 7);
-				cache_write_byte(addr, val1);
-				update_NZC(val1 | ((res & 1) << 8));
-				cpu6502_count(5);
-				break;
-			case 0x76: //ROR zp,X
-				res = cache_read_byte(addr = ((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				val1 = (res >> 1) | (((uint16_t)cpu6502.regSR & FLAGS_C) << 7);
-				cache_write_byte(addr, val1);
-				update_NZC(val1 | ((res & 1) << 8));
-				cpu6502_count(6);
-				break;
-			case 0x6E: //ROR $oper
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC));
-				cpu6502.regPC += 2;
-				val1 = (res >> 1) | (((uint16_t)cpu6502.regSR & FLAGS_C) << 7);
-				cache_write_byte(addr, val1);
-				update_NZC(val1 | ((res & 1) << 8));
-				cpu6502_count(6);
-				break;
-			case 0x7E: //ROR $oper,X
-				res = cache_read_byte(addr = cache_read_word(cpu6502.regPC) + cpu6502.regX);
-				cpu6502.regPC += 2;
-				val1 = (res >> 1) | (((uint16_t)cpu6502.regSR & FLAGS_C) << 7);
-				cache_write_byte(addr, val1);
-				update_NZC(val1 | ((res & 1) << 8));
-				cpu6502_count(7);
-				break;
+			case 0x66: do_ror_mem(addr_zp());    break; // ROR $zp
+			case 0x76: do_ror_mem(addr_zpx());   break; // ROR zp,X
+			case 0x6E: do_ror_mem(addr_abs());   break; // ROR $oper
+			case 0x7E: do_ror_mem(addr_absx(0)); break; // ROR $oper,X
 
+			// RTI / RTS
 			case 0x40: // RTI
-				cpu6502.regSR = cache_read_byte(0x100 + (++cpu6502.regSP)) & ~(0x20 | FLAGS_B);
-				res = cache_read_byte(0x100 + (++cpu6502.regSP));
-				res |= (uint16_t)cache_read_byte(0x100 + (++cpu6502.regSP)) << 8;
+				cpu6502.regSR = pop_byte() & ~(0x20 | FLAGS_B);
+				res = pop_byte();
+				res |= (uint16_t)pop_byte() << 8;
 				cpu6502.regPC = res;
 				cpu6502_count(6);
 				break;
 			case 0x60: // RTS
-				// Pull LO then HI
-				res = cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF));
-				res |= (uint16_t)cache_read_byte(0x100 + (++cpu6502.regSP & 0xFF)) << 8;
-				cpu6502.regPC = res + 1; // RTS always adds 1 to the pulled address
+				res = pop_byte();
+				res |= (uint16_t)pop_byte() << 8;
+				cpu6502.regPC = res + 1;
 				cpu6502_count(6);
 				break;
 
-			// SBC opcodes
-			case 0xF2: // WDC65C02 SBC (zp)
-				val2 = cache_read_byte(cache_read_word(cache_read_byte(cpu6502.regPC++)));
-				do_sbc(val1, val2);
-				cpu6502_count(2);
-				break;
-			case 0xE9: // SBC #oper
-				val2 = cache_read_byte(cpu6502.regPC++);
-				do_sbc(val1, val2);
-				cpu6502_count(2);
-				break;
-			case 0xE5: // SBC $zp
-				val2 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
-				do_sbc(val1, val2);
-				cpu6502_count(3);
-				break;
-			case 0xF5: // SBC zp,X
-				val2 = cache_read_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF);
-				do_sbc(val1, val2);
-				cpu6502_count(4);
-				break;
-			case 0xED: // SBC $oper
-				val2 = cache_read_byte(cache_read_word(cpu6502.regPC));
-				cpu6502.regPC += 2;
-				do_sbc(val1, val2);
-				cpu6502_count(4);
-				break;
-			case 0xFD: // SBC $oper,X
-				val2 = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regX);
-				cpu6502.regPC += 2;
-				do_sbc(val1, val2);
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0xF9: // SBC $oper,Y
-				val2 = cache_read_byte(X = (Y = cache_read_word(cpu6502.regPC)) + cpu6502.regY);
-				cpu6502.regPC += 2;
-				do_sbc(val1, val2);
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(5);
-				} else {
-					cpu6502_count(4);
-				}
-				break;
-			case 0xE1: // SBC ($oper,X)
-				val2 = cache_read_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF));
-				do_sbc(val1, val2);
-				cpu6502_count(6);
-				break;
-			case 0xF1: // SBC ($oper),Y
-				val2 = cache_read_byte(X = (Y = cache_read_word(cache_read_byte(cpu6502.regPC++))) + cpu6502.regY);
-				do_sbc(val1, val2);
-				if ((X ^ Y) & 0xFF00) {
-					cpu6502_count(6);
-				} else {
-					cpu6502_count(5);
-				}
-				break;
+			// SBC
+			case 0xF2: do_sbc(rhs_ind_zp()); break; // WDC65C02 SBC ($zp)
+			case 0xE9: do_sbc(rhs_imm());    break; // SBC #oper
+			case 0xE5: do_sbc(rhs_zp());     break; // SBC $zp
+			case 0xF5: do_sbc(rhs_zpx());    break; // SBC zp,X
+			case 0xED: do_sbc(rhs_abs());    break; // SBC $oper
+			case 0xFD: do_sbc(rhs_absx());   break; // SBC $oper,X
+			case 0xF9: do_sbc(rhs_absy());   break; // SBC $oper,Y
+			case 0xE1: do_sbc(rhs_indx());   break; // SBC ($oper,X)
+			case 0xF1: do_sbc(rhs_indy());   break; // SBC ($oper),Y
 
-			case 0x38: // SEC
-				cpu6502.regSR |= FLAGS_C;
-				cpu6502_count(2);
-				break;
-			case 0xF8: // SED
-				cpu6502.regSR |= FLAGS_D;
-				cpu6502_count(2);
-				break;
-			case 0x78: // SEI
-				cpu6502.regSR |= FLAGS_I;
+			// Flag sets
+			case 0x38: cpu6502.regSR |= FLAGS_C; cpu6502_count(2); break; // SEC
+			case 0xF8: cpu6502.regSR |= FLAGS_D; cpu6502_count(2); break; // SED
+			case 0x78: cpu6502.regSR |= FLAGS_I; cpu6502_count(2); break; // SEI
+
+			// WDC65C02 SMB
+			case 0x87: case 0x97: case 0xA7: case 0xB7:
+			case 0xC7: case 0xD7: case 0xE7: case 0xF7:
+				addr = addr_zp();
+				cache_write_byte(addr, cache_read_byte(addr) | (1 << ((opcode >> 4) - 8)));
 				cpu6502_count(2);
 				break;
 
-			// SMB WDC65C02 opcodes
-			case 0x87:
-			case 0x97:
-			case 0xA7:
-			case 0xB7:
-			case 0xC7:
-			case 0xD7:
-			case 0xE7:
-			case 0xF7:
-				addr = cache_read_byte(cpu6502.regPC++);
-				val1 = cache_read_byte(addr);
-				val1 |= (1<<((opcode>>4)-8));
-				cache_write_byte(addr, val1);
-				cpu6502_count(5);
-				break;
-
-			// STA opcodes
-			case 0x92: // WDC65C02 STA (zp)
-				cache_write_byte(cache_read_word(cache_read_byte(cpu6502.regPC++)), cpu6502.regA);
-				cpu6502_count(3);
-				break;
-			case 0x85: //STA $zp
-				cache_write_byte(cache_read_byte(cpu6502.regPC++), cpu6502.regA);
-				cpu6502_count(3);
-				break;
-			case 0x95: //STA zp,X
-				cache_write_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF, cpu6502.regA);
-				cpu6502_count(4);
-				break;
-			case 0x8D: //STA $oper
-				cache_write_byte(cache_read_word(cpu6502.regPC), cpu6502.regA);
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0x9D: //STA $oper,X
-				cache_write_byte(cache_read_word(cpu6502.regPC) + cpu6502.regX, cpu6502.regA);
-				cpu6502.regPC += 2;
-				cpu6502_count(5);
-				break;
-			case 0x99: //STA $oper,Y
-				cache_write_byte(cache_read_word(cpu6502.regPC) + cpu6502.regY, cpu6502.regA);
-				cpu6502.regPC += 2;
-				cpu6502_count(5);
-				break;
-			case 0x81: // STA ($oper,X)
-				cache_write_byte(cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF), cpu6502.regA);
-				cpu6502_count(6);
-				break;
-			case 0x91: // STA ($oper),Y
-				cache_write_byte(cache_read_word(cache_read_byte(cpu6502.regPC++)) + cpu6502.regY, cpu6502.regA);
-				cpu6502_count(6);
-				break;
+			// STA
+			case 0x92: cache_write_byte(addr_ind_zp(), cpu6502.regA); break; // WDC65C02 STA ($zp)
+			case 0x85: cache_write_byte(addr_zp(),     cpu6502.regA); break; // STA $zp
+			case 0x95: cache_write_byte(addr_zpx(),    cpu6502.regA); break; // STA zp,X
+			case 0x8D: cache_write_byte(addr_abs(),    cpu6502.regA); break; // STA $oper
+			case 0x9D: cache_write_byte(addr_absx(0),  cpu6502.regA); break; // STA $oper,X
+			case 0x99: cache_write_byte(addr_absy(0),  cpu6502.regA); break; // STA $oper,Y
+			case 0x81: cache_write_byte(addr_indx(),   cpu6502.regA); break; // STA ($oper,X)
+			case 0x91: cache_write_byte(addr_indy(0),  cpu6502.regA); break; // STA ($oper),Y
 
 			// STX
-			case 0x86: //STX $zp
-				cache_write_byte(cache_read_byte(cpu6502.regPC++), cpu6502.regX);
-				cpu6502_count(3);
-				break;
-			case 0x96: //STX $zp,Y
-				cache_write_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regY) & 0xFF, cpu6502.regX);
-				cpu6502_count(4);
-				break;
-			case 0x8E: //STX $oper
-				cache_write_byte(cache_read_word(cpu6502.regPC), cpu6502.regX);
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
+			case 0x86: cache_write_byte(addr_zp(),  cpu6502.regX); break; // STX $zp
+			case 0x96: cache_write_byte(addr_zpy(), cpu6502.regX); break; // STX $zp,Y
+			case 0x8E: cache_write_byte(addr_abs(), cpu6502.regX); break; // STX $oper
 
 			// STY
-			case 0x84: //STY $zp
-				cache_write_byte(cache_read_byte(cpu6502.regPC++), cpu6502.regY);
-				cpu6502_count(3);
-				break;
-			case 0x94: //STY $zp,X
-				cache_write_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF, cpu6502.regY);
-				cpu6502_count(4);
-				break;
-			case 0x8C: //STY $oper
-				cache_write_byte(cache_read_word(cpu6502.regPC), cpu6502.regY);
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
+			case 0x84: cache_write_byte(addr_zp(),  cpu6502.regY); break; // STY $zp
+			case 0x94: cache_write_byte(addr_zpx(), cpu6502.regY); break; // STY $zp,X
+			case 0x8C: cache_write_byte(addr_abs(), cpu6502.regY); break; // STY $oper
 
-			// STZ WDC65C02 opcodes
-			case 0x64: // STZ zp
-				cache_write_byte(cache_read_byte(cpu6502.regPC++), 0);
-				cpu6502_count(3);
-				break;
-			case 0x74: // STZ zp,X
-				cache_write_byte((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF, 0);
-				cpu6502_count(4);
-				break;
-			case 0x9C: // STZ abs
-				cache_write_byte(cache_read_word(cpu6502.regPC), 0);
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
-			case 0x9E: // STZ abs,x
-				cache_write_byte(cache_read_word(cpu6502.regPC) + cpu6502.regX, 0);
-				cpu6502.regPC += 2;
-				cpu6502_count(4);
-				break;
+			// STZ (WDC65C02)
+			case 0x64: cache_write_byte(addr_zp(),    0); break; // STZ zp
+			case 0x74: cache_write_byte(addr_zpx(),   0); break; // STZ zp,X
+			case 0x9C: cache_write_byte(addr_abs(),   0); break; // STZ abs
+			case 0x9E: cache_write_byte(addr_absx(0), 0); break; // STZ abs,X
 
-			case 0xAA: // TAX
-				update_NZ(cpu6502.regX = cpu6502.regA);
-				cpu6502_count(2);
-				break;
-			case 0xA8: // TAY
-				update_NZ(cpu6502.regY = cpu6502.regA);
-				cpu6502_count(2);
-				break;
-			case 0xBA: // TSX	
-				update_NZ(cpu6502.regX = cpu6502.regSP);
-				cpu6502_count(2);
-				break;
-			case 0x8A: // TXA
-				update_NZ(cpu6502.regA = cpu6502.regX);
-				cpu6502_count(2);
-				break;
-			case 0x9A: // TXS (nf)
-				cpu6502.regSP = cpu6502.regX;
-				cpu6502_count(2);
-				break;
-			case 0x98: // TYA
-				update_NZ(cpu6502.regA = cpu6502.regY);
-				cpu6502_count(2);
-				break;
+			// Transfers
+			case 0xAA: update_NZ(cpu6502.regX = cpu6502.regA); cpu6502_count(2); break; // TAX
+			case 0xA8: update_NZ(cpu6502.regY = cpu6502.regA); cpu6502_count(2); break; // TAY
+			case 0xBA: update_NZ(cpu6502.regX = cpu6502.regSP); cpu6502_count(2); break; // TSX
+			case 0x8A: update_NZ(cpu6502.regA = cpu6502.regX); cpu6502_count(2); break; // TXA
+			case 0x9A: cpu6502.regSP = cpu6502.regX; cpu6502_count(2); break; // TXS
+			case 0x98: update_NZ(cpu6502.regA = cpu6502.regY); cpu6502_count(2); break; // TYA
 
-			// TRB WDC65C02 opcodes
-			case 0x1C: // TRB abs
-				addr = cache_read_word(cpu6502.regPC);
-				cpu6502.regPC += 2;
-				cpu6502_count(6);
-				goto TRB_BIT;
-			case 0x14: // TRB ZP
-				addr = cache_read_byte(cpu6502.regPC++);
-				cpu6502_count(5);
-TRB_BIT:
-				val1 = cache_read_byte(addr);
-				cpu6502.regSR &= ~FLAGS_Z;
-				cpu6502.regSR |= (cpu6502.regA & val1) ? 0 : FLAGS_Z;
-				val1 &= ~cpu6502.regA;
-				cache_write_byte(addr, val1);
-				break;
-
-			// TSB WDC65C02 opcodes
-			case 0x0C: // TSB abs
-				addr = cache_read_word(cpu6502.regPC);
-				cpu6502.regPC += 2;
-				cpu6502_count(6);
-				goto TSB_BIT;
-			case 0x04: // TSB ZP
-				addr = cache_read_byte(cpu6502.regPC++);
-				cpu6502_count(5);
-TSB_BIT:
-				val1 = cache_read_byte(addr);
-				cpu6502.regSR &= ~FLAGS_Z;
-				cpu6502.regSR |= (cpu6502.regA & val1) ? 0 : FLAGS_Z;
-				val1 |= cpu6502.regA;
-				cache_write_byte(addr, val1);
-				break;
-
+			// TRB / TSB (WDC65C02)
+			case 0x1C: do_trb_mem(addr_abs()); break; // TRB abs
+			case 0x14: do_trb_mem(addr_zp());  break; // TRB zp
+			case 0x0C: do_tsb_mem(addr_abs()); break; // TSB abs
+			case 0x04: do_tsb_mem(addr_zp());  break; // TSB zp
 		}
 	}
 }
