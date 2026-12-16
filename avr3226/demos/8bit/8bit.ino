@@ -169,9 +169,9 @@ void prog_mode(void)
 resume:
 	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2J");
 #if defined(BOARD_APPLE1) || defined(BOARD_APPLE2)
-	for (addr = 0; addr < 0x10000; addr += 32) {
-//		flash_read_block(addr, buf, 32);
-		mem_write_block(addr, 32, buf);
+	for (addr = 0; addr < 0x10000; addr += 512) {
+		sd_read_sector(addr>>9, buf);
+		mem_write_block(addr, 512, buf);
 	}
 #endif
 	cpu_reset();
@@ -194,7 +194,41 @@ void setup(void)
 	// init platform
 	platform_init();
 
+	// print out SD status
 	Serial1.print("sd_card_active: "); Serial1.println(sd_card_active, DEC);
+
+	// Quick simple SRAM test
+	{ 
+		uint8_t buf[32], x;
+
+		Serial1.print("SRAM test: ");
+		// read straddling memory
+		mem_read_block(0x1FFF8, 16, buf);
+		// write out first 8 bytes to start of memory to check that stradle doesn't jump back
+		mem_write_block(0, 8, buf);
+		// modify
+		for (x = 0; x < 16; x++) { buf[x] = ~buf[x]; }
+		// write
+		mem_write_block(0x1FFF8, 16, buf);
+		// read back (buf[0..15] has the modified data)
+		mem_read_block(0x1FFF8, 16, buf+16);
+		// check stradle
+		for (x = 0; x < 16; x++) {
+			if (buf[x] != buf[x + 16]) {
+				Serial1.println("FAILED STRADLE");
+				for (;;);
+			}
+		}
+		// check start (note this data is original)
+		mem_read_block(0, 8, buf+16);
+		for (x = 0; x < 8; x++) {
+			if (buf[x] != (~buf[x + 16] & 0xFF)) {
+				Serial1.println("FAILED ZERO");
+				for (;;);
+			}
+		}
+		Serial1.println("PASSED");
+	}
 
 	// default bring up into programming mode
 	prog_mode();

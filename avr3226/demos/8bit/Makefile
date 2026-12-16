@@ -9,12 +9,24 @@ pcdemo: ../cc65/bin/cl65 pcdemo.pc
 	cp pcdemo.pc /tmp/pcdemo.c
 	gcc ${CFLAGS} -I. -DHOSTPC -Os /tmp/pcdemo.c -o pcdemo -lncurses
 
+#zero out the ROM
+.PHONY: prep_zero
+prep_zero:
+	make -C tools
+	dd if=/dev/zero of=zero ibs=65536 count=1
+	tools/loader ${DEVICEPORT} upload 0x0 zero
+	rm -f zero
+
+#prep an Apple2 with just applesoft basic
+prep_apple2: prep_zero
+	make -C tools
+	tools/loader ${DEVICEPORT} upload 0xD000 roms/apple2plus_basic_monitor_d000_ffff.bin
+
 #prep an Apple2 with a disk controller in slot 6
-prep_apple2:
+prep_apple2_disk: prep_zero
 	make -C tools
 	tools/loader ${DEVICEPORT} upload 0xD000 roms/apple2plus_basic_monitor_d000_ffff.bin
 	tools/loader ${DEVICEPORT} upload 0xC600 roms/apple_disk_ii_16_sector.bin
-	tools/loader ${DEVICEPORT} reset
 
 avrapp: ../cc65/bin/cl65 8bit.ino
 	arduino-cli compile -v ${FQBN} ${BOARD} --build-property build.extra_flags="${BUILDFLAGS}" -e

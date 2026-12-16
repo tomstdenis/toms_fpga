@@ -221,8 +221,9 @@ void sram_write(int cs_pin, uint32_t address, const uint8_t *src, uint16_t len)
   spi_mem_end_trans(cs_pin);
 }
 
-// pins on an attiny3226
-#define SRAM_CS_PIN      0 // PA4
+// pins on an attiny3226 we are using TWO 128KB SRAMs...
+#define SRAM0_CS_PIN      13 // PC3
+#define SRAM1_CS_PIN      0  // PA4
 
 int mem_init(void)
 {
@@ -230,26 +231,52 @@ int mem_init(void)
 	memset(mem_remaps, 0, sizeof mem_remaps);
 
 	// set CS pins high
-	pinMode(SRAM_CS_PIN, OUTPUT);
-	digitalWrite(SRAM_CS_PIN, HIGH);
+	pinMode(SRAM0_CS_PIN, OUTPUT);
+	digitalWrite(SRAM0_CS_PIN, HIGH);
+	pinMode(SRAM1_CS_PIN, OUTPUT);
+	digitalWrite(SRAM1_CS_PIN, HIGH);
 	
 	return 0;
 }
 
 void mem_read_block(uint32_t addr, uint16_t len, uint8_t *dst)
 {
+	uint16_t plen = len;
+
 	// translate address to linear address
     addr = mem_translate(addr, 0);
     
-    sram_read(SRAM_CS_PIN, addr, dst, len);
+	if (addr < SPI_SRAM_TOP) {
+		// transaction starts in SRAM0
+		if (addr + len > SPI_SRAM_TOP) {
+			// split the transaction between SRAM0 and SRAM1
+			plen = SPI_SRAM_TOP - addr;
+			sram_read(SRAM1_CS_PIN, 0, dst+plen, len - plen);
+		}
+		sram_read(SRAM0_CS_PIN, addr, dst, plen);
+	} else {
+		sram_read(SRAM1_CS_PIN, addr - SPI_SRAM_TOP, dst, plen);
+	}
 }
 
 void mem_write_block(uint32_t addr, uint16_t len, uint8_t *src)
 {
+	uint16_t plen = len;
+
 	// translate address to linear address
     addr = mem_translate(addr, 1);
     
-    sram_write(SRAM_CS_PIN, addr, src, len);
+	if (addr < SPI_SRAM_TOP) {
+		// transaction starts in SRAM0
+		if (addr + len > SPI_SRAM_TOP) {
+			// split the transaction between SRAM0 and SRAM1
+			plen = SPI_SRAM_TOP - addr;
+			sram_write(SRAM1_CS_PIN, 0, src+plen, len - plen);
+		}
+		sram_write(SRAM0_CS_PIN, addr, src, plen);
+	} else {
+		sram_write(SRAM1_CS_PIN, addr - SPI_SRAM_TOP, src, plen);
+	}
 }
 
 uint8_t mem_read_byte(uint32_t addr)
