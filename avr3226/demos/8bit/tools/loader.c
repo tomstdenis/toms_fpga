@@ -47,9 +47,21 @@ void write_ser(uint8_t *buf, uint32_t len)
     }
 }
 
+int read_ser(uint8_t *buf, uint32_t len)
+{
+    int x;
+    while (len) {
+        x = read(fd, buf, len);
+        if (x < 0) { return x; }
+        len -= x;
+        buf += x;
+    }
+    return 0;
+}
+
 int upload(char *fname, uint32_t addr)
 {
-    uint8_t buf[32];
+    uint8_t buf[512];
     uint32_t len, plen;
     FILE *f;
 
@@ -62,20 +74,32 @@ int upload(char *fname, uint32_t addr)
     len = ftell(f);
     fseek(f, 0, SEEK_SET);
 
-    buf[0] = 0xC0; // send EEPROM_WRITE command
+    buf[0] = 0xC0; // send SD_WRITE command
     write_ser(buf, 1);
     write_ser((uint8_t*)&addr, 4);
     write_ser((uint8_t*)&len, 4);
 
     while (len) {
-        if (len > 32) {
-            plen = 32;
+        if (len > sizeof(buf)) {
+            plen = sizeof(buf);
         } else {
             plen = len;
         }
         fread(buf, 1, plen, f);
         write_ser(buf, plen);
-        usleep(10 * 1000UL); // wait for eeprom to finish to not overdo the serial port
+
+        // wait for ACK back
+        for (;;) {
+            if (read(fd, &buf[0], 1) == 1) {
+                if (buf[0] == 0xAA) {
+                    break;
+                } else {
+                    printf("\nRead incorrect ACK for write sector\n");
+                    exit(-1);
+                }
+            }
+        }
+
         len -= plen;
     }
     fclose(f);
@@ -90,7 +114,7 @@ int upload(char *fname, uint32_t addr)
 
 int download(char *fname, uint32_t addr, uint32_t len)
 {
-    uint8_t buf[32];
+    uint8_t buf[512];
     uint32_t plen;
     FILE *f;
 
@@ -100,28 +124,36 @@ int download(char *fname, uint32_t addr, uint32_t len)
         return -1;
     }
 
-    buf[0] = 0xC1; // send EEPROM_READ command
+    buf[0] = 0xC1; // send SD_READ command
     write_ser(buf, 1);
     write_ser((uint8_t*)&addr, 4);
     write_ser((uint8_t*)&len, 4);
 
     while (len) {
-        if (len > 32) {
-            plen = 32;
+        int r, x;
+        printf("Read len remaining: %8u\r", len); fflush(stdout);
+        if (len > sizeof(buf)) {
+            plen = sizeof(buf);
         } else {
             plen = len;
         }
-        if (read(fd, buf, plen) != plen) {
-            printf("Could not read EEPROM buffer\n");
-            fclose(f);
-            return -1;
+        for (x = 0; x < 512; x += 32) {
+            r = read_ser(buf + x, 32);
+            if (r == 0) {
+                fwrite(buf + x, 1, 32, f);
+                buf[0] = 0x55;
+                write_ser(buf, 1);
+            } else {
+                printf("Failed to read sector chunk: %d\n", r);
+                exit(-1);
+            }
         }
-        fwrite(buf, 1, plen, f);
         len -= plen;
     }
     fclose(f);
 
-    if (read(fd, buf, 1) != 1 || buf[0] != 0xC1) {
+    buf[0] = 0;
+    if (read_ser(buf, 1) != 0 || buf[0] != 0xC1) {
         printf("Did not receive acknowledgement or correct byte (%02x) back...\n", buf[0]);
         return -1;
     }

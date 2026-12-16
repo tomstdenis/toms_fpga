@@ -104,58 +104,64 @@ void prog_mode(void)
 			case 0x1B: // (ESC) exit program mode
 				Serial.write(ch);
 				goto resume;
-			case 0xC0: // EEPROM write
+			case 0xC0: // SD write
 				read_ser_bytes((uint8_t*)&addr, 4);
 				read_ser_bytes((uint8_t*)&len, 4);
+				len &= ~0x1FFUL;
 				while (len) {
-					uint32_t plen = len;
+					uint32_t plen;
 
-					// program chunks of 32 bytes
-					if (plen > 32) {
-						plen = 32;
-					}
-
-					Serial1.print("EROM wr: addr:0x");
+					Serial1.print("SD wr: addr:0x");
 					Serial1.print(addr, HEX);
 					Serial1.print(", left == ");
 					Serial1.print(len, DEC);
 					Serial1.print("   \r");
 
 					// read programming data
-					read_ser_bytes(buf, plen);
+					read_ser_bytes(buf, 512);
 
 					// read flash first to see if it needs programming
-					flash_read_block(addr, buf+32, plen);
-					if (memcmp(buf, buf+32, plen)) {
+					sd_read_sector(addr>>9, buf+512);
+//					flash_read_block(addr, buf+32, plen);
+					if (memcmp(buf, buf+512, 512)) {
 						// only program flash if it differs
-						flash_program_page(addr, buf, plen);
+//						flash_program_page(addr, buf, plen);
+						sd_write_sector(addr>>9, buf);
 					}
-					addr += plen;
-					len  -= plen;
+					addr += 512;
+					len  -= 512;
+					Serial.write(0xAA);
 				}
+				Serial1.println("\n\rSD Write Done\r\n");
 				Serial.write(0xC0);
 				break;
-			case 0xC1: // EEPROM read
+			case 0xC1: // SD read
 				read_ser_bytes((uint8_t*)&addr, 4);
 				read_ser_bytes((uint8_t*)&len, 4);
+				len &= ~0x1FFUL;  // multiple of 512 bytes
 				while (len) {
-					uint32_t plen = len;
-					if (plen > 32) {
-						plen = 32;
-					}
+					uint32_t plen;
 
-					Serial1.print("EROM rd: addr:0x");
+					Serial1.print("SD rd: addr:0x");
 					Serial1.print(addr, HEX);
 					Serial1.print(", left == ");
 					Serial1.print(len, DEC);
 					Serial1.print("   \r");
 
-					flash_read_block(addr, buf, plen);
-					write_ser_bytes(buf, plen);
-					addr += plen;
-					len  -= plen;
+					sd_read_sector(addr>>9, buf);
+					for (plen = 0; plen < 512; plen += 32) {
+						write_ser_bytes(buf + plen, 32);
+						read_ser_bytes(buf, 1);
+						if (buf[0] != 0x55) {
+							Serial1.println("\n\rDid not get READ ACK\r\n");
+							break;
+						}
+					}
+					addr += 512;
+					len  -= 512;
 				}
 				Serial.write(0xC1);
+				Serial1.println("\n\rSD Read Done\r\n");
 				break;
 		}
 	}
@@ -164,7 +170,7 @@ resume:
 	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2J");
 #if defined(BOARD_APPLE1) || defined(BOARD_APPLE2)
 	for (addr = 0; addr < 0x10000; addr += 32) {
-		flash_read_block(addr, buf, 32);
+//		flash_read_block(addr, buf, 32);
 		mem_write_block(addr, 32, buf);
 	}
 #endif
@@ -187,6 +193,8 @@ void setup(void)
 	
 	// init platform
 	platform_init();
+
+	Serial1.print("sd_card_active: "); Serial1.println(sd_card_active, DEC);
 
 	// default bring up into programming mode
 	prog_mode();

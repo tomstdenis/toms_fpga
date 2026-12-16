@@ -137,15 +137,7 @@ enum mem_pages_t {
 #define LC_E000_BANK_BUF    MEM_PAGE_TO_OFFSET(MEM_PAGE_E000_BANK_0)
 #endif
 
-// FLASH subsystem (1MBit)
-#define FLASH_SAVE_SPOT 0x10000 // last 68K of the flash
 #endif
-
-void flash_init(void);
-void flash_erase_sector(uint32_t addr);
-void flash_program_page(uint32_t addr, uint8_t *src, uint16_t len);
-void flash_read_block(uint32_t addr, uint8_t *dst, uint16_t len);
-void flash_stream_to_sram(uint32_t flash_addr, uint32_t mem_addr, uint32_t len);
 
 // CACHE subsystem
 
@@ -213,7 +205,8 @@ extern uint32_t display_micros;
 // SD subsystem
 void sd_init_card(void);
 void sd_read_sector(uint32_t sector, uint8_t *buf);
-extern int sd_card_active;
+void sd_write_sector(uint32_t sector, uint8_t *buf);
+extern uint8_t sd_card_active;
 
 #ifdef BOARD_APPLE2
 void display_apple2_init(void);
@@ -281,7 +274,6 @@ void apple2_dsk_switch(uint16_t disk);
 #include "01_cache.h"
 #include "01_cpu.h"
 #include "01_display.h"
-#include "01_flash.h"
 #include "01_mem.h"
 #include "01_platform.h"
 #include "01_sd.h"

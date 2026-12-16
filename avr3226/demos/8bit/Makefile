@@ -1,8 +1,8 @@
 BOARD = --board-options clock=20extclock --board-options chip=3226
 FQBN = --fqbn megaTinyCore:megaavr:atxy6
 BUILDFLAGS = -I./ ${CFLAGS}
-PORT = /dev/ttyUSB2
-DEVICEPORT = /dev/ttyUSB3
+PORT = /dev/ttyUSB0
+DEVICEPORT = /dev/ttyUSB1
 
 pcdemo: ../cc65/bin/cl65 pcdemo.pc
 	make -C roms

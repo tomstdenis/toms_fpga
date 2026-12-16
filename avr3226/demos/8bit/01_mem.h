@@ -221,48 +221,8 @@ void sram_write(int cs_pin, uint32_t address, const uint8_t *src, uint16_t len)
   spi_mem_end_trans(cs_pin);
 }
 
-// 23CSM01 EEPROM
-// Wait for Write-in-progress
-void eeprom_wait_wip(int cs_pin)
-{
-  // wait while writing
-  uint8_t status;
-  do {
-    status = spi_mem_single_cmd(cs_pin, 0x05); // RDSR read status reg
-  } while (status & 1);
-}
-
-// Write page size, match the IC you use (mine uses 256 byte pages)
-#define EEPROM_PAGE 256
-
-// Write from CPU memory to EEPROM memory across page boundaries
-void eeprom_write(int cs_pin, uint32_t address, const uint8_t *src, uint16_t len)
-{
-  eeprom_wait_wip(cs_pin);
-
-  while (len > 0) {
-    uint16_t page_offset = (address & (EEPROM_PAGE - 1));
-    uint16_t page_space  = (EEPROM_PAGE - page_offset);
-    uint16_t plen        = (len < page_space) ? len : page_space;
-
-    // Enable write latch
-    spi_mem_single_pulse(cs_pin, 0x06); // WREN
-
-    // Write up to the end of the current EEPROM page
-    sram_write(cs_pin, address, src, plen);
-
-    // Wait for EEPROM to commit page to non-volatile memory
-    eeprom_wait_wip(cs_pin);
-
-    address += plen;
-    src     += plen;
-    len     -= plen;
-  }
-}
-
 // pins on an attiny3226
 #define SRAM_CS_PIN      0 // PA4
-#define EEPROM_CS_PIN   13 // PC3
 
 int mem_init(void)
 {
@@ -314,30 +274,6 @@ void mem_write_byte(uint32_t addr, uint8_t val)
 void mem_write_word(uint32_t addr, uint16_t val)
 {
 	mem_write_block(addr, 2, (uint8_t*)&val);
-}
-
-void flash_init(void)
-{
-	// set CS pin high as it's active low
-	pinMode(EEPROM_CS_PIN, OUTPUT);
-	digitalWrite(EEPROM_CS_PIN, HIGH);
-}
-
-// address of sector to erase addr[11:0] should be zero
-void flash_erase_sector(uint32_t addr)
-{
-	// eeprom doesn't need erase 
-}
-
-// program upto page len of bytes ... (256 bytes in my case), addr[7:0] should be zero
-void flash_program_page(uint32_t addr, uint8_t *src, uint16_t len)
-{
-	eeprom_write(EEPROM_CS_PIN, addr, src, len);
-}
-
-void flash_read_block(uint32_t addr, uint8_t *dst, uint16_t len)
-{	
-	eeprom_read(EEPROM_CS_PIN, addr, dst, len);
 }
 
 #endif
