@@ -23,6 +23,7 @@ void apple2_langcard_latch_access(uint8_t addr, uint8_t wr_en)
 {
 	// the latches are aliased so this reduces them to the truth
 	uint8_t filtered = (addr & 3) | (addr & 8);
+	//Serial.print("lc latch: addr="); Serial.println(addr, HEX);
 
 	if (wr_en) {
 		// writes disable write mode

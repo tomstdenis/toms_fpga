@@ -26,7 +26,10 @@ prep_apple2: prep_zero
 prep_apple2_disk: prep_zero
 	make -C tools
 	tools/loader ${DEVICEPORT} upload 0xD000 roms/apple2plus_basic_monitor_d000_ffff.bin
-	tools/loader ${DEVICEPORT} upload 0xC600 roms/apple_disk_ii_16_sector.bin
+	cp roms/apple_disk_ii_16_sector.bin tmp.bin
+	truncate --size 512 tmp.bin
+	tools/loader ${DEVICEPORT} upload 0xC600 tmp.bin
+	rm -f tmp.bin
 
 avrapp: ../cc65/bin/cl65 8bit.ino
 	arduino-cli compile -v ${FQBN} ${BOARD} --build-property build.extra_flags="${BUILDFLAGS}" -e

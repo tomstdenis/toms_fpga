@@ -1,14 +1,6 @@
 #if !defined(TOP_H) && defined(ENABLE)
 #define TOP_H
 
-#ifndef HOSTPC
-// defines, etc for the Arduino build
-#define PIN_SRAM_CS  3 // PA7
-#define PIN_FLASH_CS 2 // PA6
-#define PIN_SPI2_CS  1 // PA5
-
-#endif
-
 #include <stdint.h>
 #include <string.h>
 
@@ -16,7 +8,7 @@
 //#define TRACE
 
 // disable cache (makes entire region non-cacheable)
-//#define DISABLE_CACHE
+// #define DISABLE_CACHE
 
 //Board we're doing
 //#define BOARD_APPLE1
@@ -158,8 +150,8 @@ enum mem_pages_t {
 // it might be a good idea to have it mostly cached.  So we can use 1.5KB
 // as a good starting point
 
-#define CACHE_LINE_BITS  6 // log2() of cache line size
-#define CACHE_LINES      24
+#define CACHE_LINE_BITS  5 // log2() of cache line size
+#define CACHE_LINES      32
 #define CACHE_LINE_BYTES (1<<CACHE_LINE_BITS)
 #define CACHE_SIZE (CACHE_LINES*(1<<CACHE_LINE_BITS))
 

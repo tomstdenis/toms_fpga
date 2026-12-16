@@ -8,17 +8,23 @@ struct {
             sector,             // which sector  are we on
             last_phase,         // last phase that was switched on
             restart_read;       // Does the next read need to restart because we moved tracks?
-    uint16_t
+    uint32_t
             sector_offset;      // where in the sector are we (out of 512)
     uint32_t
             disk_sector_start;  // where does the disk start on the SD card
 } apple2_dsk = { 0 };
 
+#ifdef HOSTPC
+#define SD_DSK_START_SECTOR 0
+#else
+#define SD_DSK_START_SECTOR (0x10000UL>>9)                // DSK images start after the ROM
+#endif
+
 void apple2_dsk_switch(uint16_t disk)
 {
     memset(&apple2_dsk, 0, sizeof apple2_dsk);
     apple2_dsk.restart_read      = 1;
-    apple2_dsk.disk_sector_start = (uint32_t)disk * 560;  // # of sectors per disk image
+    apple2_dsk.disk_sector_start = SD_DSK_START_SECTOR + (uint32_t)disk * 560;  // # of sectors per disk image
 #if defined(HOSTPC) && defined(TRACE)
     fprintf(logfile, "Changed disk to %d, sector start == %u\n", disk, apple2_dsk.disk_sector_start);
 #endif    
@@ -59,7 +65,9 @@ void apple2_dsk_phase(uint16_t phase)
 
 uint8_t apple2_dsk_next_byte(void)
 {
+    uint8_t ch;
     if (apple2_dsk.sector_offset == 512 || apple2_dsk.restart_read) {
+        //uint8_t buf[512];
         uint8_t *buf;
         if (!apple2_dsk.restart_read) {
             // we hit the end of a sector
@@ -80,6 +88,7 @@ uint8_t apple2_dsk_next_byte(void)
         cache_init();
     }
     // return the sector byte from SRAM
+    ch = mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset++);
 #ifdef TRACE
     #if defined(HOSTPC)
             fprintf(logfile, "DSK: read from track = %u, sector = %u, off = %u, byte == 0x%02x\n", apple2_dsk.htrack >> 1, apple2_dsk.sector, apple2_dsk.sector_offset, mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset));
@@ -89,10 +98,12 @@ uint8_t apple2_dsk_next_byte(void)
         Serial.print(", sector = ");
         Serial.print(apple2_dsk.sector, DEC);
         Serial.print(", sectoroff = ");
-        Serial.println(apple2_dsk.sector_offset, DEC);
+        Serial.print(apple2_dsk.sector_offset, DEC);
+        Serial.print(", byte = ");
+        Serial.println(ch, HEX);
     #endif
 #endif
-    return mem_read_byte(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK) + apple2_dsk.sector_offset++);
+    return ch;
 }
 
 uint8_t read_apple2_dsk(cache_addr_t addr) {
@@ -126,7 +137,7 @@ void write_apple2_dsk(cache_addr_t addr, uint8_t data)
         case 4:
         case 5:
         case 6:
-        case 7: apple2_dsk_phase(addr);
+        case 7: apple2_dsk_phase((addr - APPLE2_DSK_BASE) & 0xF);
     }
 }
 

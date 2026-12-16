@@ -17,7 +17,7 @@ screen_ptr = $FB     ; Uses $FB (low byte) and $FC (high byte)
 .segment "CODE"
 
 _start:
-;    .byte 1             ; insert this for a bootable disk
+    .byte 1             ; insert this for a bootable disk
     cld                  ; CRITICAL: Ensure decimal mode is cleared for true binary ADC
 
     ; 1. Initialize Display Modes via Soft Switches

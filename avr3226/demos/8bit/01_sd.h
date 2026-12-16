@@ -54,7 +54,9 @@ static uint8_t spi_transfer(uint8_t mosi_byte, uint8_t cs_start, uint8_t cs_end,
 	
   digitalWrite(cs_sel, cs_start);
   v = SPI.transfer(mosi_byte);
-  digitalWrite(cs_sel, cs_end);
+  if (cs_start != cs_end) {
+    digitalWrite(cs_sel, cs_end);
+  }
   return v;
 }
 
@@ -77,7 +79,6 @@ static uint32_t sd_cmd(uint8_t cs_sel, uint8_t cmd, uint32_t param, uint8_t crc)
 	
 	// try to read R1 byte
 	for (tries = 0; tries < 1024; tries++) {
-		
 		r1 = spi_transfer(0xFF, 0, 0, cs_sel);
 		if (!(r1 & 0x80)) {
 			return r1 & 0xFF;
@@ -87,12 +88,11 @@ static uint32_t sd_cmd(uint8_t cs_sel, uint8_t cmd, uint32_t param, uint8_t crc)
 }
 
 // read a block, when called we're expecting a read token 0xFE coming up at some point
-static int sd_read_block(uint8_t cs_sel, uint8_t *dst, unsigned len)
+static int sd_read_block(uint8_t cs_sel, uint8_t *dst, uint16_t len)
 {
-	unsigned x, t;
+	uint16_t x, t;
 	
-	for (x = 0; x < 8192; x++) {
-		
+	for (x = 0; x < 16384; x++) {
 		t = spi_transfer(0xFF, 0, 0, cs_sel);
 		if (t == 0xFE) {
 			// ready
@@ -266,6 +266,7 @@ void sd_init_card(void)
 void sd_read_sector(uint32_t sector, uint8_t *buf)
 {
     if (sd_is_init) {
+        //Serial.print("DSK: read sector: "); Serial.println(sector, DEC);
         sd_sector_op(SD_PIN, sector, buf, 0);
     }
 }
@@ -273,6 +274,7 @@ void sd_read_sector(uint32_t sector, uint8_t *buf)
 void sd_write_sector(uint32_t sector, uint8_t *buf)
 {
     if (sd_is_init) {
+        //Serial.print("DSK: write sector: "); Serial.println(sector, DEC);
         sd_sector_op(SD_PIN, sector, buf, 1);
     }
 }

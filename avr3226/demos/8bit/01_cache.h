@@ -124,7 +124,6 @@ void cache_init(void)
 	// always read something so the 0'th cache line is valid
 	tag0 = INVALID_TAG;
 	tag1 = INVALID_TAG;
-	cache_read_byte(0);
 }
 
 // move the y'th entry of the cache_map to the 0'th entry and shift everything else up

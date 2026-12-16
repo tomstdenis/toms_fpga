@@ -1,6 +1,7 @@
 // Configuration
 #define CACHE_STATS			// Collect cache stats and display all stats
 #define BENCHMARK			// Enable micros() timing of the CPU and display emulation
+//#define TRACE 
 
 #define BOARD_APPLE2		// Enable Apple 2 board emulation
 //#define BOARD_RISCV
@@ -122,10 +123,8 @@ void prog_mode(void)
 
 					// read flash first to see if it needs programming
 					sd_read_sector(addr>>9, buf+512);
-//					flash_read_block(addr, buf+32, plen);
 					if (memcmp(buf, buf+512, 512)) {
 						// only program flash if it differs
-//						flash_program_page(addr, buf, plen);
 						sd_write_sector(addr>>9, buf);
 					}
 					addr += 512;
@@ -196,6 +195,79 @@ void setup(void)
 
 	// print out SD status
 	Serial1.print("sd_card_active: "); Serial1.println(sd_card_active, DEC);
+
+// API TESTs
+#if 0
+	{
+		uint8_t buf[512];
+		uint32_t x, y;
+
+		// Test #1: simple mem write/read 
+		Serial1.println("Test #1: mem_write_byte/mem_read_byte");
+
+		// use mem_write_byte to fill memory
+		for (x = 0; x < 0x40000; x++) {
+			mem_write_byte(x, x >= 0x20000 ? 2 : 1);
+		}
+
+		// use mem_read_byte to verify it
+		for (x = 0; x < 0x40000; x++) {
+			buf[0] = (x < 0x20000) ? 1 : 2;
+			if ((buf[1] = mem_read_byte(x)) != buf[0]) {
+				Serial1.println("mem_write_byte failed at addr: ");
+				Serial1.print(x, HEX);
+				Serial1.print(" read value: ");
+				Serial1.println(buf[1], HEX);
+				for (;;);
+			}
+		}
+
+		// Test #2: Should be able to cache_read_byte() it too
+		Serial1.println("Test #2: cache_write_byte/cache_read_byte");
+
+		// use mem_write_byte to fill memory (can only write 64KB address range)
+		// in apple2 >= 0xC000 is latches/ROMS
+		for (x = 0; x < 0xC000; x++) {
+			cache_write_byte(x, (x >> 8) & 255);
+		}
+
+		// use mem_read_byte to verify it
+		for (x = 0; x < 0xC000; x++) {
+			buf[0] = (x >> 8) & 0xFF;
+			if ((buf[1] = cache_read_byte(x)) != buf[0]) {
+				Serial1.println("cache_write_byte failed at addr: ");
+				Serial1.print(x, HEX);
+				Serial1.print(" read value: ");
+				Serial1.println(buf[1], HEX);
+				for (;;);
+			}
+		}
+
+		// Test #3 Copy first 16 sectors 
+		Serial1.println("Test #3: SD read/compare");
+
+		for (x = 0; x < 16; x++) {
+			uint8_t *tmp = cache_reuse();
+			sd_read_sector(x, tmp); // copy over where the cache would be
+			memcpy(buf, tmp, 512);
+			cache_init();
+			// copy past the zero buffer...
+			for (y = 0; y < 512; y++) { cache_write_byte(256 + y, buf[y]); };
+			cache_reuse();
+			cache_init();
+			for (y = 0; y < 512; y++) {
+				if (cache_read_byte(256 + y) != buf[y]) {
+					Serial1.print("failed at sec/addr: ");
+					Serial1.print(x, DEC);
+					Serial1.print(" ");
+					Serial1.println(y, DEC);
+					for (;;);
+				}
+			}
+
+		}
+	}
+#endif
 
 	// Quick simple SRAM test
 	{ 

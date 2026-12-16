@@ -375,7 +375,6 @@ void step_6502(uint16_t steps)
 	#ifdef TRACE
 		trace_6502();
 	#endif
-
 		opcode = cache_read_byte(cpu6502.regPC++);
 
 		switch (opcode) {

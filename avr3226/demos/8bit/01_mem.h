@@ -94,7 +94,7 @@ void mem_memcpy(uint32_t src, uint32_t dst, uint16_t len)
 
 #ifdef HOSTPC
 
-static uint8_t mem[512UL*1024UL]; // 512KiB
+static uint8_t mem[256UL*1024UL]; // 256KiB
 
 void mem_init_remaps(void)
 {
@@ -179,25 +179,6 @@ void spi_mem_start_cmd(int cs_pin, uint32_t address, uint8_t cmd)
   SPI.transfer(address&0xFF);
 }
 
-// send single byte command
-void spi_mem_single_pulse(int cs_pin, uint8_t cmd)
-{
-  spi_mem_start_trans(cs_pin);
-  SPI.transfer(cmd); // WREN write enable
-  spi_mem_end_trans(cs_pin);
-}
-
-// send a single byte command and return the next byte read
-uint8_t spi_mem_single_cmd(int cs_pin, uint8_t cmd)
-{
-  uint8_t res;
-  spi_mem_start_trans(cs_pin);
-  SPI.transfer(cmd); // WREN write enable
-  res = SPI.transfer(0xFF);
-  spi_mem_end_trans(cs_pin);
-  return res;
-}
-
 // also works as eeprom_read()
 // 23A1024 SRAM
 // read a block of memory into CPU memory
@@ -209,7 +190,6 @@ void sram_read(int cs_pin, uint32_t address, uint8_t *dst, uint16_t len)
   }
   spi_mem_end_trans(cs_pin);
 }
-#define eeprom_read sram_read
 
 // write CPU memory out to SPI SRAM memory 
 void sram_write(int cs_pin, uint32_t address, const uint8_t *src, uint16_t len)
@@ -225,10 +205,14 @@ void sram_write(int cs_pin, uint32_t address, const uint8_t *src, uint16_t len)
 #define SRAM0_CS_PIN      13 // PC3
 #define SRAM1_CS_PIN      0  // PA4
 
+void mem_init_remaps(void)
+{
+	memset(mem_remaps, 0, sizeof mem_remaps);
+}
+
 int mem_init(void)
 {
-	// clear the remapping table
-	memset(mem_remaps, 0, sizeof mem_remaps);
+	mem_init_remaps();
 
 	// set CS pins high
 	pinMode(SRAM0_CS_PIN, OUTPUT);

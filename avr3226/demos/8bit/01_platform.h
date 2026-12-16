@@ -42,10 +42,10 @@ void platform_init()
 #endif
 
 	mem_init();
+	sd_init_card();
 	cache_init();
 	display_init();
 	cpu_init();
-	sd_init_card();
 	if (sd_card_active) {
 #ifdef BOARD_APPLE2
 		apple2_dsk_switch(0);
