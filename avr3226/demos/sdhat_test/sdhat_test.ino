@@ -235,7 +235,7 @@ void setup() {
   int r;
   SPI.swap(1);
   SPI.begin();
-  Serial.begin(230400);
+  Serial.begin(9600);
   pinMode(SD_PIN, OUTPUT);
   digitalWrite(SD_PIN, HIGH);
 

@@ -104,9 +104,9 @@ void eeprom_write(int cs_pin, uint32_t address, const uint8_t *src, uint16_t len
   }
 }
 
-#if 0
+#if 1
 #define CS_PIN 0
-#define STRIDE 32
+#define STRIDE 64
 #define test_write sram_write
 #define test_read  sram_read
 #else
@@ -135,10 +135,6 @@ uint8_t buf[STRIDE], buf2[STRIDE];
 void setup() {
   uint32_t x, y, m;
 
-  // set CS pin high
-  pinMode(CS_PIN, OUTPUT);
-  digitalWrite(CS_PIN, HIGH);
-
   // enable 2nd serial to test voltage divider 
   Serial1.begin(230400, SERIAL_8N1 | SERIAL_TX_ONLY);
 
@@ -146,17 +142,30 @@ void setup() {
   SPI.swap(1);
   SPI.begin();
 
+  pinMode(0, OUTPUT);
+  digitalWrite(0, HIGH);
+  pinMode(1, OUTPUT);
+  digitalWrite(1, HIGH);
+  pinMode(13, OUTPUT);
+  digitalWrite(13, HIGH);
+
+  // set CS pin high
+  pinMode(CS_PIN, OUTPUT);
+  digitalWrite(CS_PIN, HIGH);
+  delay(100);
+
   Serial.println();
   Serial.print("Using EXT clock: ");
   Serial.println(is_using_external_clock() ? "true" : "false");
 
   // fill buffer
   for (x = 0; x < STRIDE; x++) {
-    buf[x] = x + 1;
+    buf[x] = x;
   }
   // write it to sram
   m = micros();
-  test_write(CS_PIN, 0x1200, buf, STRIDE);
+  test_write(CS_PIN, 0x1200, buf, STRIDE/2);
+  test_write(CS_PIN, 0x1200+(STRIDE/2), buf+(STRIDE/2), STRIDE/2);
   m = micros() - m;
   sprintf(buf2, "\n\rWrote %d bytes in %d us\n\r", STRIDE, m);
   Serial.write(buf2, strlen(buf2));
@@ -181,7 +190,7 @@ void setup() {
 
   // run abuse test on this 1Mbit part
   for (y = 0; y < STRIDE; y++) {
-    buf[y] = 0;
+    buf[y] = y;
   }
   for (;;) {
     Serial.print("Writing out 128KB of 0x");
