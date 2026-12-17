@@ -1,0 +1,10 @@
+This SD hat has been tested and verified to work with the avr3226 main board.  It uses SPI
+in the ALT locations and it's CS pin is PA5.  The MISO buffer is OE'd off the PA5 pin so it
+will not fight other SPI devices when not selected.
+
+1, MCP1700T-3302E/TT LDO LIN REG
+1, 10k 1206 RES
+3, 100nF 1206 X7R CAP
+1, 22uF 1206 X5R CAP
+4, 74LVC1G125GW,125, SOT23-5 BUF DRV
+1, MSD-1-A MICRO SD SOCKET
