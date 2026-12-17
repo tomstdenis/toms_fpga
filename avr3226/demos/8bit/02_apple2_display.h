@@ -305,8 +305,9 @@ static void setInverseOptimized(bool enable) {
 static void draw_text_rows(uint8_t start_y, uint8_t end_y, uint8_t force) {
     uint8_t first = 1;
     for (uint8_t y = start_y; y < end_y; y++) {
-        uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
-        uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+        uint32_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
+        uint32_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+
         uint8_t shadow[40], real[40], delta = 0, s = 1;
 
         if (!force && !apple2_display_dirty_matrix[y]) continue;
@@ -371,8 +372,8 @@ void display_apple2_draw(void) {
     } else {
         uint8_t max_y = (mode == 2) ? 20 : 24;
         for (uint8_t y = 0; y < max_y; y++) {
-            uint16_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
-            uint16_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
+            uint32_t row_addr = apple2_textmode_addr + ((y & 7) << 7) + ((uint8_t)(y >> 3) * 40);
+            uint32_t sh_addr  = SHADOW_TEXT_BUF + (row_addr - apple2_textmode_addr);
             uint8_t shadow[40], real[40], delta = 0, s = 1;
 
             if (!force && !apple2_display_dirty_matrix[y]) continue;

@@ -153,15 +153,10 @@ static void cache_evict(uint8_t y)
 {
 	LOG("cache_evict: %d\n", y);
 	if ((cache_lines[y].tag & 3) == 3) { // is it valid and dirty?
+		//Serial.print("Flushing cache line=="); Serial.print(y, DEC); Serial.print(", tag=="); Serial.print(cache_lines[y].tag, HEX); Serial.print(", addr="); Serial.println(cache_lines[y].tag & ~((1U << CACHE_LINE_BITS) - 1), HEX);
 		// evict
 		cache_lines[y].tag &= ~2U; // clear dirty bit
-#ifdef USE32BIT
-		if ((cache_lines[y].tag & ~((1U << CACHE_LINE_BITS) - 1)) < SPI_SRAM_TOP) {
-			mem_write_block(cache_lines[y].tag & ~((1U << CACHE_LINE_BITS) - 1), CACHE_LINE_BYTES, &cache_lines[y].cache[0]);
-		}
-#else
 		mem_write_block(cache_lines[y].tag & ~((1U << CACHE_LINE_BITS) - 1), CACHE_LINE_BYTES, &cache_lines[y].cache[0]);
-#endif
 	}
 }
 
@@ -169,16 +164,9 @@ static void cache_evict(uint8_t y)
 static void cache_fill(cache_addr_t addr, uint8_t y)
 {
 	LOG("cache_fill: %04x, %d\n", addr, y);
+	//Serial.print("Filling address cache line=="); Serial.print(y, DEC); Serial.print(", addr=="); Serial.println(addr, HEX);
 	cache_lines[y].tag = (addr & ~((1U << CACHE_LINE_BITS) - 1)) | 1; // tag + valid
-#ifdef USE32BIT
-	if ((cache_lines[y].tag & ~((1U << CACHE_LINE_BITS) - 1)) >= SPI_SRAM_TOP) {
-		flash_read_block((addr & ~((1U << CACHE_LINE_BITS) - 1)) - SPI_SRAM_TOP, &cache_lines[y].cache[0], CACHE_LINE_BYTES);
-	} else {
-		mem_read_block(addr & ~((1U << CACHE_LINE_BITS) - 1), CACHE_LINE_BYTES, &cache_lines[y].cache[0]);
-	}
-#else
 	mem_read_block(addr & ~((1U << CACHE_LINE_BITS) - 1), CACHE_LINE_BYTES, &cache_lines[y].cache[0]);
-#endif
 }
 
 #ifdef HOSTPC

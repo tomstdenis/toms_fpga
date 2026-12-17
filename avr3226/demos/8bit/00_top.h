@@ -119,7 +119,7 @@ enum mem_pages_t {
 };
 
 // convert a MEM_PAGE enum to a 32-bit address into the SPI SRAM
-#define MEM_PAGE_TO_OFFSET(x) ((uint32_t)(x) << 10UL)
+#define MEM_PAGE_TO_OFFSET(x) (((uint32_t)x) << 10UL)
 
 #ifdef BOARD_APPLE2
 #define SHADOW_TEXT_BUF     MEM_PAGE_TO_OFFSET(MEM_PAGE_SHADOW_TEXT)
@@ -152,8 +152,8 @@ enum mem_pages_t {
 
 #define CACHE_LINE_BITS  5 // log2() of cache line size
 #define CACHE_LINES      32
-#define CACHE_LINE_BYTES (1<<CACHE_LINE_BITS)
-#define CACHE_SIZE (CACHE_LINES*(1<<CACHE_LINE_BITS))
+#define CACHE_LINE_BYTES (1U<<CACHE_LINE_BITS)
+#define CACHE_SIZE (CACHE_LINES*(1U<<CACHE_LINE_BITS))
 
 // profiling
 #ifdef TRACE

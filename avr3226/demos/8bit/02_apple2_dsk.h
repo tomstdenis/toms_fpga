@@ -67,7 +67,6 @@ uint8_t apple2_dsk_next_byte(void)
 {
     uint8_t ch;
     if (apple2_dsk.sector_offset == 512 || apple2_dsk.restart_read) {
-        //uint8_t buf[512];
         uint8_t *buf;
         if (!apple2_dsk.restart_read) {
             // we hit the end of a sector
@@ -80,7 +79,7 @@ uint8_t apple2_dsk_next_byte(void)
         // read from disk_sector_start + (htrack/2) * 16 + sector
         sd_read_sector(
             apple2_dsk.disk_sector_start + 
-            16*(apple2_dsk.htrack >> 1) +
+            16U*(apple2_dsk.htrack >> 1) +
             apple2_dsk.sector, buf);
         // blast it out to SRAM at MEM_PAGE_APPLE2_DSK
         mem_write_block(MEM_PAGE_TO_OFFSET(MEM_PAGE_APPLE2_DSK), 512, buf);

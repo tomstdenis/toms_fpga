@@ -248,7 +248,9 @@ void mem_write_block(uint32_t addr, uint16_t len, uint8_t *src)
 	uint16_t plen = len;
 
 	// translate address to linear address
+//	Serial.print("Writing to VA: "); Serial.print(addr, HEX);
     addr = mem_translate(addr, 1);
+//	Serial.print(", PA: "); Serial.print(addr, HEX); Serial.print(", len == "); Serial.println(len, DEC);
     
 	if (addr < SPI_SRAM_TOP) {
 		// transaction starts in SRAM0
