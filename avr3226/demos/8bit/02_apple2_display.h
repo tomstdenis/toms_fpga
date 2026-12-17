@@ -210,44 +210,42 @@ static void setCursor(uint8_t x, uint8_t y) {
 
 #include <stdint.h>
 
-// Map Apple II Lo-Res colors (0..15) to VT100/ANSI SGR color codes.
-// Adjust these to match your Tang Nano 1K palette (e.g. 30-37 / 90-97 or 256-color indices).
 static const uint8_t apple_to_ansi_fg[16] = {
-    30, // 0: Black
-    31, // 1: Dark Red / Magenta
-    34, // 2: Dark Blue
-    95, // 3: Purple
-    32, // 4: Dark Green
-    90, // 5: Grey 1
-    94, // 6: Medium Blue
-    36, // 7: Light Blue (cyan)
-    33, // 8: Brown
-    91, // 9: Orange (bright red -> warm/orange on FPGA)
-    37, // 10: Grey 2
-    35, // 11: Pink (normal magenta)
-    92, // 12: Light Green
-    93, // 13: Yellow
-    96, // 14: Aqua
-    97  // 15: White
+    30, // 4'b0000 (0)
+    31, // 4'b0001 (1)
+    32, // 4'b0010 (2)
+    33, // 4'b0011 (3)
+    34, // 4'b0100 (4)
+    35, // 4'b0101 (5)
+    36, // 4'b0110 (6)
+    37, // 4'b0111 (7)
+    90, // 4'b1000 (8)
+    91, // 4'b1001 (9)
+    92, // 4'b1010 (10)
+    93, // 4'b1011 (11)
+    94, // 4'b1100 (12)
+    95, // 4'b1101 (13)
+    96, // 4'b1110 (14)
+    97  // 4'b1111 (15)
 };
 
 static const uint8_t apple_to_ansi_bg[16] = {
-    40,  // 0: Black
-    41,  // 1: Dark Red / Magenta
-    44,  // 2: Dark Blue
-    105, // 3: Purple
-    42,  // 4: Dark Green
-    100, // 5: Grey 1
-    104, // 6: Medium Blue
-    46,  // 7: Light Blue (cyan)
-    43,  // 8: Brown
-    101, // 9: Orange (bright red -> warm/orange on FPGA)
-    47,  // 10: Grey 2
-    45,  // 11: Pink (normal magenta)
-    102, // 12: Light Green
-    103, // 13: Yellow
-    106, // 14: Aqua
-    107  // 15: White
+    40,  // 4'b0000 (0)
+    41,  // 4'b0001 (1)
+    42,  // 4'b0010 (2)
+    43,  // 4'b0011 (3)
+    44,  // 4'b0100 (4)
+    45,  // 4'b0101 (5)
+    46,  // 4'b0110 (6)
+    47,  // 4'b0111 (7)
+    100, // 4'b1000 (8)
+    101, // 4'b1001 (9)
+    102, // 4'b1010 (10)
+    103, // 4'b1011 (11)
+    104, // 4'b1100 (12)
+    105, // 4'b1101 (13)
+    106, // 4'b1110 (14)
+    107  // 4'b1111 (15)
 };
 
 static inline void apple2_emit_half_bar_glyph(void) {
