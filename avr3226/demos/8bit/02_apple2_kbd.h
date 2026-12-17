@@ -3,10 +3,6 @@
 
 #ifdef APPLE2_KBD_BASE
 
-// Language Card bank switching flags
-uint8_t apple2_kbd_langcard_last_access = 0xF;	// which latch was accessed last
-uint8_t apple2_kbd_langcard_write_enabled = 0;	// are writes to D000.FFFF valid?
-
 // The KBD as used by Apple 2
 extern uint16_t apple2_textmode_addr;
 extern uint8_t apple2_textmode, apple2_mixedmode;
@@ -18,65 +14,119 @@ extern uint8_t apple2_textmode, apple2_mixedmode;
 #define LOG(...)
 #endif
 
-// handle accessing latch addr (e.g. $8x), with write enabled or read enable
-void apple2_langcard_latch_access(uint8_t addr, uint8_t wr_en)
+// Language Card & AUX memory latches
+uint8_t apple2_kbd_langcard_last_access = 0xF;	// which latch was accessed last
+uint8_t apple2_kbd_langcard_write_enabled = 0;	// are writes to D000.FFFF valid?
+uint8_t apple2_kbd_lc_bank_latch = 0x03;		// remembers last $C08x latch selector
+
+uint8_t apple2_aux_ramrd = 0;					// 0 = main ($C002), 1 = aux ($C003)
+uint8_t apple2_aux_ramwrt = 0;					// 0 = main ($C004), 1 = aux ($C005)
+uint8_t apple2_aux_altzp = 0;					// 0 = main ZP/LC ($C008), 1 = aux ZP/LC ($C009)
+
+// Save/restore $0000-$00FF ZP in internal RAM and remap $0100-$01FF stack in SRAM
+static void apple2_altzp_sync(uint8_t old_altzp, uint8_t new_altzp)
 {
-	// the latches are aliased so this reduces them to the truth
-	uint8_t filtered = (addr & 3) | (addr & 8);
-//	Serial.print("lc latch: addr="); Serial.println(addr, HEX);
-
-	if (wr_en) {
-		// writes disable write mode
-		apple2_kbd_langcard_last_access = 0xF;
+	if (old_altzp == new_altzp) {
+		return;
 	}
-	apple2_kbd_langcard_write_enabled = 0;
+	uint32_t old_base = old_altzp ? AUX_MEM_BUF : 0x0000UL;
+	uint32_t new_base = new_altzp ? AUX_MEM_BUF : 0x0000UL;
 
-	// invalidate cache
+	// Only 256 bytes in cpu6502_zero_page ($0000..$00FF)
+	mem_write_block(old_base, 0x0100, cpu6502_zero_page);
+	mem_read_block(new_base, 0x0100, cpu6502_zero_page);
+
+	// Remap stack page $0100..$01FF directly in SRAM
+	mem_remap(0x0100, 0x01FF, new_base + 0x0100UL, new_base + 0x0100UL);
+}
+
+// Rebuild all active RAM/AUX/LC mappings from current latch state
+void apple2_rebuild_mem_maps(void)
+{
+	uint32_t stk_main_aux = apple2_aux_altzp ? (AUX_MEM_BUF + 0x0100UL) : 0x0100UL;
+	uint32_t rd_main_aux  = apple2_aux_ramrd  ? (AUX_MEM_BUF + 0x0200UL) : 0x0200UL;
+	uint32_t wr_main_aux  = apple2_aux_ramwrt ? (AUX_MEM_BUF + 0x0200UL) : 0x0200UL;
+
+	uint32_t d000_ram = apple2_aux_altzp
+		? ((apple2_kbd_lc_bank_latch & 8) ? AUX_LC_D000_BANK1_BUF : AUX_LC_D000_BANK2_BUF)
+		: ((apple2_kbd_lc_bank_latch & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF);
+
+	uint32_t e000_ram = apple2_aux_altzp ? AUX_LC_E000_BANK_BUF : LC_E000_BANK_BUF;
+	uint32_t wr_d000  = apple2_kbd_langcard_write_enabled ? d000_ram : 0;
+	uint32_t wr_e000  = apple2_kbd_langcard_write_enabled ? e000_ram : 0;
+
 	cache_invalidate();
 
-	// delete all lang card related bank mappings
+	// Stack page $0100..$01FF follows ALTZP
+	mem_remap(0x0100, 0x01FF, stk_main_aux, stk_main_aux);
+
+	// Base $0200..$BFFF mapping (RAMRD / RAMWRT)
+	mem_remap(0x0200, 0xBFFF, rd_main_aux, wr_main_aux);
+
+	// Clear $D000..$FFFF before applying $C08x + ALTZP state
 	mem_remap(0xD000, 0xDFFF, 0, 0);
 	mem_remap(0xE000, 0xFFFF, 0, 0);
 
-	// remap based on addr
-	switch (addr & 3) {
+	switch (apple2_kbd_lc_bank_latch & 3) {
 		case 0: // READ=RAM, WRITE=OFF
-			// 0xD000 bounces depending on bit 4 of addr
-			mem_remap(0xD000, 0xDFFF, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF, 0);
-			// 0xE000 bank is constant
-			mem_remap(0xE000, 0xFFFF, LC_E000_BANK_BUF, 0);
+			mem_remap(0xD000, 0xDFFF, d000_ram, 0);
+			mem_remap(0xE000, 0xFFFF, e000_ram, 0);
 			break;
 		case 2: // READ=ROM, WRITE=OFF
-			// we already unmapped the banks
+			// leave unmapped so ROM is read and writes are ignored
 			break;
-		case 1: // READ=ROM, WRITE=ON (if read twice)
-			// 0xD000 bounces depending on bit 4 of addr
-			mem_remap(0xD000, 0xDFFF, 0xD000, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF);
-			// 0xE000 bank is constant
-			mem_remap(0xE000, 0xFFFF, 0xE000, LC_E000_BANK_BUF);
-			if (apple2_kbd_langcard_last_access == filtered) {
-				apple2_kbd_langcard_write_enabled = 1;
-			}
+		case 1: // READ=ROM, WRITE=ON (when write_enabled)
+			mem_remap(0xD000, 0xDFFF, 0xD000, wr_d000);
+			mem_remap(0xE000, 0xFFFF, 0xE000, wr_e000);
 			break;
-		case 3: // READ=RAM, WRITE=ON (if read twice)
-			// 0xD000 bounces depending on bit 4 of addr
-			mem_remap(0xD000, 0xDFFF, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF, (addr & 8) ? LC_D000_BANK1_BUF : LC_D000_BANK2_BUF);
-			// 0xE000 bank is constant
-			mem_remap(0xE000, 0xFFFF, LC_E000_BANK_BUF, LC_E000_BANK_BUF);
-			if (apple2_kbd_langcard_last_access == filtered) {
-				apple2_kbd_langcard_write_enabled = 1;
-			}
+		case 3: // READ=RAM, WRITE=ON (when write_enabled)
+			mem_remap(0xD000, 0xDFFF, d000_ram, wr_d000);
+			mem_remap(0xE000, 0xFFFF, e000_ram, wr_e000);
 			break;
 	}
+}
 
-	apple2_kbd_langcard_last_access = wr_en ? 0xF : filtered;
-	/*	
-	* **`0` (`$C080` / `$C088`)**: Read from **RAM**, writes **off** (write-protected).
-	* **`2` (`$C082` / `$C08A`)**: Read from **ROM**, writes **off** (write-protected).
-	* **`1` (`$C081` / `$C089`)**: Read from **ROM**, and a **2nd consecutive read** turns **on** writes to the RAM backing `$D000–$FFFF`.
-	* **`3` (`$C083` / `$C08B`)**: Read from **RAM**, and a **2nd consecutive read** turns **on** writes to the RAM backing `$D000–$FFFF`.
-	*/
+// Handle accessing LC latch addr ($80..$8F)
+void apple2_langcard_latch_access(uint8_t addr, uint8_t wr_en)
+{
+	uint8_t filtered = (addr & 3) | (addr & 8);
 
+	if (wr_en) {
+		apple2_kbd_langcard_last_access = 0xF;
+		apple2_kbd_langcard_write_enabled = 0;
+	} else {
+		uint8_t mode = addr & 3;
+		if (mode == 1 || mode == 3) {
+			if (apple2_kbd_langcard_last_access == filtered) {
+				apple2_kbd_langcard_write_enabled = 1;
+			}
+		} else {
+			apple2_kbd_langcard_write_enabled = 0;
+		}
+		apple2_kbd_langcard_last_access = filtered;
+	}
+
+	apple2_kbd_lc_bank_latch = addr;
+	apple2_rebuild_mem_maps();
+}
+
+// Handle $C002..$C009 AUX memory switches
+void apple2_aux_latch_access(uint8_t addr)
+{
+	uint8_t prev_altzp = apple2_aux_altzp;
+
+	switch (addr & 0xFF) {
+		case 0x02: apple2_aux_ramrd = 0; break; // RAMRD OFF (main)
+		case 0x03: apple2_aux_ramrd = 1; break; // RAMRD ON  (aux)
+		case 0x04: apple2_aux_ramwrt = 0; break; // RAMWRT OFF (main)
+		case 0x05: apple2_aux_ramwrt = 1; break; // RAMWRT ON  (aux)
+		case 0x08: apple2_aux_altzp = 0; break; // ALTZP OFF (main ZP/stack/LC)
+		case 0x09: apple2_aux_altzp = 1; break; // ALTZP ON  (aux ZP/stack/LC)
+		default: return;
+	}
+
+	apple2_altzp_sync(prev_altzp, apple2_aux_altzp);
+	apple2_rebuild_mem_maps();
 }
 
 #ifdef HOSTPC
@@ -116,7 +166,15 @@ uint8_t read_apple2_kbd(cache_addr_t addr) {
     switch (addr) { // Masking for 0xC0xx
         case 0x00: 
             return kbd_latch; // Bit 7 stays high until $C010 accessed
-        case 0x10: 
+		case 0x02:
+		case 0x03:
+		case 0x04:
+		case 0x05:
+		case 0x08:
+		case 0x09:
+			apple2_aux_latch_access(addr);
+			return 0; // (or break; in write_apple2_kbd)
+		case 0x10: 
             kbd_latch &= 0x7F; // Clear Bit 7 (The "Strobe")
             return 0x00;       // Data returned doesn't matter much
 		case 0x30: // SPK
