@@ -18,11 +18,13 @@ prep_zero:
 	rm -f zero
 
 #prep an Apple2 with just applesoft basic
+.PHONY: prep_apple2
 prep_apple2: prep_zero
 	make -C tools
 	tools/loader ${DEVICEPORT} upload 0xD000 roms/apple2plus_basic_monitor_d000_ffff.bin
 
 #prep an Apple2 with a disk controller in slot 6
+.PHONY: prep_apple2_disk
 prep_apple2_disk: prep_zero
 	make -C tools
 	tools/loader ${DEVICEPORT} upload 0xD000 roms/apple2plus_basic_monitor_d000_ffff.bin
@@ -30,6 +32,22 @@ prep_apple2_disk: prep_zero
 	truncate --size 512 tmp.bin
 	tools/loader ${DEVICEPORT} upload 0xC600 tmp.bin
 	rm -f tmp.bin
+
+#upload prodos
+.PHONY: prep_prodos
+prep_prodos:
+	make -C tools
+	python3 tools/dsk2img.py --skew dos disks/prodos_2.4.2.dsk disk.img
+	tools/loader ${DEVICEPORT} upload 0x10000 disk.img
+	rm -f disk.img
+
+.PHONY: prep_appledos
+prep_appledos:
+	make -C tools
+	python3 tools/dsk2img.py --skew dos disks/apple_dos_3.3.dsk disk.img
+	tools/loader ${DEVICEPORT} upload 0x10000 disk.img
+	rm -f disk.img
+
 
 avrapp: ../cc65/bin/cl65 8bit.ino
 	arduino-cli compile -v ${FQBN} ${BOARD} --build-property build.extra_flags="${BUILDFLAGS}" -e

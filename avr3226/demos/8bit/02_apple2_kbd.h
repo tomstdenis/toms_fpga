@@ -175,7 +175,7 @@ void write_apple2_kbd(cache_addr_t addr, uint8_t data)
 static uint8_t kbd_latch = 0x00; // Stores (ASCII | 0x80)
 
 void update_host_input() {
-	if (avr_kbd_ready()) {
+	if (!(kbd_latch & 0x80) && avr_kbd_ready()) {
 		uint8_t ch = avr_kbd_read();
 		if (ch >= 32) {
 			ch = toupper(ch);

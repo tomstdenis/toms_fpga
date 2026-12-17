@@ -179,9 +179,11 @@ void autotype(char *fname)
 
     f = fopen(fname, "rb");
     while (f && fread(&b, 1, 1, f) == 1) {
+        if (b == '\n') b = '\r';
         write(fd, &b, 1);
-        usleep(250 * 1000UL);
+        usleep(25 * 1000UL);
     }
+    usleep(1000UL * 1000UL);
     fclose(f);
 }
 
