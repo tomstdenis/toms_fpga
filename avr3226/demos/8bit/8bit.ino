@@ -210,7 +210,7 @@ void prog_mode(void)
 	}
 
 resume:
-	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2J");
+	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;34;40m\x1b[2J");
 #if defined(BOARD_APPLE1) || defined(BOARD_APPLE2)
 	for (addr = 0; addr < 0x10000; addr += 512) {
 		sd_read_sector(addr>>9, buf);
@@ -232,7 +232,7 @@ void setup(void)
 	Serial.begin(230400);
 	Serial1.begin(921600, SERIAL_8N1 | SERIAL_TX_ONLY);
 	// switch into 40x25 mode with no line wrapping
-	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2JTom's 8-bit emu: press ESC to boot");
+	Serial1.println("\x1b[252h\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;34;40m\x1b[2JTom's 8-bit emu: press ESC to boot");
 	
 	// init platform
 	platform_init();

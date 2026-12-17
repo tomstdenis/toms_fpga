@@ -29,7 +29,6 @@ module vt100
     parameter VT100_FREQ    = 27_000_000,    // default clock for a Tang Nano 1K
     parameter VT100_BAUD    = 230_400,       // default baud 230.4K
     parameter VT100_ECHO    = 0,             // disable echo by default
-    parameter VT100_APPLE_COLOR = 0,         // enable Apple ii color (ish) mode (paired with my emulator)
     parameter INDEX_BITS    = 11,            // How much BRAM to use 2^INDEX_BITS entries (entry is 16 or 8 bits depending on USE_COLOR)
     parameter USE_COLOR     = 1,             // enable color attributes (doubles the memory required)
     parameter DEF_X_DBL     = 0,             // default X doubling setting (non-doubled == 8 pixels wide)
@@ -184,6 +183,9 @@ module vt100
     reg [INDEX_BITS-1:0]  vt100_width;
     reg [INDEX_BITS-1:0]  vt100_height;
     reg [INDEX_BITS-1:0]  vt100_max_dim;
+
+    // color mode (0 == ANSI, 1 == APPLE)
+    reg vt100_colour_mode;
 
     // generate current row address 
     always @(*) begin
@@ -478,17 +480,19 @@ module vt100
                             104:                                                        // h (set mode bit)
                                 begin
                                     case (vt100_term[0])
-                                        7:  vt100_linewrap <= 1'b1;                    // linewrap
-                                        250:  txt_x_dbl    <= 1'b1;                    // enable X double
-                                        251:  txt_y_dbl    <= 1'b1;                    // enable Y double
+                                        7:   vt100_linewrap    <= 1'b1;                 // linewrap
+                                        250: txt_x_dbl         <= 1'b1;                 // enable X double
+                                        251: txt_y_dbl         <= 1'b1;                 // enable Y double
+                                        252: vt100_colour_mode <= 1'b1;
                                     endcase
                                 end
-                            108:                                                        // l (clear mode bit)
+                            108:                                                       // l (clear mode bit)
                                 begin
                                     case (vt100_term[0])
-                                        7:  vt100_linewrap <= 1'b0;                    // linewrap
-                                        250:  txt_x_dbl    <= 1'b0;                    // disable X double
-                                        251:  txt_y_dbl    <= 1'b0;                    // disable Y double
+                                        7:   vt100_linewrap    <= 1'b0;                // linewrap
+                                        250: txt_x_dbl         <= 1'b0;                // disable X double
+                                        251: txt_y_dbl         <= 1'b0;                // disable Y double
+                                        252: vt100_colour_mode <= 1'b0;                // reset to ANSI colour mode
                                     endcase
                                 end
                             109:                                                        // m (attributes)
@@ -588,6 +592,7 @@ module vt100
             vt100_sx         <= 0;
             vt100_sy         <= 0;
             vt100_colour     <= {1'b0, 1'b0, 3'b0, 3'b111};
+            vt100_colour_mode <= 1'b0;
             vt100_linewrap   <= 1'b0;
             vt100_fsm_state  <= vt100_state_idle; 
             vt100_i          <= 0;
@@ -627,7 +632,7 @@ module vt100
                 text_at = symbol_delay[7:6];
                 text_bg = symbol_delay[5:3];
                 text_fg = symbol_delay[2:0];
-                if (VT100_APPLE_COLOR == 1) begin
+                if (vt100_colour_mode == 1) begin
                     case ({text_at[text_out], text_out ? text_fg : text_bg})
                         4'd0:  begin vga_r = 4'h0; vga_g = 4'h0; vga_b = 4'h0; end // 0: Black
                         4'd1:  begin vga_r = 4'h4; vga_g = 4'h0; vga_b = 4'h0; end // 1: Dark red

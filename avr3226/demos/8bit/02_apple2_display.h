@@ -182,7 +182,7 @@ static uint8_t current_ansi_bg; // 255 = Force initial update
 static bool current_inverse;
 
 static void reset_state() {
-    DISPLAY_SERIAL.print("\x1b[32;40m");
+    DISPLAY_SERIAL.print("\x1b[34;40m");
     current_ansi_bg = 255;
     current_inverse = false;
 }
@@ -292,7 +292,7 @@ void apple2_emit_lrg_cell(uint8_t raw_byte) {
 
 static void setInverseOptimized(bool enable) {
     if (enable != current_inverse) {
-        DISPLAY_SERIAL.print(enable ? "\x1b[32;40;7m" : "\x1b[27;32;40m");
+        DISPLAY_SERIAL.print(enable ? "\x1b[34;40;7m" : "\x1b[27;34;40m");
         current_inverse = enable;
         // Resetting to normal text often clears color, force color update if needed
         if (!enable) current_ansi_bg = 255; 
@@ -331,7 +331,7 @@ static void draw_text_rows(uint8_t start_y, uint8_t end_y, uint8_t force) {
 
             if (first) {
                 first = 0;
-                DISPLAY_SERIAL.print("\x1b[32;40m");
+                DISPLAY_SERIAL.print("\x1b[34;40m");
             }
             setInverseOptimized(raw < 0x80);
             DISPLAY_SERIAL.write(visual);
