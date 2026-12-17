@@ -54,6 +54,7 @@ module top(
         .VT100_FREQ(27_000_000),
         .VT100_BAUD(921_600),
         .VT100_ECHO(0),
+        .VT100_APPLE_COLOR(1),
         .USE_COLOR(USE_COLOR),
         .INDEX_BITS(12 - USE_COLOR),
         .DEF_X_DBL(VT100_DEF_XDBL),

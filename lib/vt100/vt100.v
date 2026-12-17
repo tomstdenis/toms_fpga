@@ -29,6 +29,7 @@ module vt100
     parameter VT100_FREQ    = 27_000_000,    // default clock for a Tang Nano 1K
     parameter VT100_BAUD    = 230_400,       // default baud 230.4K
     parameter VT100_ECHO    = 0,             // disable echo by default
+    parameter VT100_APPLE_COLOR = 0,         // enable Apple ii color (ish) mode (paired with my emulator)
     parameter INDEX_BITS    = 11,            // How much BRAM to use 2^INDEX_BITS entries (entry is 16 or 8 bits depending on USE_COLOR)
     parameter USE_COLOR     = 1,             // enable color attributes (doubles the memory required)
     parameter DEF_X_DBL     = 0,             // default X doubling setting (non-doubled == 8 pixels wide)
@@ -626,26 +627,78 @@ module vt100
                 text_at = symbol_delay[7:6];
                 text_bg = symbol_delay[5:3];
                 text_fg = symbol_delay[2:0];
-                rgbon   = {text_at[text_out], 3'b111};
-
-                case (text_out ? text_fg : text_bg)
-                    0: // black
-                        {vga_r, vga_g, vga_b} = 12'b0000_0000_0000;
-                    1: // red
-                        {vga_r, vga_g, vga_b} = {rgbon, 4'b0000, 4'b0000};
-                    2: // green
-                        {vga_r, vga_g, vga_b} = {4'b0000, rgbon, 4'b0000};
-                    3: // yellow
-                        {vga_r, vga_g, vga_b} = {rgbon, rgbon, 4'b0000};
-                    4: // blue
-                        {vga_r, vga_g, vga_b} = {4'b0000, 4'b0000, rgbon};
-                    5: // magenta
-                        {vga_r, vga_g, vga_b} = {rgbon, 4'b0000, rgbon};
-                    6: // cyan
-                        {vga_r, vga_g, vga_b} = {4'b0000, rgbon, rgbon};
-                    7: // white
-                        {vga_r, vga_g, vga_b} = {rgbon, rgbon, rgbon};
-                endcase
+                if (VT100_APPLE_COLOR == 1) begin
+                    case ({text_at[text_out], text_out ? text_fg : text_bg})
+                        4'b0000: begin // 30: Black
+                            vga_r = 4'h0; vga_g = 4'h0; vga_b = 4'h0;
+                        end
+                        4'b0001: begin // 34: Dark Blue
+                            vga_r = 4'h0; vga_g = 4'h0; vga_b = 4'h9;
+                        end
+                        4'b0010: begin // 32: Dark Green
+                            vga_r = 4'h0; vga_g = 4'h9; vga_b = 4'h0;
+                        end
+                        4'b0011: begin // Normal Cyan (if reached)
+                            vga_r = 4'h0; vga_g = 4'h9; vga_b = 4'h9;
+                        end
+                        4'b0100: begin // Normal Red (if reached)
+                            vga_r = 4'h9; vga_g = 4'h0; vga_b = 4'h0;
+                        end
+                        4'b0101: begin // Normal Magenta (if reached)
+                            vga_r = 4'h9; vga_g = 4'h0; vga_b = 4'h9;
+                        end
+                        4'b0110: begin // 33: Brown (dimmer/warmer than bright yellow)
+                            vga_r = 4'h8; vga_g = 4'h5; vga_b = 4'h1;
+                        end
+                        4'b0111: begin // 10: Grey 2 (37)
+                            vga_r = 4'h9; vga_g = 4'h9; vga_b = 4'h9;
+                        end
+                        4'b1000: begin // 5: Grey 1 (90)
+                            vga_r = 4'h5; vga_g = 4'h5; vga_b = 4'h5;
+                        end
+                        4'b1001: begin // 6: Medium Blue (94)
+                            vga_r = 4'h2; vga_g = 4'h6; vga_b = 4'hf;
+                        end
+                        4'b1010: begin // 11/12: Pink / Light Green (92)
+                            vga_r = 4'h4; vga_g = 4'hf; vga_b = 4'h4;
+                        end
+                        4'b1011: begin // 7/14: Light Blue / Aqua (96)
+                            vga_r = 4'h4; vga_g = 4'hd; vga_b = 4'hf;
+                        end
+                        4'b1100: begin // 1: Magenta / Dark Red (91)
+                            vga_r = 4'hf; vga_g = 4'h2; vga_b = 4'h6;
+                        end
+                        4'b1101: begin // 3: Purple (95)
+                            vga_r = 4'hb; vga_g = 4'h4; vga_b = 4'hf;
+                        end
+                        4'b1110: begin // 9/13: Orange / Yellow (93)
+                            vga_r = 4'hf; vga_g = 4'hd; vga_b = 4'h2;
+                        end
+                        4'b1111: begin // 15: White (97)
+                            vga_r = 4'hf; vga_g = 4'hf; vga_b = 4'hf;
+                        end
+                    endcase
+                end else begin
+                    rgbon   = {text_at[text_out], 3'b111};
+                    case (text_out ? text_fg : text_bg)
+                        0: // black
+                            {vga_r, vga_g, vga_b} = 12'b0000_0000_0000;
+                        1: // red
+                            {vga_r, vga_g, vga_b} = {rgbon, 4'b0000, 4'b0000};
+                        2: // green
+                            {vga_r, vga_g, vga_b} = {4'b0000, rgbon, 4'b0000};
+                        3: // yellow
+                            {vga_r, vga_g, vga_b} = {rgbon, rgbon, 4'b0000};
+                        4: // blue
+                            {vga_r, vga_g, vga_b} = {4'b0000, 4'b0000, rgbon};
+                        5: // magenta
+                            {vga_r, vga_g, vga_b} = {rgbon, 4'b0000, rgbon};
+                        6: // cyan
+                            {vga_r, vga_g, vga_b} = {4'b0000, rgbon, rgbon};
+                        7: // white
+                            {vga_r, vga_g, vga_b} = {rgbon, rgbon, rgbon};
+                    endcase
+                end
             end else begin
                     vga_r = text_out ? 4'b1111: 4'b0000;
                     vga_g = vga_r;

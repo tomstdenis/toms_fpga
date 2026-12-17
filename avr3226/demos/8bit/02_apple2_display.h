@@ -214,37 +214,36 @@ static void setCursor(uint8_t x, uint8_t y) {
 // Adjust these to match your Tang Nano 1K palette (e.g. 30-37 / 90-97 or 256-color indices).
 static const uint8_t apple_to_ansi_fg[16] = {
     30, // 0: Black
-    91, // 1: Magenta / Dark Red
+    31, // 1: Dark Red / Magenta
     34, // 2: Dark Blue
     95, // 3: Purple
     32, // 4: Dark Green
     90, // 5: Grey 1
     94, // 6: Medium Blue
-    96, // 7: Light Blue
+    36, // 7: Light Blue (cyan)
     33, // 8: Brown
-    93, // 9: Orange
+    91, // 9: Orange (bright red -> warm/orange on FPGA)
     37, // 10: Grey 2
-    92, // 11: Pink
+    35, // 11: Pink (normal magenta)
     92, // 12: Light Green
     93, // 13: Yellow
     96, // 14: Aqua
     97  // 15: White
 };
 
-// If using standard 30-37 FG + 10 offset (40-47) for BG, or a separate BG table:
 static const uint8_t apple_to_ansi_bg[16] = {
     40,  // 0: Black
-    101, // 1: Magenta / Dark Red
+    41,  // 1: Dark Red / Magenta
     44,  // 2: Dark Blue
     105, // 3: Purple
     42,  // 4: Dark Green
     100, // 5: Grey 1
     104, // 6: Medium Blue
-    106, // 7: Light Blue
+    46,  // 7: Light Blue (cyan)
     43,  // 8: Brown
-    103, // 9: Orange
+    101, // 9: Orange (bright red -> warm/orange on FPGA)
     47,  // 10: Grey 2
-    102, // 11: Pink
+    45,  // 11: Pink (normal magenta)
     102, // 12: Light Green
     103, // 13: Yellow
     106, // 14: Aqua
