@@ -230,7 +230,7 @@ void setup(void)
 	SPI.swap(1);
 	SPI.begin();
 	Serial.begin(230400);
-	Serial1.begin(230400, SERIAL_8N1 | SERIAL_TX_ONLY);
+	Serial1.begin(921600, SERIAL_8N1 | SERIAL_TX_ONLY);
 	// switch into 40x25 mode with no line wrapping
 	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;32;40m\x1b[2JTom's 8-bit emu: press ESC to boot");
 	

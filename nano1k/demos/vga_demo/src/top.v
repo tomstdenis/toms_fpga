@@ -52,6 +52,7 @@ module top(
     // This uses the uart pins (uart_rx/uart_tx) and then drives port A of the DP video memory
     vt100 #(
         .VT100_FREQ(27_000_000),
+        .VT100_BAUD(921_600),
         .VT100_ECHO(0),
         .USE_COLOR(USE_COLOR),
         .INDEX_BITS(12 - USE_COLOR),
