@@ -42,7 +42,52 @@ void sd_write_sector(uint32_t sector, uint8_t *buf)
     }
 }
 
-#else
+#elif defined(ESP32)
+
+#include <Arduino.h>
+#include "FS.h"
+#include "FFat.h"
+
+File emu_fd;
+
+void esp32_createfile(fs::FS &fs)
+{
+		// create memory file
+	  emu_fd = fs.open("/mem", FILE_WRITE);
+		uint8_t buf[32];
+		uint32_t x;
+		memset(buf, 0, sizeof buf);
+		for (x = 0; x < ((512UL*1024)/sizeof(buf)); x += sizeof(buf)) {
+			emu_fd.write(buf, sizeof buf);
+		}
+}
+
+void esp32_openfile(fs::FS &fs)
+{
+	  emu_fd = fs.open("/mem", FILE_WRITE);
+}
+
+// ESP32C3 storage code
+void sd_init_card(void)
+{
+  if (!FFat.begin()) {
+    Serial.println("FFat Mount Failed...formatting...");
+    FFat.format();
+		esp32_createfile(FFat);
+  } else {
+		esp32_openfile(FFat);
+	}
+}
+
+void sd_read_sector(uint32_t sector, uint8_t *buf)
+{
+}
+
+void sd_write_sector(uint32_t sector, uint8_t *buf)
+{
+}
+
+#else // AVR
 
 // pin 1 on my AVR 3226
 #define SD_PIN 1

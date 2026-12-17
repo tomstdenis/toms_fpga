@@ -92,7 +92,7 @@ void mem_memcpy(uint32_t src, uint32_t dst, uint16_t len)
 	}
 }
 
-#ifdef HOSTPC
+#if defined(HOSTPC) || defined(ESP32)
 
 static uint8_t mem[256UL*1024UL]; // 256KiB
 

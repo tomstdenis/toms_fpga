@@ -175,8 +175,6 @@ void display_apple2_draw(void) {
 
 #else
 
-#define DISPLAY_SERIAL Serial1
-
 // Track current state to avoid redundant commands
 static uint8_t current_ansi_bg; // 255 = Force initial update
 static bool current_inverse;
@@ -416,8 +414,6 @@ void display_apple2_draw(void) {
         cache_cursor_y = final_y;
     }
 }
-
-#undef DISPLAY_SERIAL
 
 #endif // HOSTPC
 

@@ -1,8 +1,14 @@
-// Configuration
+// Platform config
+#define KBD_SERIAL     Serial
+#define DISPLAY_SERIAL Serial1
+//#define ESP32
+
+// runtime config
 #define CACHE_STATS			// Collect cache stats and display all stats
 #define BENCHMARK			// Enable micros() timing of the CPU and display emulation
 //#define TRACE 
 
+// BOARD config
 #define BOARD_APPLE2		// Enable Apple 2 board emulation
 //#define BOARD_RISCV
 
@@ -24,20 +30,20 @@ void avr_handle_esc(void)
 	uint32_t tgt = millis();
 
 	// looking for 3 char codes...
-	while (!Serial.available() && ((uint32_t)(millis() - tgt) < 100));
-	if (!Serial.available()) {
+	while (!KBD_SERIAL.available() && ((uint32_t)(millis() - tgt) < 100));
+	if (!KBD_SERIAL.available()) {
 		// no follow on just add ESC to buffer
 		return;
 	}	
-	ch = Serial.read();
+	ch = KBD_SERIAL.read();
 	if (ch == 0x5B) {
 		// 0x5B matched read the next byte
 		tgt == millis();
-		while (!Serial.available() && ((uint32_t)(millis() - tgt) < 100));
-		if (!Serial.available()) {
+		while (!KBD_SERIAL.available() && ((uint32_t)(millis() - tgt) < 100));
+		if (!KBD_SERIAL.available()) {
 			goto insert_ch;
 		}
-		ch = Serial.read();
+		ch = KBD_SERIAL.read();
 		switch (ch) {
 			case 0x41: avr_kbd_buf[avr_kbd_wptr] = 0x0B; break;
 			case 0x42: avr_kbd_buf[avr_kbd_wptr] = 0x0A; break;
@@ -56,9 +62,8 @@ insert_ch:
 
 void avr_kbd_update(void)
 {
-	while (Serial.available() && avr_kbd_left) {
-		avr_kbd_buf[avr_kbd_wptr] = Serial.read();
-//Serial.println(avr_kbd_buf[avr_kbd_wptr], HEX);
+	while (KBD_SERIAL.available() && avr_kbd_left) {
+		avr_kbd_buf[avr_kbd_wptr] = KBD_SERIAL.read();
 		if (avr_kbd_buf[avr_kbd_wptr] == 0x80) {
 			prog_mode();
 			return;
@@ -108,15 +113,15 @@ int avr_kbd_read(void)
 void read_ser_bytes(uint8_t *buf, uint16_t len)
 {
 	while (len--) {
-		while (!Serial.available());
-		*buf++ = Serial.read();
+		while (!KBD_SERIAL.available());
+		*buf++ = KBD_SERIAL.read();
 	}
 }
 
 void write_ser_bytes(uint8_t *buf, uint16_t len)
 {
 	while (len--) {
-		Serial.write(*buf++);
+		KBD_SERIAL.write(*buf++);
 	}
 }
 
@@ -133,11 +138,11 @@ void prog_mode(void)
 	uint8_t *buf;
 
 	buf = cache_reuse();
-	Serial1.println("\r\nMonitor\n");
-
+	DISPLAY_SERIAL.println("\r\nMonitor\n");
+    
 	for (;;) {
-		while (!Serial.available());
-		ch = Serial.read();
+		while (!KBD_SERIAL.available());
+		ch = KBD_SERIAL.read();
 
 		switch (ch) {
 			case 0x80: // enter program mode
@@ -156,11 +161,11 @@ void prog_mode(void)
 				while (len) {
 					uint32_t plen;
 
-					Serial1.print("SD wr: addr:0x");
-					Serial1.print(addr, HEX);
-					Serial1.print(", left == ");
-					Serial1.print(len, DEC);
-					Serial1.print("   \r");
+					DISPLAY_SERIAL.print("SD wr: addr:0x");
+					DISPLAY_SERIAL.print(addr, HEX);
+					DISPLAY_SERIAL.print(", left == ");
+					DISPLAY_SERIAL.print(len, DEC);
+					DISPLAY_SERIAL.print("   \r");
 
 					// read programming data
 					read_ser_bytes(buf, 512);
@@ -175,8 +180,8 @@ void prog_mode(void)
 					len  -= 512;
 					Serial.write(0xAA);
 				}
-				Serial1.println("\n\rSD Write Done\r\n");
-				Serial.write(0xC0);
+				DISPLAY_SERIAL.println("\n\rSD Write Done\r\n");
+				KBD_SERIAL.write(0xC0);
 				break;
 			case 0xC1: // SD read
 				read_ser_bytes((uint8_t*)&addr, 4);
@@ -185,32 +190,32 @@ void prog_mode(void)
 				while (len) {
 					uint32_t plen;
 
-					Serial1.print("SD rd: addr:0x");
-					Serial1.print(addr, HEX);
-					Serial1.print(", left == ");
-					Serial1.print(len, DEC);
-					Serial1.print("   \r");
+					DISPLAY_SERIAL.print("SD rd: addr:0x");
+					DISPLAY_SERIAL.print(addr, HEX);
+					DISPLAY_SERIAL.print(", left == ");
+					DISPLAY_SERIAL.print(len, DEC);
+					DISPLAY_SERIAL.print("   \r");
 
 					sd_read_sector(addr>>9, buf);
 					for (plen = 0; plen < 512; plen += 32) {
 						write_ser_bytes(buf + plen, 32);
 						read_ser_bytes(buf, 1);
 						if (buf[0] != 0x55) {
-							Serial1.println("\n\rDid not get READ ACK\r\n");
+							DISPLAY_SERIAL.println("\n\rDid not get READ ACK\r\n");
 							break;
 						}
 					}
 					addr += 512;
 					len  -= 512;
 				}
-				Serial.write(0xC1);
-				Serial1.println("\n\rSD Read Done\r\n");
+				KBD_SERIAL.write(0xC1);
+				DISPLAY_SERIAL.println("\n\rSD Read Done\r\n");
 				break;
 		}
 	}
 
 resume:
-	Serial1.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;34;40m\x1b[2J");
+	DISPLAY_SERIAL.println("\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;34;40m\x1b[2J");
 #if defined(BOARD_APPLE1) || defined(BOARD_APPLE2)
 	for (addr = 0; addr < 0x10000; addr += 512) {
 		sd_read_sector(addr>>9, buf);
@@ -227,18 +232,25 @@ resume:
 
 void setup(void)
 {
+#ifndef ESP32
 	SPI.swap(1);
 	SPI.begin();
-	Serial.begin(230400);
-	Serial1.begin(921600, SERIAL_8N1 | SERIAL_TX_ONLY);
+#endif
+
+	KBD_SERIAL.begin(230400);
+#ifndef ESP32
+	DISPLAY_SERIAL.begin(921600, SERIAL_8N1 | SERIAL_TX_ONLY);
+#else
+	DISPLAY_SERIAL.begin(921600);
+#endif
 	// switch into 40x25 mode with no line wrapping
-	Serial1.println("\x1b[252h\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;34;40m\x1b[2JTom's 8-bit emu: press ESC to boot");
+	DISPLAY_SERIAL.println("\x1b[252h\x1b[7l\x1b[250h\x1b[251h\x1b[H\x1b[0;34;40m\x1b[2JTom's 8-bit emu: press ESC to boot");
 	
 	// init platform
 	platform_init();
 
 	// print out SD status
-	Serial1.print("sd_card_active: "); Serial1.println(sd_card_active, DEC);
+	DISPLAY_SERIAL.print("sd_card_active: "); Serial1.println(sd_card_active, DEC);
 
 // API TESTs
 #if 0
@@ -317,7 +329,7 @@ void setup(void)
 	{ 
 		uint8_t buf[32], x;
 
-		Serial1.print("SRAM test: ");
+		DISPLAY_SERIAL.print("SRAM test: ");
 		// read straddling memory
 		mem_read_block(0x1FFF8, 16, buf);
 		// write out first 8 bytes to start of memory to check that stradle doesn't jump back
@@ -331,7 +343,7 @@ void setup(void)
 		// check stradle
 		for (x = 0; x < 16; x++) {
 			if (buf[x] != buf[x + 16]) {
-				Serial1.println("FAILED STRADLE");
+				DISPLAY_SERIAL.println("FAILED STRADLE");
 				for (;;);
 			}
 		}
@@ -339,11 +351,11 @@ void setup(void)
 		mem_read_block(0, 8, buf+16);
 		for (x = 0; x < 8; x++) {
 			if (buf[x] != (~buf[x + 16] & 0xFF)) {
-				Serial1.println("FAILED ZERO");
+				DISPLAY_SERIAL.println("FAILED ZERO");
 				for (;;);
 			}
 		}
-		Serial1.println("PASSED");
+		DISPLAY_SERIAL.println("PASSED");
 	}
 
 	// default bring up into programming mode
@@ -357,18 +369,18 @@ void loop(void)
 	static uint32_t cache_timer = millis();
 	if (cache_timer + 1000 < millis()) {
 		cache_timer = millis() - cache_timer;
-		Serial.print("Elapsed: ");
-		Serial.print(cache_timer, DEC);
-		Serial.print(" ms, Cpu cycles: ");
-		Serial.print(cpu_cycles, DEC);
-		Serial.print(", Cpu micros: ");
-		Serial.print(cpu_micros, DEC);
-		Serial.print(", display micros: ");
-		Serial.print(display_micros, DEC);
-		Serial.print(", Cache Hit: ");
-		Serial.print(cache_trace_hit, DEC);
-		Serial.print(", Cache Miss: ");
-		Serial.println(cache_trace_miss, DEC);
+		KBD_SERIAL.print("Elapsed: ");
+		KBD_SERIAL.print(cache_timer, DEC);
+		KBD_SERIAL.print(" ms, Cpu cycles: ");
+		KBD_SERIAL.print(cpu_cycles, DEC);
+		KBD_SERIAL.print(", Cpu micros: ");
+		KBD_SERIAL.print(cpu_micros, DEC);
+		KBD_SERIAL.print(", display micros: ");
+		KBD_SERIAL.print(display_micros, DEC);
+		KBD_SERIAL.print(", Cache Hit: ");
+		KBD_SERIAL.print(cache_trace_hit, DEC);
+		KBD_SERIAL.print(", Cache Miss: ");
+		KBD_SERIAL.println(cache_trace_miss, DEC);
 		display_micros = cpu_micros = cpu_cycles = cache_trace_hit = cache_trace_miss = 0;
 		cache_timer = millis();
 	}

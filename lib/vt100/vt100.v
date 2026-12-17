@@ -647,7 +647,7 @@ module vt100
                         4'd10: begin vga_r = 4'h8; vga_g = 4'h8; vga_b = 4'h8; end // 10: Grey 2
                         4'd11: begin vga_r = 4'hf; vga_g = 4'h7; vga_b = 4'h9; end // 11: Pink
                         4'd12: begin vga_r = 4'h4; vga_g = 4'hf; vga_b = 4'h4; end // 12: Light Green
-                        4'd13: begin vga_r = 4'hf; vga_g = 4'he; vga_b = 4'h2; end // 13: Yellow
+                        4'd13: begin vga_r = 4'hf; vga_g = 4'hf; vga_b = 4'h0; end // 13: Yellow
                         4'd14: begin vga_r = 4'h2; vga_g = 4'hd; vga_b = 4'hc; end // 14: Aqua
                         4'd15: begin vga_r = 4'hf; vga_g = 4'hf; vga_b = 4'hf; end // 15: White
                     endcase
