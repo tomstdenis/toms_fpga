@@ -150,8 +150,8 @@ enum mem_pages_t {
 // it might be a good idea to have it mostly cached.  So we can use 1.5KB
 // as a good starting point
 
-#define CACHE_LINE_BITS  5 // log2() of cache line size
-#define CACHE_LINES      32
+#define CACHE_LINE_BITS  6 // log2() of cache line size
+#define CACHE_LINES      24
 #define CACHE_LINE_BYTES (1U<<CACHE_LINE_BITS)
 #define CACHE_SIZE (CACHE_LINES*(1U<<CACHE_LINE_BITS))
 
