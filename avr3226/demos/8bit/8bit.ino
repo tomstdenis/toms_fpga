@@ -1,6 +1,6 @@
 // Configuration
-#define CACHE_STATS			// Collect cache stats and display all stats
-#define BENCHMARK			// Enable micros() timing of the CPU and display emulation
+//#define CACHE_STATS			// Collect cache stats and display all stats
+//#define BENCHMARK			// Enable micros() timing of the CPU and display emulation
 //#define TRACE 
 
 #define BOARD_APPLE2		// Enable Apple 2 board emulation
@@ -13,13 +13,57 @@ void warm_boot();
 static uint8_t avr_kbd_buf[32];
 static uint8_t avr_kbd_rptr = 0, avr_kbd_wptr = 0, avr_kbd_left = 32;
 
+// UP    == 1B 5B 41
+// DOWN  == 1B 5B 42
+// RIGHT == 1B 5B 43
+// LEFT  == 1B 5B 44
+
+void avr_handle_esc(void)
+{
+	uint8_t ch;
+	uint32_t tgt = millis();
+
+	// looking for 3 char codes...
+	while (!Serial.available() && ((uint32_t)(millis() - tgt) < 100));
+	if (!Serial.available()) {
+		// no follow on just add ESC to buffer
+		return;
+	}	
+	ch = Serial.read();
+	if (ch == 0x5B) {
+		// 0x5B matched read the next byte
+		tgt == millis();
+		while (!Serial.available() && ((uint32_t)(millis() - tgt) < 100));
+		if (!Serial.available()) {
+			goto insert_ch;
+		}
+		ch = Serial.read();
+		switch (ch) {
+			case 0x41: avr_kbd_buf[avr_kbd_wptr] = 0x0B; break;
+			case 0x42: avr_kbd_buf[avr_kbd_wptr] = 0x0A; break;
+			case 0x43: avr_kbd_buf[avr_kbd_wptr] = 0x15; break;
+			case 0x44: avr_kbd_buf[avr_kbd_wptr] = 0x08; break;
+		}
+	} else {
+insert_ch:
+		if (avr_kbd_left) {
+			avr_kbd_wptr = (avr_kbd_wptr + 1) & 31;
+			avr_kbd_buf[avr_kbd_wptr] = ch;
+			--avr_kbd_left;
+		}
+	}
+}
+
 void avr_kbd_update(void)
 {
 	while (Serial.available() && avr_kbd_left) {
 		avr_kbd_buf[avr_kbd_wptr] = Serial.read();
+//Serial.println(avr_kbd_buf[avr_kbd_wptr], HEX);
 		if (avr_kbd_buf[avr_kbd_wptr] == 0x80) {
 			prog_mode();
 			return;
+		} else if (avr_kbd_buf[avr_kbd_wptr] == 0x1B) {
+			avr_handle_esc();
 		} else if (avr_kbd_buf[avr_kbd_wptr] == 0x12) { // ^R
 			warm_boot();
 		} else if (avr_kbd_buf[avr_kbd_wptr] == 0x7F) {
