@@ -51,6 +51,11 @@ module cpu65c02_tb;
     // Pass 8'hxx / 16'hxxxx for any register you don't care about.
     task check_state;
         input integer cycles;
+        input [7:0]   test_A;   // test condition A regs
+        input [7:0]   test_X;   // test condition X regs
+        input [7:0]   test_Y;   // test condition Y regs
+        input [7:0]   test_SP;  // test condition SP regs
+        input [7:0]   test_SR;  // test condition SR regs
         input [15:0]  exp_pc;
         input [7:0]   exp_sp;
         input [7:0]   exp_a;
@@ -58,6 +63,19 @@ module cpu65c02_tb;
         input [7:0]   exp_y;
         input [7:0]   exp_sr;
         begin
+            // Hold reset for 2 cycles, then release on negedge so tick 1 is clean
+            rst_n = 1'b0;
+            repeat (2) @(posedge clk);
+            @(negedge clk);
+            rst_n = 1'b1;
+            repeat (2) @(posedge clk);
+            if (cycles) begin
+                if (test_A !== 8'hxx)  dut.cpu_A  = test_A;
+                if (test_X !== 8'hxx)  dut.cpu_X  = test_X;
+                if (test_Y !== 8'hxx)  dut.cpu_Y  = test_Y;
+                if (test_SP !== 8'hxx) dut.cpu_SP = test_SP;
+                if (test_SR !== 8'hxx) dut.cpu_SR = test_SR;
+            end
             repeat (cycles) @(posedge clk);
             #1;
             if (dut.cpu_PC !== exp_pc) begin
@@ -81,13 +99,16 @@ module cpu65c02_tb;
                 fails = fails + 1;
             end
             if (dut.cpu_SR !== exp_sr) begin
-                $display("FAIL @%0t SR: got %02h exp %02h", $time, dut.cpu_SR, exp_sr);
+                $display("FAIL @%0t SR: got %02b exp %02b", $time, dut.cpu_SR, exp_sr);
                 fails = fails + 1;
             end
         end
     endtask
 
     initial begin
+        $dumpfile("65c02.vcd");
+        $dumpvars(0, cpu65c02_tb);
+
         fails = 0;
         nmi_n = 1'b1;
         irq_n = 1'b1;
@@ -102,17 +123,17 @@ module cpu65c02_tb;
         mem[16'hFFFC] = 8'h34;
         mem[16'hFFFD] = 8'h12;
 
-        // Hold reset for 2 cycles, then release on negedge so tick 1 is clean
-        repeat (2) @(posedge clk);
-        @(negedge clk);
-        rst_n = 1'b1;
-
         // Test 1: RESET fake-JMP sequence
         // Tick 1: bus_cycle == 1 reads $FFFC (0x34), sets bus_addr <= $FFFD, rhs_done <= 1
         // Tick 2: bus_cycle == 2 reads $FFFD (0x12), retires JMP -> PC = $1234, bus_addr = $1234, bus_cycle = 0
-        $display("Running Test 1: RESET vector -> $1234");
+        $display("RESET vector -> $1234");
         check_state(
-            2,
+            0,
+            8'hxx,        // test_A
+            8'hxx,        // test_X
+            8'hxx,        // test_Y
+            8'hxx,        // test_SP
+            8'hxx,        // test_SR
             16'h1234,     // exp_pc
             8'hFF,        // exp_sp
             8'hxx,        // exp_a (don't care)
@@ -125,6 +146,29 @@ module cpu65c02_tb;
             $display("FAIL @%0t post-RST bus: addr=%04h cycle=%0d", $time, bus_addr, dut.bus_cycle);
             fails = fails + 1;
         end
+
+        // ADC opcodes
+        // ADC $(zp)
+        $display("ADC ($ZP), adding $80 to $81...");
+        mem[16'h11]   = 8'h22;        // setup indirect pointer (lo byte)
+        mem[16'h12]   = 8'h23;        // setup indirect pointer (hi byte)
+        mem[16'h2322] = 8'h81;        // put $81 there
+        mem[16'h1234] = 8'h72;        // ADC ($zp) opcode
+        mem[16'h1235] = 8'h11;        // ZP address of pointer
+        check_state(
+            5,
+            8'h80,        // test_A
+            8'hxx,        // test_X
+            8'hxx,        // test_Y
+            8'hxx,        // test_SP
+            8'h00,        // test_SR (clear flags)
+            16'h1236,     // exp_pc (2 byte opcode, $1234 + 2)
+            8'hFF,        // exp_sp
+            8'h01,        // exp_a (don't care)
+            8'hxx,        // exp_x (don't care)
+            8'hxx,        // exp_y (don't care)
+            8'b0100_0001  // exp_sr (expect a carry, overflow, not zero)
+        );
 
         if (fails == 0) begin
             $display("PASS: all checks passed.");

@@ -34,6 +34,10 @@ module cpu_65c02(
     reg [7:0]  alu_out;             // ALU output for RMW opcodes
 
     // TODO: per opcode class output "next" nets
+    reg [7:0]  alu_adc_out;         // A output
+    reg [7:0]  alu_adc_flags;       // SR output
+
+    reg [8:0]  alu_tmp;
 
     // flags
     localparam
@@ -54,6 +58,25 @@ module cpu_65c02(
     end
 
     // TODO: drive various opcode ALU outputs here
+    always @(*) begin
+        // ADC
+        if (cpu_SR[FLAGS_D]) begin
+            // handle BCD math...
+            // TODO... for now identity
+            alu_adc_out   = cpu_A;
+            alu_adc_flags = cpu_SR;
+        end else begin
+            // normal math for real people...
+            alu_tmp                = cpu_A + bus_dout + cpu_SR[FLAGS_C];
+            alu_adc_out            = alu_tmp[7:0];
+            alu_adc_flags          = cpu_SR; // copy all by default
+            // TODO: we can probably common the flags settings between various opcode classes
+            alu_adc_flags[FLAGS_C] = alu_tmp[8];
+            alu_adc_flags[FLAGS_N] = alu_tmp[7];
+            alu_adc_flags[FLAGS_Z] = (alu_tmp[7:0] == 0) ? 1'b1 : 1'b0;
+            alu_adc_flags[FLAGS_V] = (cpu_A[7] ^ bus_dout[7] ^ 1) & (cpu_A[7] ^ alu_adc_out[7]);
+        end
+    end
 
     // main core
     always @(posedge clk) begin
@@ -81,6 +104,16 @@ module cpu_65c02(
             end
 
             case (opcode_ea)
+                // ADC opcodes
+                8'h72: begin // ADC ($zp)
+                    rhs_zp_ind();
+                    if (rhs_done) begin
+                        fetch_next();
+                        cpu_A    <= alu_adc_out;
+                        cpu_SR   <= alu_adc_flags;
+                    end
+                end
+
                 8'h4C: begin // JMP abs16
                     rhs_abs16();
                     if (rhs_done) begin
@@ -93,9 +126,41 @@ module cpu_65c02(
                         cpu_PC    <= {bus_dout, opcode_addr[7:0]}; // new PC
                     end
                 end
+
+                default: begin
+                    fetch_next();                // default is just jump to the next byte
+                end
             endcase
         end            
     end
+
+    // produce RHS for indirect via ZP ($zp)
+    // this loads a 16-bit pointer in ZP at the IMM following opcode address then loads it
+    task rhs_zp_ind;
+    begin
+        case (bus_cycle)
+            0: begin // fetch ZP offset
+                bus_addr <= cpu_PC + 1'b1;          // read ZP address
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;          // advance PC 
+            end
+            1: begin // fetch lo byte
+                bus_addr <= {8'h00, bus_dout};      // read ZP indirectly from pointer
+                bus_oe   <= 1'b1;
+            end
+            2: begin // fetch hi byte
+                opcode_addr[7:0] <= bus_dout;       // save lo byte
+                bus_addr <= bus_addr + 1'b1;        // advance to hi byte
+                bus_oe   <= 1'b1;
+            end
+            3: begin // now fetch rhs
+                bus_addr <= {bus_dout, opcode_addr[7:0]};
+                bus_oe   <= 1'b1;
+                rhs_done <= 1'b1;
+            end
+        endcase
+    end
+    endtask
 
     // produce a 16-bit absolute following the opcode byte made up of the nets
     // {bus_dout, opcode_addr[7:0]}
@@ -103,16 +168,16 @@ module cpu_65c02(
     begin
         case (bus_cycle)
             0: begin
-                bus_addr         <= cpu_PC + 1'b1; // PC points to the opcode byte
+                bus_addr         <= cpu_PC + 1'b1;      // PC points to the opcode byte
                 bus_oe           <= 1'b1;
                 cpu_PC           <= cpu_PC + 1'b1;
             end
             1: begin
-                cpu_PC           <= cpu_PC + 1'b1;
-                opcode_addr[7:0] <= bus_dout;
                 bus_addr         <= bus_addr + 1'b1;
                 bus_oe           <= 1'b1;
-                rhs_done         <= 1'b1;
+                cpu_PC           <= cpu_PC + 1'b1;
+                opcode_addr[7:0] <= bus_dout;           // latch the lower byte of the abs16
+                rhs_done         <= 1'b1;               // next cycle we have the abs16 value
             end
         endcase
     end
