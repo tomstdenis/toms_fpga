@@ -108,9 +108,10 @@ module cpu_65c02(
                 cpu_PC           <= cpu_PC + 1'b1;
             end
             1: begin
+                cpu_PC           <= cpu_PC + 1'b1;
                 opcode_addr[7:0] <= bus_dout;
                 bus_addr         <= bus_addr + 1'b1;
-                cpu_PC           <= cpu_PC + 1'b1;
+                bus_oe           <= 1'b1;
                 rhs_done         <= 1'b1;
             end
         endcase

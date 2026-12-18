@@ -1,0 +1,7 @@
+test_65c02.pass: 65c02_tb.v
+	iverilog -o sim.vvp $^
+	(vvp sim.vvp -fst > $@.log && touch $@) || cat $@.log
+
+.PHONY: clean
+clean:
+	rm -f sim.vvp *.log
