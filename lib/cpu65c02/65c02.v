@@ -217,14 +217,15 @@ module cpu_65c02(
     begin
         case (bus_cycle)
             0: begin // fetch ZP offset
-                bus_addr <= cpu_PC + 1'b1;          // read ZP address
-                bus_oe   <= 1'b1;
-                cpu_PC   <= cpu_PC + 1'b1;          // advance PC 
+                bus_addr    <= cpu_PC + 1'b1;          // read ZP address
+                bus_oe      <= 1'b1;
+                cpu_PC      <= cpu_PC + 1'b1;          // advance PC 
             end
             1: begin // fetch ZP byte
-                bus_addr <= {8'h00, bus_dout};
-                bus_oe   <= 1'b1;
-                rhs_done <= 1'b1;
+                bus_addr    <= {8'h00, bus_dout};
+                opcode_addr <= {8'h00, bus_dout};
+                bus_oe      <= 1'b1;
+                rhs_done    <= 1'b1;
             end
         endcase
     end
@@ -235,9 +236,9 @@ module cpu_65c02(
     begin
         case (bus_cycle)
             0: begin // fetch ZP offset
-                bus_addr <= cpu_PC + 1'b1;          // read ZP address
-                bus_oe   <= 1'b1;
-                cpu_PC   <= cpu_PC + 1'b1;          // advance PC 
+                bus_addr          <= cpu_PC + 1'b1;          // read ZP address
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;          // advance PC 
             end
             // address gen cycle to be accurate
             1: begin
@@ -246,9 +247,10 @@ module cpu_65c02(
                 opcode_addr[7:0]  <= bus_dout + cpu_X;
             end
             2: begin // fetch ZP+x byte
-                bus_addr <= {8'h00, opcode_addr[7:0]};
-                bus_oe   <= 1'b1;
-                rhs_done <= 1'b1;
+                bus_addr          <= {8'h00, opcode_addr[7:0]};
+                opcode_addr       <= {8'h00, opcode_addr[7:0]};
+                bus_oe            <= 1'b1;
+                rhs_done          <= 1'b1;
             end
         endcase
     end
@@ -260,24 +262,25 @@ module cpu_65c02(
     begin
         case (bus_cycle)
             0: begin // fetch ZP offset
-                bus_addr <= cpu_PC + 1'b1;          // read ZP address
-                bus_oe   <= 1'b1;
-                cpu_PC   <= cpu_PC + 1'b1;          // advance PC 
+                bus_addr          <= cpu_PC + 1'b1;          // read ZP address
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;          // advance PC 
             end
             1: begin // fetch lo byte
-                bus_addr <= {8'h00, bus_dout};      // read ZP indirectly from pointer
-                bus_oe   <= 1'b1;
+                bus_addr          <= {8'h00, bus_dout};      // read ZP indirectly from pointer
+                bus_oe            <= 1'b1;
             end
             2: begin // fetch hi byte
                 opcode_addr[15:8] <= 8'h00;
                 opcode_addr[7:0]  <= bus_dout;           // save lo byte
-                bus_addr <= (bus_addr + 1'b1) & 8'hFF;   // advance to hi byte
-                bus_oe   <= 1'b1;
+                bus_addr          <= (bus_addr + 1'b1) & 8'hFF;   // advance to hi byte
+                bus_oe            <= 1'b1;
             end
             3: begin // now fetch rhs
-                bus_addr <= {bus_dout, opcode_addr[7:0]};
-                bus_oe   <= 1'b1;
-                rhs_done <= 1'b1;
+                bus_addr          <= {bus_dout, opcode_addr[7:0]};
+                opcode_addr       <= {bus_dout, opcode_addr[7:0]};
+                bus_oe            <= 1'b1;
+                rhs_done          <= 1'b1;
             end
         endcase
     end
@@ -301,6 +304,7 @@ module cpu_65c02(
             end
             2: begin
                 bus_addr          <= {bus_dout, opcode_addr[7:0]};
+                opcode_addr       <= {bus_dout, opcode_addr[7:0]};
                 bus_oe            <= 1'b1;
                 rhs_done          <= 1'b1;               // bus_dout is the rhs next
             end
@@ -328,6 +332,7 @@ module cpu_65c02(
             end
             2: begin
                 bus_addr          <= {bus_dout, opcode_addr[7:0]} + cpu_X;
+                opcode_addr       <= {bus_dout, opcode_addr[7:0]} + cpu_X;
                 if (({1'b0, opcode_addr[7:0]} + cpu_X) < 9'd256) begin
                     bus_oe        <= 1'b1;
                     rhs_done      <= 1'b1;               // bus_dout is the rhs next
@@ -361,6 +366,7 @@ module cpu_65c02(
             end
             2: begin
                 bus_addr          <= {bus_dout, opcode_addr[7:0]} + cpu_Y;
+                opcode_addr       <= {bus_dout, opcode_addr[7:0]} + cpu_Y;
                 if (({1'b0, opcode_addr[7:0]} + cpu_Y) < 9'd256) begin
                     bus_oe        <= 1'b1;
                     rhs_done      <= 1'b1;               // bus_dout is the rhs next
@@ -396,6 +402,7 @@ module cpu_65c02(
         end
         3: begin // latch address
             bus_addr    <= {bus_dout, opcode_addr[7:0]};
+            opcode_addr <= {bus_dout, opcode_addr[7:0]};
         end
         4: begin // now read from 16-bit pointer
             bus_oe      <= 1'b1;
@@ -427,6 +434,7 @@ module cpu_65c02(
             end
             3: begin
                 bus_addr          <= {bus_dout, opcode_addr[7:0]} + cpu_Y; // address of RHS
+                opcode_addr       <= {bus_dout, opcode_addr[7:0]} + cpu_Y; // address of RHS
                 if (({1'b0, opcode_addr[7:0]} + cpu_Y) < 9'd256) begin
                     // no penalty
                     bus_oe        <= 1'b1;
