@@ -128,9 +128,19 @@ module cpu_65c02(
                 8'h72: begin rhs_zp_ind(); retire_adc(); end // ADC ($zp)
                 8'h69: begin rhs_imm();    retire_adc(); end // ADC #imm
                 8'h65: begin rhs_zp();     retire_adc(); end // ADC $zp
+                8'h75: begin rhs_zpx();    retire_adc(); end // ADC zp,X
+                8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
+
+/*
+			case 0x6D: do_adc(rhs_abs());    break; // ADC $oper
+			case 0x7D: do_adc(rhs_absx());   break; // ADC $oper,X
+			case 0x79: do_adc(rhs_absy());   break; // ADC $oper,Y
+			case 0x61: do_adc(rhs_indx());   break; // ADC ($oper,X)
+			case 0x71: do_adc(rhs_indy());   break; // ADC ($oper),Y
+*/
 
                 8'h4C: begin // JMP abs16
-                    rhs_abs16();
+                    rhs_jmp16();
                     if (rhs_done) begin
                         // fetch from new address
                         bus_cycle <= 0;
@@ -194,6 +204,30 @@ module cpu_65c02(
     end
     endtask
 
+    // produces RHS for $zp,X
+    task rhs_zpx;
+    begin
+        case (bus_cycle)
+            0: begin // fetch ZP offset
+                bus_addr <= cpu_PC + 1'b1;          // read ZP address
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;          // advance PC 
+            end
+            // address gen cycle to be accurate
+            1: begin
+                // latch (zp)+X
+                opcode_addr[15:8] <= 8'h00;
+                opcode_addr[7:0]  <= bus_dout + cpu_X;
+            end
+            2: begin // fetch ZP+x byte
+                bus_addr <= {8'h00, opcode_addr[7:0]};
+                bus_oe   <= 1'b1;
+                rhs_done <= 1'b1;
+            end
+        endcase
+    end
+    endtask
+
     // produce RHS for indirect via ZP ($zp)
     // this loads a 16-bit pointer in ZP at the IMM following opcode address then loads it
     task rhs_zp_ind;
@@ -209,7 +243,8 @@ module cpu_65c02(
                 bus_oe   <= 1'b1;
             end
             2: begin // fetch hi byte
-                opcode_addr[7:0] <= bus_dout;            // save lo byte
+                opcode_addr[15:8] <= 8'h00;
+                opcode_addr[7:0]  <= bus_dout;           // save lo byte
                 bus_addr <= (bus_addr + 1'b1) & 8'hFF;   // advance to hi byte
                 bus_oe   <= 1'b1;
             end
@@ -222,22 +257,48 @@ module cpu_65c02(
     end
     endtask
 
-    // produce a 16-bit absolute following the opcode byte made up of the nets
-    // {bus_dout, opcode_addr[7:0]}
+    // produce a 8-bit value from 16-bit abs address
     task rhs_abs16;
     begin
         case (bus_cycle)
             0: begin
-                bus_addr         <= cpu_PC + 1'b1;      // PC points to the opcode byte
-                bus_oe           <= 1'b1;
-                cpu_PC           <= cpu_PC + 1'b1;
+                bus_addr          <= cpu_PC + 1'b1;      // PC points to the opcode byte
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;
             end
             1: begin
-                bus_addr         <= bus_addr + 1'b1;
-                bus_oe           <= 1'b1;
-                cpu_PC           <= cpu_PC + 1'b1;
-                opcode_addr[7:0] <= bus_dout;           // latch the lower byte of the abs16
-                rhs_done         <= 1'b1;               // next cycle we have the abs16 value
+                bus_addr          <= bus_addr + 1'b1;
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;
+                opcode_addr[15:8] <= 0;
+                opcode_addr[7:0]  <= bus_dout;           // latch the lower byte of the abs16
+            end
+            2: begin
+                bus_addr          <= {bus_dout, opcode_addr[7:0]};
+                bus_oe            <= 1'b1;
+                rhs_done          <= 1'b1;               // bus_dout is the rhs next
+            end
+        endcase
+    end
+    endtask
+
+    // produce a 16-bit absolute following the opcode byte made up of the nets
+    // {bus_dout, opcode_addr[7:0]}
+    task rhs_jmp16;
+    begin
+        case (bus_cycle)
+            0: begin
+                bus_addr          <= cpu_PC + 1'b1;      // PC points to the opcode byte
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;
+            end
+            1: begin
+                bus_addr          <= bus_addr + 1'b1;
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;
+                opcode_addr[15:8] <= 0;
+                opcode_addr[7:0]  <= bus_dout;           // latch the lower byte of the abs16
+                rhs_done          <= 1'b1;               // next cycle we have the abs16 value
             end
         endcase
     end
