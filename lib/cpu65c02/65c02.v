@@ -90,7 +90,10 @@ module cpu_65c02(
             opcode_l        <= 8'h4C;             // JMP abs16
             rhs_done        <= 1'b0;
             cpu_SP          <= 8'hFF;             // SP == FF
-            // TODO: other flags...
+            cpu_X           <= 8'h00;             // X = 0
+            cpu_Y           <= 8'h00;             // Y = 0
+            cpu_A           <= 8'h00;             // A = 0
+            cpu_SR          <= 8'h00;             // clear flags (TODO real values!!!)
             cpu_SR[FLAGS_D] <= 1'b1;              // Decimal mode is POR default
             cpu_PC          <= 16'hFFFC;          // we already "read" the JMP opcode
 
