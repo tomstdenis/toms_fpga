@@ -149,8 +149,8 @@ module cpu_65c02(
                 bus_oe   <= 1'b1;
             end
             2: begin // fetch hi byte
-                opcode_addr[7:0] <= bus_dout;       // save lo byte
-                bus_addr <= bus_addr + 1'b1;        // advance to hi byte
+                opcode_addr[7:0] <= bus_dout;            // save lo byte
+                bus_addr <= (bus_addr + 1'b1) & 8'hFF;   // advance to hi byte
                 bus_oe   <= 1'b1;
             end
             3: begin // now fetch rhs
