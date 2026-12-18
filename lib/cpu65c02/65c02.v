@@ -42,6 +42,7 @@ module cpu_65c02(
     reg [7:0]  alu_asl_flags;       // SR output
 
     reg [8:0]  alu_tmp;
+    reg [7:0]  bbr_tmp;
 
     // flags
     localparam
@@ -153,7 +154,7 @@ module cpu_65c02(
                 8'h65: begin rhs_zp();     retire_adc(); end // ADC $zp
                 8'h75: begin rhs_zpx();    retire_adc(); end // ADC zp,X
                 8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
-                8'h7D: begin rhs_absx();   retire_adc(); end // ADC $oper,X
+                8'h7D: begin rhs_absx(1);  retire_adc(); end // ADC $oper,X
                 8'h79: begin rhs_absy();   retire_adc(); end // ADC $oper,Y
                 8'h61: begin rhs_indx();   retire_adc(); end // ADC ($oper,X)
                 8'h71: begin rhs_indy();   retire_adc(); end // ADC ($oper),Y
@@ -164,7 +165,7 @@ module cpu_65c02(
                 8'h25: begin rhs_zp();     retire_and(); end // AND $zp
                 8'h35: begin rhs_zpx();    retire_and(); end // AND zp,X
                 8'h2D: begin rhs_abs16();  retire_and(); end // AND $oper
-                8'h3D: begin rhs_absx();   retire_and(); end // AND $oper,X
+                8'h3D: begin rhs_absx(1);  retire_and(); end // AND $oper,X
                 8'h39: begin rhs_absy();   retire_and(); end // AND $oper,Y
                 8'h21: begin rhs_indx();   retire_and(); end // AND ($oper,X)
                 8'h31: begin rhs_indy();   retire_and(); end // AND ($oper),Y
@@ -173,10 +174,56 @@ module cpu_65c02(
                 8'h0A: begin rhs_done <= 1'b1; retire_asl(); end // ASL A
                 8'h06: begin rhs_zp();     retire_asl_rmw(); end // ASL $zp
                 8'h16: begin rhs_zpx();    retire_asl_rmw(); end // ASL zp,X
+                8'h0E: begin rhs_abs16();  retire_asl_rmw(); end // ASL $oper
+                8'h1E: begin rhs_absx(0);  retire_asl_rmw(); end // ASL $oper,X
+
+            // **** BBR/BBS instructions ****
+                8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
+                8'h8F,8'h9F,8'hAF,8'hBF,8'hCF,8'hDF,8'hEF,8'hFF: begin
+                    case (bus_cycle)
+                        0: begin                                 // load ZP address
+                            bus_addr <= cpu_PC + 1'b1;
+                            bus_oe   <= 1'b1;
+                            cpu_PC   <= cpu_PC + 1'b1;
+                        end
+                        1: begin                                  // load from ZP
+                            bus_addr <= {8'h00, bus_dout};
+                            bus_oe   <= 1'b1;
+                        end
+                        2: begin                                 // load branch target
+                            bbr_tmp  <= bus_dout;
+                            bus_addr <= cpu_PC + 1'b1;
+                            bus_oe   <= 1'b1;
+                            cpu_PC   <= cpu_PC + 1'b1;
+                        end
+                        3: begin
+                            if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
+                                // take branch
+                                cpu_PC <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                            end else begin
+                                cpu_PC <= cpu_PC + 1'b1;
+                            end
+                        end
+                        4: begin                                 // jump PC
+                            bus_addr  <= cpu_PC;
+                            bus_oe    <= 1'b1;
+                            bus_cycle <= 0;
+                        end
+                    endcase
+                end
+
+
 /*
-			case 0x0E: do_asl_mem(addr_abs());     break; // ASL $oper
-			case 0x1E: do_asl_mem(addr_absx(0));   break; // ASL $oper,X
+			// WDC65C02 BBR
+			case 0x0F: case 0x1F: case 0x2F: case 0x3F:
+			case 0x4F: case 0x5F: case 0x6F: case 0x7F:
+				val1 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
+				addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80;
+				if (!(val1 & (1 << (opcode >> 4)))) cpu6502.regPC += addr;
+				cpu6502_count(5);
+				break;
 */
+
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
                     if (rhs_done) begin
@@ -369,6 +416,7 @@ module cpu_65c02(
     // if abs + X crosses a page (256 byte) boundary we need to consume an
     // extra cycle
     task rhs_absx;
+    input penalty;
     begin
         case (bus_cycle)
             0: begin
@@ -386,7 +434,7 @@ module cpu_65c02(
             2: begin
                 bus_addr          <= {bus_dout, opcode_addr[7:0]} + cpu_X;
                 opcode_addr       <= {bus_dout, opcode_addr[7:0]} + cpu_X;
-                if (({1'b0, opcode_addr[7:0]} + cpu_X) < 9'd256) begin
+                if (~penalty || ({1'b0, opcode_addr[7:0]} + cpu_X) < 9'd256) begin
                     bus_oe        <= 1'b1;
                     rhs_done      <= 1'b1;               // bus_dout is the rhs next
                 end
