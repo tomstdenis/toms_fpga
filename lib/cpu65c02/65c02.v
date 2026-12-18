@@ -107,14 +107,14 @@ module cpu_65c02(
             end
 
             case (opcode_ea)
-                // ADC opcodes
+            // **** ADC opcodes ****
                 8'h72: begin // ADC ($zp)
                     rhs_zp_ind();
-                    if (rhs_done) begin
-                        fetch_next();
-                        cpu_A    <= alu_adc_out;
-                        cpu_SR   <= alu_adc_flags;
-                    end
+                    retire_adc();
+                end
+                8'h69: begin // ADC #imm
+                    rhs_imm();
+                    retire_adc();
                 end
 
                 8'h4C: begin // JMP abs16
@@ -136,6 +136,33 @@ module cpu_65c02(
             endcase
         end            
     end
+
+// common retire tasks
+    // retire an ADC opcode
+    task retire_adc;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_adc_out;
+            cpu_SR <= alu_adc_flags;
+        end
+    end
+    endtask
+
+// common RHS tasks
+    // produce RHS for 8-bit imm
+    task rhs_imm;
+    begin
+        case (bus_cycle)
+            0: begin // fetch imm
+                bus_addr <= cpu_PC + 1'b1;
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;
+                rhs_done <= 1'b1;
+            end
+        endcase
+    end
+    endtask
 
     // produce RHS for indirect via ZP ($zp)
     // this loads a 16-bit pointer in ZP at the IMM following opcode address then loads it

@@ -212,6 +212,27 @@ module cpu65c02_tb;
             8'hxx         // test_mem_val     
         );
 
+        // ADC #imm
+        $display("ADC #imm, adding $40 to $41...");
+        clear_mem();
+        test_setup_opcode(8'h69, 8'h41, 8'hEA);  // (ADC #41) / NOP
+        check_state(
+            2,            // ADC #imm takes 2 cycles
+            8'h40,        // test_A
+            8'hxx,        // test_X
+            8'hxx,        // test_Y
+            8'hxx,        // test_SP
+            8'h00,        // test_SR (clear flags)
+            16'h1236,     // exp_pc (2 byte opcode, $1234 + 2)
+            8'hFF,        // exp_sp
+            8'h81,        // exp_a
+            8'h00,        // exp_x
+            8'h00,        // exp_y
+            8'b1100_0000, // exp_sr (expect overflow and negative)
+            16'hxxxx,     // test addr
+            8'hxx         // test_mem_val     
+        );
+
         if (fails == 0) begin
             $display("PASS: all checks passed.");
         end else begin
