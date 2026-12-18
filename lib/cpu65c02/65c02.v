@@ -31,13 +31,15 @@ module cpu_65c02(
     reg [7:0]  opcode_ea;           // effective opcode (cycle 0 uses bus_dout)
     reg [15:0] opcode_addr;         // addr produced during opcode 
     reg        rhs_done;            // have we fetched the RHS yet
-    reg [7:0]  alu_out;             // ALU output for RMW opcodes
+    reg [1:0]  rmw_cycle;           // which cycle of the write back are we in?
 
     // TODO: per opcode class output "next" nets
     reg [7:0]  alu_adc_out;         // A output
     reg [7:0]  alu_adc_flags;       // SR output
     reg [7:0]  alu_and_out;         // A output
     reg [7:0]  alu_and_flags;       // SR output
+    reg [7:0]  alu_asl_out;         // A output
+    reg [7:0]  alu_asl_flags;       // SR output
 
     reg [8:0]  alu_tmp;
 
@@ -101,6 +103,18 @@ module cpu_65c02(
         alu_and_flags = cpu_SR;
         alu_and_flags[FLAGS_N] = alu_and_out[7];
         alu_and_flags[FLAGS_Z] = (alu_and_out == 0) ? 1'b1 : 1'b0;
+
+        // ASL
+        alu_asl_flags = cpu_SR;
+        if (opcode_ea == 8'h0A) begin
+            alu_asl_flags[FLAGS_C] = cpu_A[7];
+            alu_asl_out            = {cpu_A[6:0], 1'b0};
+        end else begin
+            alu_asl_flags[FLAGS_C] = bus_dout[7];
+            alu_asl_out            = {bus_dout[6:0], 1'b0};
+        end
+        alu_asl_flags[FLAGS_N] = alu_asl_out[7];
+        alu_asl_flags[FLAGS_Z] = (alu_asl_out == 0) ? 1'b1 : 1'b0;
     end
 
     // main core
@@ -108,6 +122,7 @@ module cpu_65c02(
         bus_cycle <= bus_cycle + 1'b1;
         bus_wr_en <= 1'b0;
         bus_oe    <= 1'b0;
+        rmw_cycle <= 1'b0;
 
         if (~rst_n) begin
             // we're in reset so we effective start a JMP opcode at $FFFB reading the 
@@ -154,6 +169,14 @@ module cpu_65c02(
                 8'h21: begin rhs_indx();   retire_and(); end // AND ($oper,X)
                 8'h31: begin rhs_indy();   retire_and(); end // AND ($oper),Y
 
+            // **** ASL opcodes ****
+                8'h0A: begin rhs_done <= 1'b1; retire_asl(); end // ASL A
+                8'h06: begin rhs_zp();     retire_asl_rmw(); end // ASL $zp
+                8'h16: begin rhs_zpx();    retire_asl_rmw(); end // ASL zp,X
+/*
+			case 0x0E: do_asl_mem(addr_abs());     break; // ASL $oper
+			case 0x1E: do_asl_mem(addr_absx(0));   break; // ASL $oper,X
+*/
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
                     if (rhs_done) begin
@@ -193,6 +216,36 @@ module cpu_65c02(
             fetch_next();
             cpu_A  <= alu_and_out;
             cpu_SR <= alu_and_flags;
+        end
+    end
+    endtask
+
+    // retire an ASL A opcode
+    task retire_asl;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_asl_out;
+            cpu_SR <= alu_asl_flags;
+        end
+    end
+    endtask
+
+    // retire an ASL RMW opcode
+    task retire_asl_rmw;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            if (rmw_cycle == 2) begin
+                fetch_next();
+            end else if (rmw_cycle == 1) begin
+                bus_wr_en <= 1'b1;
+            end else if (rmw_cycle == 0) begin
+                // store value
+                bus_addr  <= opcode_addr;
+                bus_din   <= alu_asl_out;
+                cpu_SR    <= alu_asl_flags;
+            end
         end
     end
     endtask

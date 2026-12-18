@@ -192,6 +192,7 @@ module cpu65c02_tb;
     // **** test opcodes ****
         test_adc_opcodes();
         test_and_opcodes();
+        test_asl_opcodes();
 
         if (fails == 0) begin
             $display("PASS: all checks passed.");
@@ -203,5 +204,6 @@ module cpu65c02_tb;
     end
 `include "tests/adc.v"
 `include "tests/and.v"
+`include "tests/asl.v"
 endmodule
 `include "65c02.v"
