@@ -142,6 +142,18 @@ module cpu65c02_tb;
     end
     endtask
 
+    // program upto a 3 byte opcode
+    task test_setup_opcode;
+    input [7:0] op0;
+    input [7:0] op1;
+    input [7:0] op2;
+    begin
+        mem[16'h1234] = op0;
+        mem[16'h1235] = op1;
+        mem[16'h1236] = op2;
+    end
+    endtask
+
     initial begin
         $dumpfile("65c02.vcd");
         $dumpvars(0, cpu65c02_tb);
@@ -182,8 +194,7 @@ module cpu65c02_tb;
         $display("ADC ($ZP), adding $80 to $81...");
         clear_mem();
         test_setup_zp_ind(8'h11, 16'h2322, 8'h81);
-        mem[16'h1234] = 8'h72;        // ADC ($zp) opcode
-        mem[16'h1235] = 8'h11;        // ZP address of pointer
+        test_setup_opcode(8'h72, 8'h11, 8'hEA);  // (ADC ($11)) / NOP
         check_state(
             5,            // ADC ($zp) takes 5 cycles
             8'h80,        // test_A
