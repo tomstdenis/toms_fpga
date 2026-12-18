@@ -130,9 +130,9 @@ module cpu_65c02(
                 8'h65: begin rhs_zp();     retire_adc(); end // ADC $zp
                 8'h75: begin rhs_zpx();    retire_adc(); end // ADC zp,X
                 8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
+                8'h7D: begin rhs_absx();   retire_adc(); end // ADC $oper,X
 
 /*
-			case 0x6D: do_adc(rhs_abs());    break; // ADC $oper
 			case 0x7D: do_adc(rhs_absx());   break; // ADC $oper,X
 			case 0x79: do_adc(rhs_absy());   break; // ADC $oper,Y
 			case 0x61: do_adc(rhs_indx());   break; // ADC ($oper,X)
@@ -275,6 +275,39 @@ module cpu_65c02(
             end
             2: begin
                 bus_addr          <= {bus_dout, opcode_addr[7:0]};
+                bus_oe            <= 1'b1;
+                rhs_done          <= 1'b1;               // bus_dout is the rhs next
+            end
+        endcase
+    end
+    endtask
+
+    // produce a 8-bit value from 16-bit abs,X address
+    // if abs + X crosses a page (256 byte) boundary we need to consume an
+    // extra cycle
+    task rhs_absx;
+    begin
+        case (bus_cycle)
+            0: begin
+                bus_addr          <= cpu_PC + 1'b1;      // PC points to the opcode byte
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;
+            end
+            1: begin
+                bus_addr          <= bus_addr + 1'b1;
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;
+                opcode_addr[15:8] <= 0;
+                opcode_addr[7:0]  <= bus_dout;           // latch the lower byte of the abs16
+            end
+            2: begin
+                bus_addr          <= {bus_dout, opcode_addr[7:0]} + cpu_X;
+                if (({1'b0, opcode_addr[7:0]} + cpu_X) < 9'd256) begin
+                    bus_oe            <= 1'b1;
+                    rhs_done          <= 1'b1;           // bus_dout is the rhs next
+                end
+            end
+            3: begin                                     // 1 cycle penalty for crossing page
                 bus_oe            <= 1'b1;
                 rhs_done          <= 1'b1;               // bus_dout is the rhs next
             end

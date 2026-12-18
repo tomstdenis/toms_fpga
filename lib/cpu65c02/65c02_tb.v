@@ -321,6 +321,50 @@ module cpu65c02_tb;
             8'hxx         // test_mem_val     
         );
 
+        // ADC $oper,X (no pentalty)
+        $display("ADC $oper,X no penalty, adding $40 to $41...");
+        clear_mem();
+        test_setup_opcode(8'h7D, 8'h44, 8'h33);  // (ADC $3344,X)
+        mem[16'h3344 + 16'h11] = 8'h41; // load ZP data
+        check_state(
+            4,            // ADC $oper,X takes 4 cycles
+            8'h40,        // test_A
+            8'h11,        // test_X
+            8'hxx,        // test_Y
+            8'hxx,        // test_SP
+            8'h00,        // test_SR (clear flags)
+            16'h1237,     // exp_pc (3 byte opcode, $1234 + 3)
+            8'hFF,        // exp_sp
+            8'h81,        // exp_a
+            8'h11,        // exp_x
+            8'h00,        // exp_y
+            8'b1100_0000, // exp_sr (expect overflow and negative)
+            16'hxxxx,     // test addr
+            8'hxx         // test_mem_val     
+        );
+
+        // ADC $oper,X (with pentalty)
+        $display("ADC $oper,X with penalty, adding $40 to $41...");
+        clear_mem();
+        test_setup_opcode(8'h7D, 8'h44, 8'h33);  // (ADC $3344,X)
+        mem[16'h3344 + 16'hFF] = 8'h41; // load ZP data
+        check_state(
+            5,            // ADC $oper,X takes 4 cycles
+            8'h40,        // test_A
+            8'hFF,        // test_X
+            8'hxx,        // test_Y
+            8'hxx,        // test_SP
+            8'h00,        // test_SR (clear flags)
+            16'h1237,     // exp_pc (3 byte opcode, $1234 + 3)
+            8'hFF,        // exp_sp
+            8'h81,        // exp_a
+            8'hFF,        // exp_x
+            8'h00,        // exp_y
+            8'b1100_0000, // exp_sr (expect overflow and negative)
+            16'hxxxx,     // test addr
+            8'hxx         // test_mem_val     
+        );
+
         if (fails == 0) begin
             $display("PASS: all checks passed.");
         end else begin
