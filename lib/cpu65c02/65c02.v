@@ -40,6 +40,7 @@ module cpu_65c02(
     reg [7:0]  alu_and_flags;       // SR output
     reg [7:0]  alu_asl_out;         // A output
     reg [7:0]  alu_asl_flags;       // SR output
+    reg [7:0]  alu_bit_flags;       // SR output
 
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
@@ -116,6 +117,13 @@ module cpu_65c02(
         end
         alu_asl_flags[FLAGS_N] = alu_asl_out[7];
         alu_asl_flags[FLAGS_Z] = (alu_asl_out == 0) ? 1'b1 : 1'b0;
+
+        // BIT
+        alu_bit_flags          = cpu_SR;
+        alu_tmp                = cpu_A & bus_dout;
+        alu_bit_flags[FLAGS_Z] = (alu_tmp == 0) ? 1'b1 : 1'b0;
+        alu_bit_flags[FLAGS_N] = alu_tmp[7];
+        alu_bit_flags[FLAGS_V] = alu_tmp[6];
     end
 
     // main core
@@ -180,49 +188,15 @@ module cpu_65c02(
             // **** BBR/BBS instructions ****
                 8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
                 8'h8F,8'h9F,8'hAF,8'hBF,8'hCF,8'hDF,8'hEF,8'hFF: begin
-                    case (bus_cycle)
-                        0: begin                                 // load ZP address
-                            bus_addr <= cpu_PC + 1'b1;
-                            bus_oe   <= 1'b1;
-                            cpu_PC   <= cpu_PC + 1'b1;
-                        end
-                        1: begin                                  // load from ZP
-                            bus_addr <= {8'h00, bus_dout};
-                            bus_oe   <= 1'b1;
-                        end
-                        2: begin                                 // load branch target
-                            bbr_tmp  <= bus_dout;
-                            bus_addr <= cpu_PC + 1'b1;
-                            bus_oe   <= 1'b1;
-                            cpu_PC   <= cpu_PC + 1'b1;
-                        end
-                        3: begin
-                            if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
-                                // take branch
-                                cpu_PC <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
-                            end else begin
-                                cpu_PC <= cpu_PC + 1'b1;
-                            end
-                        end
-                        4: begin                                 // jump PC
-                            bus_addr  <= cpu_PC;
-                            bus_oe    <= 1'b1;
-                            bus_cycle <= 0;
-                        end
-                    endcase
+                    execute_bbrbbs();
                 end
 
-
-/*
-			// WDC65C02 BBR
-			case 0x0F: case 0x1F: case 0x2F: case 0x3F:
-			case 0x4F: case 0x5F: case 0x6F: case 0x7F:
-				val1 = cache_read_byte(cache_read_byte(cpu6502.regPC++));
-				addr = (uint16_t)(cache_read_byte(cpu6502.regPC++) ^ 0x80) - 0x80;
-				if (!(val1 & (1 << (opcode >> 4)))) cpu6502.regPC += addr;
-				cpu6502_count(5);
-				break;
-*/
+            // **** BIT ****
+                8'h24: begin rhs_zp();     retire_bit(); end // BIT $zp
+                8'h2C: begin rhs_abs16();  retire_bit(); end // BIT $oper
+                8'h89: begin rhs_imm();    retire_bit(); end // BIT #oper
+                8'h3C: begin rhs_absx(1);  retire_bit(); end // BIT oper,X
+                8'h34: begin rhs_zpx();    retire_bit(); end // BIT zp,X
 
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
@@ -296,6 +270,18 @@ module cpu_65c02(
         end
     end
     endtask
+
+    // retire an BIT opcode
+    task retire_bit;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_SR <= alu_bit_flags;
+        end
+    end
+    endtask
+
+
 
 // common RHS tasks
     // produce RHS for 8-bit imm
@@ -581,5 +567,38 @@ module cpu_65c02(
         rhs_done  <= 1'b0;
         cpu_PC    <= cpu_PC + 1'b1;
     end
+    endtask
+
+    task execute_bbrbbs;
+        case (bus_cycle)
+            0: begin                                 // load ZP address
+                bus_addr <= cpu_PC + 1'b1;
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;
+            end
+            1: begin                                  // load from ZP
+                bus_addr <= {8'h00, bus_dout};
+                bus_oe   <= 1'b1;
+            end
+            2: begin                                 // load branch target
+                bbr_tmp  <= bus_dout;
+                bus_addr <= cpu_PC + 1'b1;
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;
+            end
+            3: begin
+                if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
+                    // take branch
+                    cpu_PC <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                end else begin
+                    cpu_PC <= cpu_PC + 1'b1;
+                end
+            end
+            4: begin                                 // jump PC
+                bus_addr  <= cpu_PC;
+                bus_oe    <= 1'b1;
+                bus_cycle <= 0;
+            end
+        endcase
     endtask
 endmodule

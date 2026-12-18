@@ -29,7 +29,7 @@ begin
     test_setup_opcode(8'hBF, 8'h23, 8'h10);  // BBR3 $20,#$10
     mem[16'h0023] = 8'h08;
     check_state(
-        5,            // BBR3 $20,#10
+        5,            // BBS2 $23,#10
         8'hxx,        // test_A
         8'hxx,        // test_X
         8'hxx,        // test_Y
