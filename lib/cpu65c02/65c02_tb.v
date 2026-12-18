@@ -233,6 +233,50 @@ module cpu65c02_tb;
             8'hxx         // test_mem_val     
         );
 
+        // ADC $zp
+        $display("ADC $zp, adding $40 to $41...");
+        clear_mem();
+        test_setup_opcode(8'h65, 8'h11, 8'hEA);  // (ADC $11) / NOP
+        mem[16'h0011] = 8'h41; // load ZP data
+        check_state(
+            3,            // ADC $zp takes 3 cycles
+            8'h40,        // test_A
+            8'hxx,        // test_X
+            8'hxx,        // test_Y
+            8'hxx,        // test_SP
+            8'h00,        // test_SR (clear flags)
+            16'h1236,     // exp_pc (2 byte opcode, $1234 + 2)
+            8'hFF,        // exp_sp
+            8'h81,        // exp_a
+            8'h00,        // exp_x
+            8'h00,        // exp_y
+            8'b1100_0000, // exp_sr (expect overflow and negative)
+            16'hxxxx,     // test addr
+            8'hxx         // test_mem_val     
+        );
+
+        // ADC $zp (BDC)
+        $display("ADC $zp (BDC), adding $33 to $98...");
+        clear_mem();
+        test_setup_opcode(8'h65, 8'h11, 8'hEA);  // (ADC $11) / NOP
+        mem[16'h0011] = 8'h33; // load ZP data
+        check_state(
+            3,            // ADC $zp takes 3 cycles
+            8'h98,        // test_A
+            8'hxx,        // test_X
+            8'hxx,        // test_Y
+            8'hxx,        // test_SP
+            8'h08,        // test_SR (set D flag, C clear)
+            16'h1236,     // exp_pc (2 byte opcode, $1234 + 2)
+            8'hFF,        // exp_sp
+            8'h31,        // exp_a 98 + 33 in BCD should be 31
+            8'h00,        // exp_x
+            8'h00,        // exp_y
+            8'b0000_1001, // exp_sr (expect carry)
+            16'hxxxx,     // test addr
+            8'hxx         // test_mem_val     
+        );
+
         if (fails == 0) begin
             $display("PASS: all checks passed.");
         end else begin

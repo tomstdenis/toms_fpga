@@ -57,14 +57,31 @@ module cpu_65c02(
         end
     end
 
-    // TODO: drive various opcode ALU outputs here
+    // **** ALU *****
     always @(*) begin
         // ADC
         if (cpu_SR[FLAGS_D]) begin
             // handle BCD math...
-            // TODO... for now identity
-            alu_adc_out   = cpu_A;
-            alu_adc_flags = cpu_SR;
+            alu_tmp = cpu_A[3:0] + bus_dout[3:0] + cpu_SR[FLAGS_C];
+            if (alu_tmp > 9) begin
+                alu_adc_out[3:0] = alu_tmp - 5'd10;
+                alu_tmp[0]       = 1;
+            end else begin
+                alu_adc_out[3:0] = alu_tmp;
+                alu_tmp[0]       = 0;
+            end
+            alu_tmp       = cpu_A[7:4] + bus_dout[7:4] + alu_tmp[0];
+            alu_adc_flags = cpu_SR; // copy all by default
+            if (alu_tmp > 9) begin
+                alu_adc_out[7:4]       = alu_tmp - 5'd10;
+                alu_adc_flags[FLAGS_C] = 1'b1;
+            end else begin
+                alu_adc_out[7:4]       = alu_tmp;
+                alu_adc_flags[FLAGS_C] = 1'b0;
+            end
+            // set NZ
+            alu_adc_flags[FLAGS_N] = alu_tmp[7];
+            alu_adc_flags[FLAGS_Z] = (alu_tmp[7:0] == 0) ? 1'b1 : 1'b0;
         end else begin
             // normal math for real people...
             alu_tmp                = cpu_A + bus_dout + cpu_SR[FLAGS_C];
@@ -108,14 +125,9 @@ module cpu_65c02(
 
             case (opcode_ea)
             // **** ADC opcodes ****
-                8'h72: begin // ADC ($zp)
-                    rhs_zp_ind();
-                    retire_adc();
-                end
-                8'h69: begin // ADC #imm
-                    rhs_imm();
-                    retire_adc();
-                end
+                8'h72: begin rhs_zp_ind(); retire_adc(); end // ADC ($zp)
+                8'h69: begin rhs_imm();    retire_adc(); end // ADC #imm
+                8'h65: begin rhs_zp();     retire_adc(); end // ADC $zp
 
                 8'h4C: begin // JMP abs16
                     rhs_abs16();
@@ -158,6 +170,24 @@ module cpu_65c02(
                 bus_addr <= cpu_PC + 1'b1;
                 bus_oe   <= 1'b1;
                 cpu_PC   <= cpu_PC + 1'b1;
+                rhs_done <= 1'b1;
+            end
+        endcase
+    end
+    endtask
+
+    // produce RHS for $zp
+    task rhs_zp;
+    begin
+        case (bus_cycle)
+            0: begin // fetch ZP offset
+                bus_addr <= cpu_PC + 1'b1;          // read ZP address
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;          // advance PC 
+            end
+            1: begin // fetch ZP byte
+                bus_addr <= {8'h00, bus_dout};
+                bus_oe   <= 1'b1;
                 rhs_done <= 1'b1;
             end
         endcase
