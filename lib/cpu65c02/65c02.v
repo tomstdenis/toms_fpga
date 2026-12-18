@@ -36,6 +36,8 @@ module cpu_65c02(
     // TODO: per opcode class output "next" nets
     reg [7:0]  alu_adc_out;         // A output
     reg [7:0]  alu_adc_flags;       // SR output
+    reg [7:0]  alu_and_out;         // A output
+    reg [7:0]  alu_and_flags;       // SR output
 
     reg [8:0]  alu_tmp;
 
@@ -93,6 +95,12 @@ module cpu_65c02(
             alu_adc_flags[FLAGS_Z] = (alu_tmp[7:0] == 0) ? 1'b1 : 1'b0;
             alu_adc_flags[FLAGS_V] = (cpu_A[7] ^ bus_dout[7] ^ 1) & (cpu_A[7] ^ alu_adc_out[7]);
         end
+
+        // AND
+        alu_and_out   = cpu_A & bus_dout;
+        alu_and_flags = cpu_SR;
+        alu_and_flags[FLAGS_N] = alu_and_out[7];
+        alu_and_flags[FLAGS_Z] = (alu_and_out == 0) ? 1'b1 : 1'b0;
     end
 
     // main core
@@ -132,11 +140,19 @@ module cpu_65c02(
                 8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
                 8'h7D: begin rhs_absx();   retire_adc(); end // ADC $oper,X
                 8'h79: begin rhs_absy();   retire_adc(); end // ADC $oper,Y
+                8'h61: begin rhs_indx();   retire_adc(); end // ADC ($oper,X)
+                8'h71: begin rhs_indy();   retire_adc(); end // ADC ($oper),Y
 
-/*
-			case 0x61: do_adc(rhs_indx());   break; // ADC ($oper,X)
-			case 0x71: do_adc(rhs_indy());   break; // ADC ($oper),Y
-*/
+            // **** AND opcodes ****
+                8'h32: begin rhs_zp_ind(); retire_and(); end // AND ($zp)
+                8'h29: begin rhs_imm();    retire_and(); end // AND #imm
+                8'h25: begin rhs_zp();     retire_and(); end // AND $zp
+                8'h35: begin rhs_zpx();    retire_and(); end // AND zp,X
+                8'h2D: begin rhs_abs16();  retire_and(); end // AND $oper
+                8'h3D: begin rhs_absx();   retire_and(); end // AND $oper,X
+                8'h39: begin rhs_absy();   retire_and(); end // AND $oper,Y
+                8'h21: begin rhs_indx();   retire_and(); end // AND ($oper,X)
+                8'h31: begin rhs_indy();   retire_and(); end // AND ($oper),Y
 
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
@@ -166,6 +182,17 @@ module cpu_65c02(
             fetch_next();
             cpu_A  <= alu_adc_out;
             cpu_SR <= alu_adc_flags;
+        end
+    end
+    endtask
+
+    // retire an AND opcode
+    task retire_and;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_and_out;
+            cpu_SR <= alu_and_flags;
         end
     end
     endtask
@@ -342,6 +369,73 @@ module cpu_65c02(
             3: begin                                     // 1 cycle penalty for crossing page
                 bus_oe            <= 1'b1;
                 rhs_done          <= 1'b1;               // bus_dout is the rhs next
+            end
+        endcase
+    end
+    endtask
+
+    // produce RHS for ($oper,X) addressing
+//	cpu6502_count(6);
+//	return cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF);
+    task rhs_indx;
+    begin
+        case (bus_cycle)
+        0: begin // read $oper
+            bus_addr    <= cpu_PC + 1'b1;
+            bus_oe      <= 1'b1;
+            cpu_PC      <= cpu_PC + 1'b1;
+        end
+        1: begin // read lo byte of 16-bit at $oper + X from ZP
+            bus_addr    <= (bus_dout + cpu_X) & 8'hFF;
+            bus_oe      <= 1'b1;
+        end
+        2: begin // read hi byte and latch lo byte
+            opcode_addr <= {8'h00, bus_dout};
+            bus_addr    <= (bus_addr + 1'b1) & 8'hFF;
+            bus_oe      <= 1'b1;
+        end
+        3: begin // latch address
+            bus_addr    <= {bus_dout, opcode_addr[7:0]};
+        end
+        4: begin // now read from 16-bit pointer
+            bus_oe      <= 1'b1;
+            rhs_done    <= 1'b1;
+        end
+        endcase
+    end
+    endtask
+
+    // produce RHS for ($oper),Y addressing
+    task rhs_indy;
+    begin
+        case (bus_cycle)
+            0: begin
+                bus_addr          <= cpu_PC + 1'b1;      // load ZP address
+                bus_oe            <= 1'b1;
+                cpu_PC            <= cpu_PC + 1'b1;
+            end
+            1: begin
+                bus_addr          <= {8'h00, bus_dout};  // start load lo byte of address
+                bus_oe            <= 1'b1;
+                opcode_addr[15:8] <= 8'h00;
+                opcode_addr[7:0]  <= bus_dout + 1'b1;    // latch hi byte address
+            end
+            2: begin
+                bus_addr          <= opcode_addr;        // load hi byte
+                bus_oe            <= 1'b1; 
+                opcode_addr[7:0]  <= bus_dout;           // latch lo byte
+            end
+            3: begin
+                bus_addr          <= {bus_dout, opcode_addr[7:0]} + cpu_Y; // address of RHS
+                if (({1'b0, opcode_addr[7:0]} + cpu_Y) < 9'd256) begin
+                    // no penalty
+                    bus_oe        <= 1'b1;
+                    rhs_done      <= 1'b1;
+                end
+            end
+            4: begin
+                bus_oe            <= 1'b1;
+                rhs_done          <= 1'b1;
             end
         endcase
     end
