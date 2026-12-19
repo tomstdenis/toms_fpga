@@ -38,6 +38,10 @@ module cpu_65c02(
     reg [7:0]  alu_adc_flags;       // SR output
     reg [7:0]  alu_and_out;         // A output
     reg [7:0]  alu_and_flags;       // SR output
+    reg [7:0]  alu_eor_out;         // A output
+    reg [7:0]  alu_eor_flags;       // SR output
+    reg [7:0]  alu_or_out;          // A output
+    reg [7:0]  alu_or_flags;        // SR output
     reg [7:0]  alu_asl_out;         // A output
     reg [7:0]  alu_asl_flags;       // SR output
     reg [7:0]  alu_bit_flags;       // SR output
@@ -106,6 +110,18 @@ module cpu_65c02(
         alu_and_flags = cpu_SR;
         alu_and_flags[FLAGS_N] = alu_and_out[7];
         alu_and_flags[FLAGS_Z] = (alu_and_out == 0) ? 1'b1 : 1'b0;
+
+        // EOR
+        alu_eor_out   = cpu_A ^ bus_dout;
+        alu_eor_flags = cpu_SR;
+        alu_eor_flags[FLAGS_N] = alu_eor_out[7];
+        alu_eor_flags[FLAGS_Z] = (alu_eor_out == 0) ? 1'b1 : 1'b0;
+
+        // OR
+        alu_or_out   = cpu_A | bus_dout;
+        alu_or_flags = cpu_SR;
+        alu_or_flags[FLAGS_N] = alu_or_out[7];
+        alu_or_flags[FLAGS_Z] = (alu_or_out == 0) ? 1'b1 : 1'b0;
 
         // ASL
         alu_asl_flags = cpu_SR;
@@ -284,6 +300,63 @@ module cpu_65c02(
                 8'hC4: begin rhs_zp();     retire_cmp(cpu_Y); end // CPY $zp
                 8'hCC: begin rhs_abs16();  retire_cmp(cpu_Y); end // CPY $oper
 
+            // DEC/INCs (I haven't tesed anything beyond this point!!!)
+                8'h3A: begin // DEC A
+                    if (bus_cycle == 1) begin
+                        cpu_A <= cpu_A - 1'b1;
+                        retire_incdec(cpu_A - 1'b1);
+                    end
+                end
+                8'hCA: begin // DEC X
+                    if (bus_cycle == 1) begin
+                        cpu_X <= cpu_X - 1'b1;
+                        retire_incdec(cpu_X - 1'b1);
+                    end
+                end
+                8'h88: begin // DEC Y
+                    if (bus_cycle == 1) begin
+                        cpu_Y <= cpu_Y - 1'b1;
+                        retire_incdec(cpu_Y - 1'b1);
+                    end
+                end
+                8'h1A: begin // INC A
+                    if (bus_cycle == 1) begin
+                        cpu_A <= cpu_A + 1'b1;
+                        retire_incdec(cpu_A + 1'b1);
+                    end
+                end
+                8'hE8: begin // INC X
+                    if (bus_cycle == 1) begin
+                        cpu_X <= cpu_X - 1'b1;
+                        retire_incdec(cpu_X + 1'b1);
+                    end
+                end
+                8'hC8: begin // INC Y
+                    if (bus_cycle == 1) begin
+                        cpu_Y <= cpu_Y - 1'b1;
+                        retire_incdec(cpu_Y + 1'b1);
+                    end
+                end
+                8'hC6: begin rhs_zp();    retire_incdec_rmw(8'hFF); end // DEC $zp
+                8'hD6: begin rhs_zpx();   retire_incdec_rmw(8'hFF); end // DEC $zp,X
+                8'hCE: begin rhs_abs16(); retire_incdec_rmw(8'hFF); end // DEC $oper
+                8'hDE: begin rhs_absx(0); retire_incdec_rmw(8'hFF); end // DEC $oper,X
+                8'hE6: begin rhs_zp();    retire_incdec_rmw(8'h01); end // INC $zp
+                8'hF6: begin rhs_zpx();   retire_incdec_rmw(8'h01); end // INC $zp,X
+                8'hEE: begin rhs_abs16(); retire_incdec_rmw(8'h01); end // INC $oper
+                8'hFE: begin rhs_absx(0); retire_incdec_rmw(8'h01); end // INC $oper,X
+
+            // *** EOR ***
+                8'h53: begin rhs_zp_ind(); retire_eor(); end // EOR ($zp)
+                8'h49: begin rhs_imm();    retire_eor(); end // EOR #oper
+                8'h45: begin rhs_zp();     retire_eor(); end // EOR $zp
+                8'h55: begin rhs_zpx();    retire_eor(); end // EOR $zp,X
+                8'h4D: begin rhs_abs16();  retire_eor(); end // EOR $oper
+                8'h5D: begin rhs_absx(1);  retire_eor(); end // EOR $oper,X
+                8'h59: begin rhs_absy(1);  retire_eor(); end // EOR $oper,Y
+                8'h41: begin rhs_indx();   retire_eor(); end // EOR ($oper,X)
+                8'h51: begin rhs_indy();   retire_eor(); end // EOR ($oper),Y
+
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
                     if (rhs_done) begin
@@ -296,6 +369,17 @@ module cpu_65c02(
                         cpu_PC    <= {bus_dout, opcode_addr[7:0]}; // new PC
                     end
                 end
+
+            // *** OR ***
+                8'h12: begin rhs_zp_ind(); retire_or(); end // ORA ($zp)
+                8'h09: begin rhs_imm();    retire_or(); end // ORA #oper
+                8'h05: begin rhs_zp();     retire_or(); end // ORA $zp
+                8'h15: begin rhs_zpx();    retire_or(); end // ORA $zp,X
+                8'h0D: begin rhs_abs16();  retire_or(); end // ORA $oper
+                8'h1D: begin rhs_absx(1);  retire_or(); end // ORA $oper,X
+                8'h19: begin rhs_absy(1);  retire_or(); end // ORA $oper,Y
+                8'h01: begin rhs_indx();   retire_or(); end // ORA ($oper,X)
+                8'h11: begin rhs_indy();   retire_or(); end // ORA ($oper),Y
 
                 default: begin
                     fetch_next();                // default is just jump to the next byte
@@ -323,6 +407,28 @@ module cpu_65c02(
             fetch_next();
             cpu_A  <= alu_and_out;
             cpu_SR <= alu_and_flags;
+        end
+    end
+    endtask
+
+    // retire an eor opcode
+    task retire_eor;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_eor_out;
+            cpu_SR <= alu_eor_flags;
+        end
+    end
+    endtask
+
+    // retire an or opcode
+    task retire_or;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_or_out;
+            cpu_SR <= alu_or_flags;
         end
     end
     endtask
@@ -408,6 +514,39 @@ module cpu_65c02(
         end
     end
     endtask
+
+    // retire reg based INC/DEC
+    task retire_incdec;
+    input [7:0] val;
+    begin
+        fetch_next();
+        cpu_SR[FLAGS_Z] <= (val == 0) ? 1'b1 : 1'b0;
+        cpu_SR[FLAGS_N] <= val[7];
+    end
+    endtask
+
+    // retire rmw based INC/DEC
+    task retire_incdec_rmw;
+    input [7:0] delta;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            if (rmw_cycle == 2) begin
+                fetch_next();
+            end else if (rmw_cycle == 1) begin
+                // update flags 
+                cpu_SR[FLAGS_N] <= bus_din[7];
+                cpu_SR[FLAGS_Z] <= (bus_din == 0) ? 1'b1 : 1'b0;
+                bus_wr_en <= 1'b1;
+            end else if (rmw_cycle == 0) begin
+                // store value
+                bus_addr  <= opcode_addr;
+                bus_din   <= bus_dout + delta;
+            end
+        end
+    end
+    endtask
+
 // common RHS tasks
     // produce RHS for 8-bit imm
     task rhs_imm;
