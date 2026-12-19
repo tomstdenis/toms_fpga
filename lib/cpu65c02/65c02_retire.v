@@ -143,11 +143,14 @@
 
     // retire rmw based INC/DEC
     task retire_incdec_rmw;
+    input delay;
     input [7:0] delta;
     begin
         if (rhs_done) begin
             rmw_cycle <= rmw_cycle + 1'b1;
-            if (rmw_cycle == 2) begin
+            if (rmw_cycle == 3) begin
+                fetch_next();
+            end else  if (rmw_cycle == 2 && delay == 0) begin
                 fetch_next();
             end else if (rmw_cycle == 1) begin
                 // update flags 
