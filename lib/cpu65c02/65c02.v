@@ -589,15 +589,26 @@ module cpu_65c02(
             3: begin
                 if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
                     // take branch
-                    cpu_PC <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                    opcode_addr <= cpu_PC;  // save old PC
+                    cpu_PC      <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
                 end else begin
                     cpu_PC <= cpu_PC + 1'b1;
                 end
             end
-            4: begin                                 // jump PC
-                bus_addr  <= cpu_PC;
-                bus_oe    <= 1'b1;
-                bus_cycle <= 0;
+            4, 5, 6: begin                          // jump PC
+                if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
+                    // if jump is taken we only advance on cycles 5 or 6 depending on if we crossed a page
+                    if (bus_cycle == 6 || (bus_cycle == 5 && ((cpu_PC[15:8] ^ opcode_addr[15:8]) == 0 ? 1'b1 : 1'b0))) begin
+                        bus_addr  <= cpu_PC;
+                        bus_oe    <= 1'b1;
+                        bus_cycle <= 0;
+                    end
+                end else begin
+                    // branch not taken
+                    bus_addr  <= cpu_PC;
+                    bus_oe    <= 1'b1;
+                    bus_cycle <= 0;
+                end
             end
         endcase
     endtask
