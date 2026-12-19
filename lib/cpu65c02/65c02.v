@@ -429,6 +429,23 @@ module cpu_65c02(
                 8'h4E: begin rhs_abs16();  retire_lsr_rmw(0); end // LSR $oper
                 8'h5E: begin rhs_absx(1);  retire_lsr_rmw(1); end // LSR $oper,X
 
+            // *** NOP ***
+                8'hEA: begin
+                    if (bus_cycle == 1) begin
+                        fetch_next();
+                    end
+                end
+
+            // *** PUSH/PULL **
+                8'h48: begin retire_push(cpu_A); end                        // PHA
+                8'h08: begin retire_push(cpu_SR | (1<<FLAGS_B) | 8'h20); end // PHP
+                8'hDA: begin retire_push(cpu_X); end                        // PHX
+                8'h5A: begin retire_push(cpu_Y); end                        // PHY
+                8'h68: begin retire_pop(0); end                             // PLA
+                8'h28: begin retire_pop(1); end                             // PLP
+                8'hFA: begin retire_pop(2); end                             // PLX
+                8'h7A: begin retire_pop(3); end                             // PLY
+
                 default: begin
                     fetch_next();                // default is just jump to the next byte
                 end
