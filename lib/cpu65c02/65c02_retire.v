@@ -446,3 +446,64 @@
         end
     end
     endtask
+
+// *** RTS/RTI ***
+    task retire_rts;
+    begin
+        case (bus_cycle)
+        0: begin // preincrement SP
+            cpu_SP      <= cpu_SP + 1'b1;
+        end
+        1: begin // fetch lo byte 
+            bus_addr    <= 16'h0100 + cpu_SP;
+            bus_oe      <= 1'b1;
+            cpu_SP      <= cpu_SP + 1'b1;
+        end
+        2: begin // latch lo byte fetch hi
+            bus_addr    <= bus_addr + 1'b1;
+            bus_oe      <= 1'b1;
+            opcode_addr <= { 8'h00, bus_dout };
+        end
+        3: begin // latch hi byte
+            cpu_PC <= { bus_dout, opcode_addr[7:0] };
+        end
+        4: begin // navel gazing
+        end
+        5: begin // jump (this increments the PC too)
+            fetch_next();
+        end
+        endcase
+    end
+    endtask
+    
+    task retire_rti;
+    begin
+        case (bus_cycle)
+        0: begin // preincrement SP
+            cpu_SP      <= cpu_SP + 1'b1;
+        end
+        1: begin // fetch flags
+            bus_addr    <= 16'h0100 + cpu_SP;
+            bus_oe      <= 1'b1;
+            cpu_SP      <= cpu_SP + 1'b1;
+        end
+        2: begin // latch lo byte fetch hi
+            bus_addr    <= bus_addr + 1'b1;
+            bus_oe      <= 1'b1;
+            cpu_SP      <= cpu_SP + 1'b1;
+            cpu_SR      <= bus_dout & 8'b1100_1111;
+        end
+        3: begin // latch hi byte
+            bus_addr    <= bus_addr + 1'b1;
+            bus_oe      <= 1'b1;
+            opcode_addr <= { 8'h00, bus_dout };
+        end
+        4: begin // increment PC
+            cpu_PC      <= { bus_dout, opcode_addr[7:0] };
+        end
+        5: begin // jump
+            fetch_next();
+        end
+        endcase
+    end
+    endtask

@@ -486,6 +486,10 @@ module cpu_65c02(
                 8'h6E: begin rhs_abs16(); retire_ror_rmw(0); end   // ROR $oper
                 8'h7E: begin rhs_absx(1); retire_ror_rmw(1); end   // ROR $oper,X
 
+            // *** RTS/RTI ***
+                8'h40: begin retire_rti(); end // RTI
+                8'h60: begin retire_rts(); end // RTS
+
                 default: begin
                     fetch_next();                // default is just jump to the next byte
                 end
