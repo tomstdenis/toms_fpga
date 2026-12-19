@@ -33,6 +33,9 @@ module cpu_65c02(
     reg        addr_done;           // full 8 or 16 bit address is now available
                                     // for 16-bit addressing you need to add {bus_dout, 8'h00} to
                                     // opcode_addr[15:0]
+    reg [1:0]  addr_type;
+    reg [15:0] bus_effaddr;
+
     reg        rhs_done;            // have we fetched the RHS yet
     reg [1:0]  rmw_cycle;           // which cycle of the write back are we in?
 
@@ -85,6 +88,18 @@ module cpu_65c02(
 
     // **** ALU *****
     always @(*) begin
+        // effaddr
+// type 0 the address is {8'h00, bus_dout}
+// type 1 the address is opcode_addr
+// type 2, the address is {bus_dout, opcode_addr[7:0]}
+// type 3 the address is {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00}
+        case (addr_type)
+        0: bus_effaddr = {8'h00, bus_dout};
+        1: bus_effaddr = opcode_addr;
+        2: bus_effaddr = {bus_dout, opcode_addr[7:0]};
+        3: bus_effaddr = {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+        endcase
+
         // ADC
         if (cpu_SR[FLAGS_D]) begin
             // handle BCD math...
@@ -545,6 +560,29 @@ module cpu_65c02(
                 8'h38: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_C] <= 1; fetch_next(); end; end
                 8'hF8: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_D] <= 1; fetch_next(); end; end
                 8'h78: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_I] <= 1; fetch_next(); end; end
+
+            // **** STORES ****
+                8'h92: begin addr_zp_ind(); retire_store(0, cpu_A); end // STA ($zp)
+                8'h85: begin addr_zp();     retire_store(0, cpu_A); end // STA $zp
+                8'h95: begin addr_zpx();    retire_store(0, cpu_A); end // STA zp,X
+                8'h8D: begin addr_abs16();  retire_store(0, cpu_A); end // STA $oper
+                8'h9D: begin addr_absx();   retire_store(1, cpu_A); end // STA $oper,X
+                8'h99: begin addr_absy();   retire_store(1, cpu_A); end // STA $oper,Y
+                8'h81: begin addr_indx();   retire_store(1, cpu_A); end // STA ($oper,X)
+                8'h91: begin addr_indy();   retire_store(1, cpu_A); end // STA ($oper),Y
+
+                8'h86: begin addr_zp();     retire_store(0, cpu_X); end // STX $zp
+                8'h96: begin addr_zpy();    retire_store(0, cpu_X); end // STX zp,Y
+                8'h8E: begin addr_abs16();  retire_store(0, cpu_X); end // STX $oper
+
+                8'h84: begin addr_zp();     retire_store(0, cpu_Y); end // STY $zp
+                8'h94: begin addr_zpx();    retire_store(0, cpu_Y); end // STY zp,X
+                8'h8C: begin addr_abs16();  retire_store(0, cpu_Y); end // STY $oper
+
+                8'h64: begin addr_zp();     retire_store(0, 0); end // STA $zp
+                8'h74: begin addr_zpx();    retire_store(0, 0); end // STA zp,X
+                8'h9C: begin addr_abs16();  retire_store(0, 0); end // STA $oper
+                8'h9E: begin addr_absx();   retire_store(1, 0); end // STA $oper,X
 
 // TODO
 			// WDC65C02 RMB

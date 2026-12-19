@@ -212,6 +212,7 @@ module cpu65c02_tb;
         test_rotate_opcodes();
         test_return_opcodes();
         test_sbc_opcodes();
+        test_store_opcodes();
 
         if (fails == 0) begin
             $display("PASS: all checks passed.");
@@ -239,5 +240,6 @@ module cpu65c02_tb;
 `include "tests/rotate.v"
 `include "tests/ret.v"
 `include "tests/sbc.v"
+`include "tests/stores.v"
 endmodule
 `include "65c02.v"

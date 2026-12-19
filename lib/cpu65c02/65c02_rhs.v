@@ -21,7 +21,8 @@
                     bus_addr    <= cpu_PC + 1'b1;          // read ZP address
                     bus_oe      <= 1'b1;
                     cpu_PC      <= cpu_PC + 1'b1;          // advance PC
-                    addr_done   <= 1'b1; 
+                    addr_done   <= 1'b1;
+                    addr_type   <= 0; // type 0 the address is {8'h00, bus_dout}
                 end
             endcase
         end
@@ -54,7 +55,8 @@
                     // latch (zp)+X
                     opcode_addr[15:8] <= 8'h00;
                     opcode_addr[7:0]  <= bus_dout + cpu_X;
-                    addr_done         <= 1'b1; 
+                    addr_done         <= 1'b1;
+                    addr_type         <= 1; // type 1 the address is opcode_addr
                 end
             endcase
         end
@@ -88,6 +90,7 @@
                     opcode_addr[15:8] <= 8'h00;
                     opcode_addr[7:0]  <= bus_dout + cpu_Y;
                     addr_done         <= 1'b1; 
+                    addr_type         <= 1;
                 end
             endcase
         end
@@ -126,6 +129,7 @@
                     bus_addr          <= (bus_addr + 1'b1) & 8'hFF;   // advance to hi byte
                     bus_oe            <= 1'b1;
                     addr_done         <= 1'b1; 
+                    addr_type         <= 2; // type 2, the address is {bus_dout, opcode_addr[7:0]}
                 end
             endcase
         end
@@ -160,7 +164,8 @@
                     cpu_PC            <= cpu_PC + 1'b1;
                     opcode_addr[15:8] <= 0;
                     opcode_addr[7:0]  <= bus_dout;           // latch the lower byte of the abs16
-                    addr_done         <= 1'b1; 
+                    addr_done         <= 1'b1;
+                    addr_type         <= 2;
                 end
             endcase
         end
@@ -197,7 +202,8 @@
                     cpu_PC            <= cpu_PC + 1'b1;
                     opcode_addr[15:9] <= 0;
                     opcode_addr[8:0]  <= bus_dout + cpu_X;   // latch the lower byte of the abs16
-                    addr_done         <= 1'b1; 
+                    addr_done         <= 1'b1;
+                    addr_type         <= 3;                  // type 3 the address is {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00}
                 end
             endcase
         end
@@ -209,8 +215,8 @@
             addr_absx();
             case (bus_cycle)
                 2: begin
-                    bus_addr          <= {6'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
-                    opcode_addr       <= {6'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+                    bus_addr          <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+                    opcode_addr       <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
                     if (~penalty || ({1'b0, opcode_addr[7:0]} + cpu_X) < 9'd256) begin
                         bus_oe        <= 1'b1;
                         rhs_done      <= 1'b1;               // bus_dout is the rhs next
@@ -241,7 +247,8 @@
                     cpu_PC            <= cpu_PC + 1'b1;
                     opcode_addr[15:9] <= 0;
                     opcode_addr[8:0]  <= bus_dout + cpu_Y;   // latch the lower byte of the abs16
-                    addr_done         <= 1'b1; 
+                    addr_done         <= 1'b1;
+                    addr_type         <= 3;
                 end
             endcase
         end
@@ -253,8 +260,8 @@
             addr_absy();
             case (bus_cycle)
                 2: begin
-                    bus_addr          <= {6'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
-                    opcode_addr       <= {6'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+                    bus_addr          <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+                    opcode_addr       <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
                     if (~penalty || ({1'b0, opcode_addr[7:0]} + cpu_Y) < 9'd256) begin
                         bus_oe        <= 1'b1;
                         rhs_done      <= 1'b1;               // bus_dout is the rhs next
@@ -287,7 +294,8 @@
                 opcode_addr <= {8'h00, bus_dout};
                 bus_addr    <= (bus_addr + 1'b1) & 8'hFF;
                 bus_oe      <= 1'b1;
-                addr_done   <= 1'b1; 
+                addr_done   <= 1'b1;
+                addr_type   <= 2;
             end
             endcase
         end
@@ -328,7 +336,8 @@
                     bus_addr          <= opcode_addr;        // load hi byte
                     bus_oe            <= 1'b1; 
                     opcode_addr[8:0]  <= bus_dout + cpu_Y;   // latch lo byte
-                    addr_done         <= 1'b1; 
+                    addr_done         <= 1'b1;
+                    addr_type         <= 3;
                 end
             endcase
         end
@@ -339,8 +348,8 @@
             addr_indy();
             case (bus_cycle)
                 3: begin
-                    bus_addr          <= {6'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
-                    opcode_addr       <= {6'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+                    bus_addr          <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+                    opcode_addr       <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
                     if ((opcode_addr[8:0]) < 9'd256) begin
                         // no penalty
                         bus_oe        <= 1'b1;
