@@ -165,7 +165,7 @@ module cpu_65c02(
                 8'h75: begin rhs_zpx();    retire_adc(); end // ADC zp,X
                 8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
                 8'h7D: begin rhs_absx(1);  retire_adc(); end // ADC $oper,X
-                8'h79: begin rhs_absy();   retire_adc(); end // ADC $oper,Y
+                8'h79: begin rhs_absy(1);   retire_adc(); end // ADC $oper,Y
                 8'h61: begin rhs_indx();   retire_adc(); end // ADC ($oper,X)
                 8'h71: begin rhs_indy();   retire_adc(); end // ADC ($oper),Y
 
@@ -176,7 +176,7 @@ module cpu_65c02(
                 8'h35: begin rhs_zpx();    retire_and(); end // AND zp,X
                 8'h2D: begin rhs_abs16();  retire_and(); end // AND $oper
                 8'h3D: begin rhs_absx(1);  retire_and(); end // AND $oper,X
-                8'h39: begin rhs_absy();   retire_and(); end // AND $oper,Y
+                8'h39: begin rhs_absy(1);   retire_and(); end // AND $oper,Y
                 8'h21: begin rhs_indx();   retire_and(); end // AND ($oper,X)
                 8'h31: begin rhs_indy();   retire_and(); end // AND ($oper),Y
 
@@ -264,6 +264,25 @@ module cpu_65c02(
                         fetch_next();
                     end
                 end
+
+            // CMP opcodes
+                8'hD2: begin rhs_zp_ind(); retire_cmp(cpu_A); end // CMP ($zp)
+                8'hC9: begin rhs_imm();    retire_cmp(cpu_A); end // CMP #oper
+                8'hC5: begin rhs_zp();     retire_cmp(cpu_A); end // CMP $zp
+                8'hD5: begin rhs_zpx();    retire_cmp(cpu_A); end // CMP zp,X
+                8'hCD: begin rhs_abs16();  retire_cmp(cpu_A); end // CMP $oper
+                8'hDD: begin rhs_absx(1);  retire_cmp(cpu_A); end // CMP $oper,X
+                8'hD9: begin rhs_absy(1);  retire_cmp(cpu_A); end // CMP $oper,Y
+                8'hC1: begin rhs_indx();   retire_cmp(cpu_A); end // CMP ($oper,X)
+                8'hD1: begin rhs_indy();   retire_cmp(cpu_A); end // CMP ($oper),Y
+
+                8'hE0: begin rhs_imm();    retire_cmp(cpu_X); end // CPX #oper
+                8'hE4: begin rhs_zp();     retire_cmp(cpu_X); end // CPX $zp
+                8'hEC: begin rhs_abs16();  retire_cmp(cpu_X); end // CPX $oper
+
+                8'hC0: begin rhs_imm();    retire_cmp(cpu_Y); end // CPY #oper
+                8'hC4: begin rhs_zp();     retire_cmp(cpu_Y); end // CPY $zp
+                8'hCC: begin rhs_abs16();  retire_cmp(cpu_Y); end // CPY $oper
 
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
@@ -373,6 +392,19 @@ module cpu_65c02(
                     bus_cycle <= 0;
                 end
             end
+        end
+    end
+    endtask
+
+    // retire CMP/CPX/CPY instructions
+    task retire_cmp;
+    input [7:0] lhs;
+    begin
+        if (rhs_done) begin
+            cpu_SR[FLAGS_C] <= (lhs >= bus_dout) ? 1'b1 : 1'b0;
+            cpu_SR[FLAGS_Z] <= (lhs == bus_dout) ? 1'b1 : 1'b0;
+            cpu_SR[FLAGS_N] <= (lhs < bus_dout) ? 1'b1 : 1'b0;
+            fetch_next();
         end
     end
     endtask
@@ -530,6 +562,7 @@ module cpu_65c02(
     // if abs + Y crosses a page (256 byte) boundary we need to consume an
     // extra cycle
     task rhs_absy;
+    input penalty;
     begin
         case (bus_cycle)
             0: begin
@@ -547,7 +580,7 @@ module cpu_65c02(
             2: begin
                 bus_addr          <= {bus_dout, opcode_addr[7:0]} + cpu_Y;
                 opcode_addr       <= {bus_dout, opcode_addr[7:0]} + cpu_Y;
-                if (({1'b0, opcode_addr[7:0]} + cpu_Y) < 9'd256) begin
+                if (~penalty || ({1'b0, opcode_addr[7:0]} + cpu_Y) < 9'd256) begin
                     bus_oe        <= 1'b1;
                     rhs_done      <= 1'b1;               // bus_dout is the rhs next
                 end
