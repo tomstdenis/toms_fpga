@@ -380,7 +380,7 @@ module cpu_65c02(
                 8'hB5: begin rhs_zpx();    retire_load(0); end // LDA $zp,X
                 8'hAD: begin rhs_abs16();  retire_load(0); end // LDA $oper
                 8'hBD: begin rhs_absx(1);  retire_load(0); end // LDA $oper,X
-                8'h89: begin rhs_absy(1);  retire_load(0); end // LDA $oper,Y
+                8'hB9: begin rhs_absy(1);  retire_load(0); end // LDA $oper,Y
                 8'hA1: begin rhs_indx();   retire_load(0); end // LDA ($oper,X)
                 8'hB1: begin rhs_indy();   retire_load(0); end // LDA ($oper),Y
 

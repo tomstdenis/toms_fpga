@@ -206,6 +206,7 @@ module cpu65c02_tb;
         test_eor_opcodes();
         test_or_opcodes();
         test_jmp_opcodes();
+        test_load_opcodes();
 
         if (fails == 0) begin
             $display("PASS: all checks passed.");
@@ -227,5 +228,6 @@ module cpu65c02_tb;
 `include "tests/eor.v"
 `include "tests/or.v"
 `include "tests/jmp.v"
+`include "tests/ld.v"
 endmodule
 `include "65c02.v"
