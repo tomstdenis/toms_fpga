@@ -142,8 +142,8 @@ module cpu_65c02(
         alu_bit_flags          = cpu_SR;
         alu_tmp                = cpu_A & bus_dout;
         alu_bit_flags[FLAGS_Z] = (alu_tmp == 0) ? 1'b1 : 1'b0;
-        alu_bit_flags[FLAGS_N] = alu_tmp[7];
-        alu_bit_flags[FLAGS_V] = alu_tmp[6];
+        alu_bit_flags[FLAGS_N] = bus_dout[7];
+        alu_bit_flags[FLAGS_V] = bus_dout[6];
     end
 
     // main core
@@ -214,11 +214,11 @@ module cpu_65c02(
                 end
 
             // **** BIT ****
-                8'h24: begin rhs_zp();     retire_bit(); end // BIT $zp
-                8'h2C: begin rhs_abs16();  retire_bit(); end // BIT $oper
-                8'h89: begin rhs_imm();    retire_bit(); end // BIT #oper
-                8'h3C: begin rhs_absx(1);  retire_bit(); end // BIT oper,X
-                8'h34: begin rhs_zpx();    retire_bit(); end // BIT zp,X
+                8'h24: begin rhs_zp();     retire_bit(1); end // BIT $zp
+                8'h2C: begin rhs_abs16();  retire_bit(1); end // BIT $oper
+                8'h89: begin rhs_imm();    retire_bit(0); end // BIT #oper
+                8'h3C: begin rhs_absx(1);  retire_bit(1); end // BIT oper,X
+                8'h34: begin rhs_zpx();    retire_bit(1); end // BIT zp,X
 
             // **** BRK **** (TODO!)
 
@@ -322,13 +322,13 @@ module cpu_65c02(
                 end
                 8'hE8: begin // INX
                     if (bus_cycle == 1) begin
-                        cpu_X <= cpu_X - 1'b1;
+                        cpu_X <= cpu_X + 1'b1;
                         retire_incdec(cpu_X + 1'b1);
                     end
                 end
                 8'hC8: begin // INY
                     if (bus_cycle == 1) begin
-                        cpu_Y <= cpu_Y - 1'b1;
+                        cpu_Y <= cpu_Y + 1'b1;
                         retire_incdec(cpu_Y + 1'b1);
                     end
                 end

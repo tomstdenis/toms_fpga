@@ -75,10 +75,16 @@
 
     // retire an BIT opcode
     task retire_bit;
+    input mem;
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_SR <= alu_bit_flags;
+            if (mem) begin
+                cpu_SR <= alu_bit_flags;
+            end else begin
+                // immediates only copy Z
+                cpu_SR[FLAGS_Z] <= alu_bit_flags[FLAGS_Z];
+            end
         end
     end
     endtask
