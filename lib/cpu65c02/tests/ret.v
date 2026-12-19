@@ -36,7 +36,7 @@ begin
         8'hxx,        // test_Y
         8'hFC,        // test_SP
         8'h00,        // test_SR (clear flags)
-        16'h1123,     // exp_pc return
+        16'h1122,     // exp_pc return
         8'hFF,        // exp_sp
         8'h00,        // exp_a
         8'h00,        // exp_x

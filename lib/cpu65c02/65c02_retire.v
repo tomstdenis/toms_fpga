@@ -499,7 +499,7 @@
             opcode_addr <= { 8'h00, bus_dout };
         end
         4: begin // increment PC
-            cpu_PC      <= { bus_dout, opcode_addr[7:0] };
+            cpu_PC      <= { bus_dout, opcode_addr[7:0] } - 1'b1;
         end
         5: begin // jump
             fetch_next();
@@ -507,3 +507,15 @@
         endcase
     end
     endtask
+
+    // retire an SBC opcode
+    task retire_sbc;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_sbc_out;
+            cpu_SR <= alu_sbc_flags;
+        end
+    end
+    endtask
+

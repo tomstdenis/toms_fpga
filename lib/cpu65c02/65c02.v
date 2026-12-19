@@ -39,6 +39,8 @@ module cpu_65c02(
     // TODO: per opcode class output "next" nets
     reg [7:0]  alu_adc_out;         // A output
     reg [7:0]  alu_adc_flags;       // SR output
+    reg [7:0]  alu_sbc_out;         // A output
+    reg [7:0]  alu_sbc_flags;       // SR output
     reg [7:0]  alu_and_out;         // A output
     reg [7:0]  alu_and_flags;       // SR output
     reg [7:0]  alu_eor_out;         // A output
@@ -54,6 +56,10 @@ module cpu_65c02(
     reg [7:0]  alu_rol_flags;       // SR output
     reg [7:0]  alu_ror_out;         // A output
     reg [7:0]  alu_ror_flags;       // SR output
+    reg [4:0]  bcd_lo;
+    reg [4:0]  bcd_hi;
+    reg        borrow_in;
+    reg        borrow_out;
 
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
@@ -112,6 +118,40 @@ module cpu_65c02(
             alu_adc_flags[FLAGS_N] = alu_tmp[7];
             alu_adc_flags[FLAGS_Z] = (alu_tmp[7:0] == 0) ? 1'b1 : 1'b0;
             alu_adc_flags[FLAGS_V] = (cpu_A[7] ^ bus_dout[7] ^ 1) & (cpu_A[7] ^ alu_adc_out[7]);
+        end
+
+        // SBC
+        alu_sbc_flags = cpu_SR;
+        if (cpu_SR[FLAGS_D]) begin
+            // 65C02 decimal SBC: borrow is ~C (1 = borrow, 0 = no borrow)
+            borrow_in = ~cpu_SR[FLAGS_C];
+            bcd_lo    = {1'b0, cpu_A[3:0]} - {1'b0, bus_dout[3:0]} - {4'b0, borrow_in};
+            if (bcd_lo[4]) begin
+                bcd_lo = bcd_lo - 5'd6;
+            end
+
+            bcd_hi = {1'b0, cpu_A[7:4]} - {1'b0, bus_dout[7:4]} - {4'b0, bcd_lo[4]};
+            if (bcd_hi[4]) begin
+                bcd_hi     = bcd_hi - 5'd6;
+                borrow_out = 1'b1;
+            end else begin
+                borrow_out = 1'b0;
+            end
+
+            alu_sbc_out            = {bcd_hi[3:0], bcd_lo[3:0]};
+            alu_sbc_flags[FLAGS_C] = ~borrow_out;
+            alu_sbc_flags[FLAGS_N] = alu_sbc_out[7];
+            alu_sbc_flags[FLAGS_Z] = (alu_sbc_out == 8'h00) ? 1'b1 : 1'b0;
+            // Note: 65C02 decimal V is officially undefined/quirky; leaving it
+            // matches your current ADC BCD block's restraint.
+        end else begin
+            // Binary SBC: A - M - (1 - C) == A + ~M + C
+            alu_tmp                = {1'b0, cpu_A} + {1'b0, ~bus_dout} + {8'b0, cpu_SR[FLAGS_C]};
+            alu_sbc_out            = alu_tmp[7:0];
+            alu_sbc_flags[FLAGS_C] = alu_tmp[8]; // 1 = no borrow, 0 = borrow
+            alu_sbc_flags[FLAGS_N] = alu_sbc_out[7];
+            alu_sbc_flags[FLAGS_Z] = (alu_sbc_out == 8'h00) ? 1'b1 : 1'b0;
+            alu_sbc_flags[FLAGS_V] = (cpu_A[7] ^ bus_dout[7]) & (cpu_A[7] ^ alu_sbc_out[7]);
         end
 
         // AND
@@ -489,6 +529,27 @@ module cpu_65c02(
             // *** RTS/RTI ***
                 8'h40: begin retire_rti(); end // RTI
                 8'h60: begin retire_rts(); end // RTS
+
+            // **** SBC opcodes ****
+                8'hF2: begin rhs_zp_ind(); retire_sbc(); end // SBC ($zp)
+                8'hE9: begin rhs_imm();    retire_sbc(); end // SBC #imm
+                8'hE5: begin rhs_zp();     retire_sbc(); end // SBC $zp
+                8'hF5: begin rhs_zpx();    retire_sbc(); end // SBC zp,X
+                8'hED: begin rhs_abs16();  retire_sbc(); end // SBC $oper
+                8'hFD: begin rhs_absx(1);  retire_sbc(); end // SBC $oper,X
+                8'hF9: begin rhs_absy(1);  retire_sbc(); end // SBC $oper,Y
+                8'hE1: begin rhs_indx();   retire_sbc(); end // SBC ($oper,X)
+                8'hF1: begin rhs_indy();   retire_sbc(); end // SBC ($oper),Y
+
+            // **** FLAGS SET ****
+                8'h38: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_C] <= 1; fetch_next(); end; end
+                8'hF8: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_D] <= 1; fetch_next(); end; end
+                8'h78: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_I] <= 1; fetch_next(); end; end
+
+// TODO
+			// WDC65C02 RMB
+			// WDC65C02 SMB
+			// TRB / TSB (WDC65C02)
 
                 default: begin
                     fetch_next();                // default is just jump to the next byte
