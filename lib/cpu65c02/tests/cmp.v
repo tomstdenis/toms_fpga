@@ -80,5 +80,7 @@ begin
         8'hxx         // test_mem_val     
     );
 
+    // TODO: I don't test all the addressing modes...
+
 end
 endtask

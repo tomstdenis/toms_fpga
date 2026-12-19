@@ -1,0 +1,227 @@
+// common retire tasks
+    // retire an ADC opcode
+    task retire_adc;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_adc_out;
+            cpu_SR <= alu_adc_flags;
+        end
+    end
+    endtask
+
+    // retire an AND opcode
+    task retire_and;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_and_out;
+            cpu_SR <= alu_and_flags;
+        end
+    end
+    endtask
+
+    // retire an eor opcode
+    task retire_eor;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_eor_out;
+            cpu_SR <= alu_eor_flags;
+        end
+    end
+    endtask
+
+    // retire an or opcode
+    task retire_or;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_or_out;
+            cpu_SR <= alu_or_flags;
+        end
+    end
+    endtask
+
+    // retire an ASL A opcode
+    task retire_asl;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_asl_out;
+            cpu_SR <= alu_asl_flags;
+        end
+    end
+    endtask
+
+    // retire an ASL RMW opcode
+    task retire_asl_rmw;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            if (rmw_cycle == 2) begin
+                fetch_next();
+            end else if (rmw_cycle == 1) begin
+                bus_wr_en <= 1'b1;
+            end else if (rmw_cycle == 0) begin
+                // store value
+                bus_addr  <= opcode_addr;
+                bus_din   <= alu_asl_out;
+                cpu_SR    <= alu_asl_flags;
+            end
+        end
+    end
+    endtask
+
+    // retire an BIT opcode
+    task retire_bit;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_SR <= alu_bit_flags;
+        end
+    end
+    endtask
+
+    task retire_branch;
+    begin
+        if (rhs_done) begin
+            if (bus_cycle == 1) begin
+                if (~branch_taken) begin
+                    fetch_next();
+                end else begin
+                    cpu_PC      <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                    bus_addr    <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                    opcode_addr <= cpu_PC + 1'b1; // address of next opcode
+                end
+            end else begin
+                if ((cpu_PC[15:8] ^ opcode_addr[15:8]) != 0) begin
+                    if (bus_cycle == 3) begin
+                        // added cycle for crossing a page boundary
+                        bus_oe    <= 1'b1;
+                        rhs_done  <= 1'b0;
+                        bus_cycle <= 0;
+                    end
+                end else begin
+                    bus_oe    <= 1'b1;
+                    rhs_done  <= 1'b0;
+                    bus_cycle <= 0;
+                end
+            end
+        end
+    end
+    endtask
+
+    // retire CMP/CPX/CPY instructions
+    task retire_cmp;
+    input [7:0] lhs;
+    begin
+        if (rhs_done) begin
+            cpu_SR[FLAGS_C] <= (lhs >= bus_dout) ? 1'b1 : 1'b0;
+            cpu_SR[FLAGS_Z] <= (lhs == bus_dout) ? 1'b1 : 1'b0;
+            cpu_SR[FLAGS_N] <= (lhs < bus_dout) ? 1'b1 : 1'b0;
+            fetch_next();
+        end
+    end
+    endtask
+
+    // retire reg based INC/DEC
+    task retire_incdec;
+    input [7:0] val;
+    begin
+        fetch_next();
+        cpu_SR[FLAGS_Z] <= (val == 0) ? 1'b1 : 1'b0;
+        cpu_SR[FLAGS_N] <= val[7];
+    end
+    endtask
+
+    // retire rmw based INC/DEC
+    task retire_incdec_rmw;
+    input [7:0] delta;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            if (rmw_cycle == 2) begin
+                fetch_next();
+            end else if (rmw_cycle == 1) begin
+                // update flags 
+                cpu_SR[FLAGS_N] <= bus_din[7];
+                cpu_SR[FLAGS_Z] <= (bus_din == 0) ? 1'b1 : 1'b0;
+                bus_wr_en       <= 1'b1;
+            end else if (rmw_cycle == 0) begin
+                // store value
+                bus_addr  <= opcode_addr;
+                bus_din   <= bus_dout + delta;
+            end
+        end
+    end
+    endtask
+
+    // retire indirect jumps like JMP ($oper,X) or JMP ($oper)
+    // when rhs_done is high dout/addr holds the lo byte of what would be
+    // jump target so we load the hi byte and then relocate the PC
+    task retire_indirect_jmp;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            case (rmw_cycle)
+            0: begin // address hi byte
+                opcode_addr <= {8'h00, bus_dout}; // store lo byte
+                bus_addr    <= bus_addr + 1'b1;
+                bus_oe      <= 1'b1;
+            end
+            1: begin  // load hi byte
+                bus_addr    <= {bus_dout, opcode_addr[7:0]};
+                bus_oe      <= 1'b1;
+                bus_cycle   <= 0;
+                cpu_PC      <= {bus_dout, opcode_addr[7:0]};
+                rhs_done    <= 1'b0;
+            end
+            endcase
+        end
+    end
+    endtask
+
+    task execute_bbrbbs;
+        case (bus_cycle)
+            0: begin                                 // load ZP address
+                bus_addr <= cpu_PC + 1'b1;
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;
+            end
+            1: begin                                  // load from ZP
+                bus_addr <= {8'h00, bus_dout};
+                bus_oe   <= 1'b1;
+            end
+            2: begin                                 // load branch target
+                bbr_tmp  <= bus_dout;
+                bus_addr <= cpu_PC + 1'b1;
+                bus_oe   <= 1'b1;
+                cpu_PC   <= cpu_PC + 1'b1;
+            end
+            3: begin
+                if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
+                    // take branch
+                    opcode_addr <= cpu_PC;  // save old PC
+                    cpu_PC      <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                end else begin
+                    cpu_PC <= cpu_PC + 1'b1;
+                end
+            end
+            4, 5, 6: begin                          // jump PC
+                if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
+                    // if jump is taken we only advance on cycles 5 or 6 depending on if we crossed a page
+                    if (bus_cycle == 6 || (bus_cycle == 5 && ((cpu_PC[15:8] ^ opcode_addr[15:8]) == 0 ? 1'b1 : 1'b0))) begin
+                        bus_addr  <= cpu_PC;
+                        bus_oe    <= 1'b1;
+                        bus_cycle <= 0;
+                    end
+                end else begin
+                    // branch not taken
+                    bus_addr  <= cpu_PC;
+                    bus_oe    <= 1'b1;
+                    bus_cycle <= 0;
+                end
+            end
+        endcase
+    endtask

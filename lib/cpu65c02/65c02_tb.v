@@ -104,6 +104,10 @@ module cpu65c02_tb;
                 $display("FAIL @%0t SR: got %02b exp %02b", $time, dut.cpu_SR, exp_sr);
                 fails = fails + 1;
             end
+            if (dut.bus_cycle != 0) begin
+                $display("FAIL @%0t bus_cycle not zero, %d", $time, dut.bus_cycle);
+                fails = fails + 1;
+            end
             if (test_addr !== 16'hxxxx) begin
                 if (mem[test_addr] != test_mem_val) begin
                     $display("FAIL @%0t mem[%x]: got %02b exp %02b", $time, test_addr, mem[test_addr], test_mem_val);
