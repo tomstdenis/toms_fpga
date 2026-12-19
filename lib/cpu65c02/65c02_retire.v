@@ -106,11 +106,13 @@
                         // added cycle for crossing a page boundary
                         bus_oe    <= 1'b1;
                         rhs_done  <= 1'b0;
+                        addr_done <= 1'b0;
                         bus_cycle <= 0;
                     end
                 end else begin
                     bus_oe    <= 1'b1;
                     rhs_done  <= 1'b0;
+                    addr_done <= 1'b0;
                     bus_cycle <= 0;
                 end
             end
@@ -185,6 +187,7 @@
                 bus_cycle   <= 0;
                 cpu_PC      <= {bus_dout, opcode_addr[7:0]};
                 rhs_done    <= 1'b0;
+                addr_done   <= 1'b0;
             end
             endcase
         end
