@@ -181,7 +181,7 @@ module cpu_65c02(
                 8'h75: begin rhs_zpx();    retire_adc(); end // ADC zp,X
                 8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
                 8'h7D: begin rhs_absx(1);  retire_adc(); end // ADC $oper,X
-                8'h79: begin rhs_absy(1);   retire_adc(); end // ADC $oper,Y
+                8'h79: begin rhs_absy(1);  retire_adc(); end // ADC $oper,Y
                 8'h61: begin rhs_indx();   retire_adc(); end // ADC ($oper,X)
                 8'h71: begin rhs_indy();   retire_adc(); end // ADC ($oper),Y
 
@@ -192,7 +192,7 @@ module cpu_65c02(
                 8'h35: begin rhs_zpx();    retire_and(); end // AND zp,X
                 8'h2D: begin rhs_abs16();  retire_and(); end // AND $oper
                 8'h3D: begin rhs_absx(1);  retire_and(); end // AND $oper,X
-                8'h39: begin rhs_absy(1);   retire_and(); end // AND $oper,Y
+                8'h39: begin rhs_absy(1);  retire_and(); end // AND $oper,Y
                 8'h21: begin rhs_indx();   retire_and(); end // AND ($oper,X)
                 8'h31: begin rhs_indy();   retire_and(); end // AND ($oper),Y
 
@@ -216,44 +216,35 @@ module cpu_65c02(
                 8'h3C: begin rhs_absx(1);  retire_bit(); end // BIT oper,X
                 8'h34: begin rhs_zpx();    retire_bit(); end // BIT zp,X
 
+            // **** BRK **** (TODO!)
+
             // **** BRA ****
                 8'h80: begin // BRA
-                    branch_taken <= 1'b1;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= 1'b1; rhs_imm(); retire_branch();
                 end
                 8'h90: begin // BCC
-                    branch_taken <= cpu_SR[FLAGS_C] == 1'b1 ? 1'b0 : 1'b1;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= ~cpu_SR[FLAGS_C]; rhs_imm(); retire_branch();
                 end
                 8'hB0: begin // BCS
-                    branch_taken <= cpu_SR[FLAGS_C] == 1'b1 ? 1'b1 : 1'b0;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= cpu_SR[FLAGS_C];  rhs_imm(); retire_branch();
                 end
                 8'hF0: begin // BEQ
-                    branch_taken <= cpu_SR[FLAGS_Z] == 1'b1 ? 1'b1 : 1'b0;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= cpu_SR[FLAGS_Z];  rhs_imm(); retire_branch();
                 end
                 8'hD0: begin // BNE
-                    branch_taken <= cpu_SR[FLAGS_Z] == 1'b1 ? 1'b0 : 1'b1;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= ~cpu_SR[FLAGS_Z]; rhs_imm(); retire_branch();
                 end
                 8'h30: begin // BMI
-                    branch_taken <= cpu_SR[FLAGS_N] == 1'b1 ? 1'b1 : 1'b0;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= cpu_SR[FLAGS_N];  rhs_imm(); retire_branch();
                 end
                 8'h10: begin // BPL
-                    branch_taken <= cpu_SR[FLAGS_N] == 1'b1 ? 1'b0 : 1'b1;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= ~cpu_SR[FLAGS_N]; rhs_imm(); retire_branch();
                 end
                 8'h70: begin // BVS
-                    branch_taken <= cpu_SR[FLAGS_V] == 1'b1 ? 1'b1 : 1'b0;
-                    rhs_imm(); retire_branch();
+                    branch_taken <= cpu_SR[FLAGS_V];  rhs_imm(); retire_branch();
                 end
                 8'h50: begin // BVC
-                    if (bus_cycle == 0) begin
-                        branch_taken <= cpu_SR[FLAGS_V] == 1'b1 ? 1'b0 : 1'b1;
-                    end
-                    rhs_imm(); retire_branch();
+                    branch_taken <= ~cpu_SR[FLAGS_V]; rhs_imm(); retire_branch();
                 end
 
                 8'h18: begin // CLC
@@ -307,13 +298,13 @@ module cpu_65c02(
                         retire_incdec(cpu_A - 1'b1);
                     end
                 end
-                8'hCA: begin // DEC X
+                8'hCA: begin // DEX
                     if (bus_cycle == 1) begin
                         cpu_X <= cpu_X - 1'b1;
                         retire_incdec(cpu_X - 1'b1);
                     end
                 end
-                8'h88: begin // DEC Y
+                8'h88: begin // DEY
                     if (bus_cycle == 1) begin
                         cpu_Y <= cpu_Y - 1'b1;
                         retire_incdec(cpu_Y - 1'b1);
@@ -325,13 +316,13 @@ module cpu_65c02(
                         retire_incdec(cpu_A + 1'b1);
                     end
                 end
-                8'hE8: begin // INC X
+                8'hE8: begin // INX
                     if (bus_cycle == 1) begin
                         cpu_X <= cpu_X - 1'b1;
                         retire_incdec(cpu_X + 1'b1);
                     end
                 end
-                8'hC8: begin // INC Y
+                8'hC8: begin // INY
                     if (bus_cycle == 1) begin
                         cpu_Y <= cpu_Y - 1'b1;
                         retire_incdec(cpu_Y + 1'b1);
@@ -347,7 +338,7 @@ module cpu_65c02(
                 8'hFE: begin rhs_absx(0); retire_incdec_rmw(8'h01); end // INC $oper,X
 
             // *** EOR ***
-                8'h53: begin rhs_zp_ind(); retire_eor(); end // EOR ($zp)
+                8'h52: begin rhs_zp_ind(); retire_eor(); end // EOR ($zp)
                 8'h49: begin rhs_imm();    retire_eor(); end // EOR #oper
                 8'h45: begin rhs_zp();     retire_eor(); end // EOR $zp
                 8'h55: begin rhs_zpx();    retire_eor(); end // EOR $zp,X
@@ -537,7 +528,7 @@ module cpu_65c02(
                 // update flags 
                 cpu_SR[FLAGS_N] <= bus_din[7];
                 cpu_SR[FLAGS_Z] <= (bus_din == 0) ? 1'b1 : 1'b0;
-                bus_wr_en <= 1'b1;
+                bus_wr_en       <= 1'b1;
             end else if (rmw_cycle == 0) begin
                 // store value
                 bus_addr  <= opcode_addr;
