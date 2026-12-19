@@ -44,6 +44,7 @@ module cpu_65c02(
 
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
+    reg        branch_taken;
 
     // flags
     localparam
@@ -152,7 +153,8 @@ module cpu_65c02(
         end else begin
             // main core execution
             if (bus_cycle == 0) begin
-                opcode_l <= bus_dout;             // latch the opcode
+                opcode_l     <= bus_dout;         // latch the opcode
+                branch_taken <= 1'b0;             // reset branch taken flag
             end
 
             case (opcode_ea)
@@ -197,6 +199,46 @@ module cpu_65c02(
                 8'h89: begin rhs_imm();    retire_bit(); end // BIT #oper
                 8'h3C: begin rhs_absx(1);  retire_bit(); end // BIT oper,X
                 8'h34: begin rhs_zpx();    retire_bit(); end // BIT zp,X
+
+            // **** BRA ****
+                8'h80: begin // BRA
+                    branch_taken <= 1'b1;
+                    rhs_imm(); retire_branch();
+                end
+                8'h90: begin // BCC
+                    branch_taken <= cpu_SR[FLAGS_C] == 1'b1 ? 1'b0 : 1'b1;
+                    rhs_imm(); retire_branch();
+                end
+                8'hB0: begin // BCS
+                    branch_taken <= cpu_SR[FLAGS_C] == 1'b1 ? 1'b1 : 1'b0;
+                    rhs_imm(); retire_branch();
+                end
+                8'hF0: begin // BEQ
+                    branch_taken <= cpu_SR[FLAGS_Z] == 1'b1 ? 1'b1 : 1'b0;
+                    rhs_imm(); retire_branch();
+                end
+                8'hD0: begin // BNE
+                    branch_taken <= cpu_SR[FLAGS_Z] == 1'b1 ? 1'b0 : 1'b1;
+                    rhs_imm(); retire_branch();
+                end
+                8'h30: begin // BMI
+                    branch_taken <= cpu_SR[FLAGS_N] == 1'b1 ? 1'b1 : 1'b0;
+                    rhs_imm(); retire_branch();
+                end
+                8'h10: begin // BPL
+                    branch_taken <= cpu_SR[FLAGS_N] == 1'b1 ? 1'b0 : 1'b1;
+                    rhs_imm(); retire_branch();
+                end
+                8'h70: begin // BVS
+                    branch_taken <= cpu_SR[FLAGS_V] == 1'b1 ? 1'b1 : 1'b0;
+                    rhs_imm(); retire_branch();
+                end
+                8'h50: begin // BVC
+                    if (bus_cycle == 0) begin
+                        branch_taken <= cpu_SR[FLAGS_V] == 1'b1 ? 1'b0 : 1'b1;
+                    end
+                    rhs_imm(); retire_branch();
+                end
 
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
@@ -281,8 +323,34 @@ module cpu_65c02(
     end
     endtask
 
-
-
+    task retire_branch;
+    begin
+        if (rhs_done) begin
+            if (bus_cycle == 1) begin
+                if (~branch_taken) begin
+                    fetch_next();
+                end else begin
+                    cpu_PC      <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                    bus_addr    <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                    opcode_addr <= cpu_PC + 1'b1; // address of next opcode
+                end
+            end else begin
+                if ((cpu_PC[15:8] ^ opcode_addr[15:8]) != 0) begin
+                    if (bus_cycle == 3) begin
+                        // added cycle for crossing a page boundary
+                        bus_oe    <= 1'b1;
+                        rhs_done  <= 1'b0;
+                        bus_cycle <= 0;
+                    end
+                end else begin
+                    bus_oe    <= 1'b1;
+                    rhs_done  <= 1'b0;
+                    bus_cycle <= 0;
+                end
+            end
+        end
+    end
+    endtask
 // common RHS tasks
     // produce RHS for 8-bit imm
     task rhs_imm;
