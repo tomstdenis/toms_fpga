@@ -353,11 +353,14 @@
     input [1:0] sel;
     begin
         case (bus_cycle)
-            0: begin // issue read
-                bus_addr <= 16'h0101 + cpu_SP;
+            0: begin // advance SP
+                cpu_SP <= cpu_SP + 1'b1;
+            end
+            1: begin // issue read
+                bus_addr <= 16'h0100 + cpu_SP;
                 bus_oe   <= 1'b1;
             end
-            1: begin
+            2: begin
                 case (sel)
                     0: cpu_A  <= bus_dout;
                     1: cpu_SR <= bus_dout & ~((1<<FLAGS_B) | 8'h20);
@@ -368,9 +371,6 @@
                     cpu_SR[FLAGS_N] <= bus_dout[7];
                     cpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
                 end
-            end
-            2: begin
-                cpu_SP <= cpu_SP + 1'b1;
             end
             3: begin
                 fetch_next();
