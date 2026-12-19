@@ -239,3 +239,38 @@
             end
         endcase
     endtask
+
+// *** JSR ***
+    // when this is active dout has the lo byte of the destination
+    task retire_jsr;
+    begin
+        if (addr_done) begin
+            rmw_cycle <= rmw_cycle + 1;
+            case (rmw_cycle)
+                0: begin  // latch hi, push hi PC (we advanced one byte to read lo already)
+                    opcode_addr <= {bus_dout, opcode_addr[7:0]};
+                    bus_addr    <= 16'h0100 + cpu_SP;
+                    bus_wr_en   <= 1;
+                    bus_din     <= (cpu_PC - 1'b1) >> 8;
+                    cpu_SP      <= cpu_SP - 1'b1;
+                end
+                1: begin // push lo PC
+                    bus_addr    <= 16'h0100 + cpu_SP;
+                    bus_wr_en   <= 1;
+                    bus_din     <= (cpu_PC - 1'b1) & 8'hFF;
+                    cpu_SP      <= cpu_SP - 1'b1;
+                end
+                2: begin // retire relocation
+                    cpu_PC      <= opcode_addr;
+                    bus_addr    <= opcode_addr;
+                end
+                3: begin
+                    bus_oe      <= 1'b1;
+                    rhs_done    <= 1'b0;
+                    addr_done   <= 1'b0;
+                    bus_cycle   <= 0;
+                end
+            endcase
+        end
+    end
+    endtask    

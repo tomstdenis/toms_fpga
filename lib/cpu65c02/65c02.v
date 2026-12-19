@@ -371,6 +371,7 @@ module cpu_65c02(
                         cpu_PC    <= {bus_dout, opcode_addr[7:0]}; // new PC
                     end
                 end
+                8'h20: begin addr_abs16(); retire_jsr(); end // JSR $oper
 
             // *** OR ***
                 8'h12: begin rhs_zp_ind(); retire_or(); end // ORA ($zp)
