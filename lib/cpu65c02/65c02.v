@@ -48,6 +48,8 @@ module cpu_65c02(
     reg [7:0]  alu_asl_out;         // A output
     reg [7:0]  alu_asl_flags;       // SR output
     reg [7:0]  alu_bit_flags;       // SR output
+    reg [7:0]  alu_lsr_out;         // A output
+    reg [7:0]  alu_lsr_flags;       // SR output
 
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
@@ -144,6 +146,19 @@ module cpu_65c02(
         alu_bit_flags[FLAGS_Z] = (alu_tmp == 0) ? 1'b1 : 1'b0;
         alu_bit_flags[FLAGS_N] = bus_dout[7];
         alu_bit_flags[FLAGS_V] = bus_dout[6];
+
+        // LSR
+        alu_lsr_flags = cpu_SR;
+        if (opcode_ea == 8'h4A) begin
+            alu_lsr_flags[FLAGS_C] = cpu_A[0];
+            alu_lsr_out            = {1'b0, cpu_A[7:1]};
+        end else begin
+            alu_lsr_flags[FLAGS_C] = bus_dout[0];
+            alu_lsr_out            = {1'b0, bus_dout[7:1]};
+        end
+        alu_lsr_flags[FLAGS_N] = 1'b0;
+        alu_lsr_flags[FLAGS_Z] = (alu_lsr_out == 0) ? 1'b1 : 1'b0;
+
     end
 
     // main core
@@ -202,10 +217,10 @@ module cpu_65c02(
 
             // **** ASL opcodes ****
                 8'h0A: begin rhs_done <= 1'b1; retire_asl(); end // ASL A
-                8'h06: begin rhs_zp();     retire_asl_rmw(); end // ASL $zp
-                8'h16: begin rhs_zpx();    retire_asl_rmw(); end // ASL zp,X
-                8'h0E: begin rhs_abs16();  retire_asl_rmw(); end // ASL $oper
-                8'h1E: begin rhs_absx(1);  retire_asl_rmw(); end // ASL $oper,X
+                8'h06: begin rhs_zp();     retire_asl_rmw(0); end // ASL $zp
+                8'h16: begin rhs_zpx();    retire_asl_rmw(0); end // ASL zp,X
+                8'h0E: begin rhs_abs16();  retire_asl_rmw(0); end // ASL $oper
+                8'h1E: begin rhs_absx(1);  retire_asl_rmw(1); end // ASL $oper,X
 
             // **** BBR/BBS instructions ****
                 8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
@@ -406,6 +421,13 @@ module cpu_65c02(
                 8'h19: begin rhs_absy(1);  retire_or(); end // ORA $oper,Y
                 8'h01: begin rhs_indx();   retire_or(); end // ORA ($oper,X)
                 8'h11: begin rhs_indy();   retire_or(); end // ORA ($oper),Y
+
+            // *** LSR ***
+                8'h4A: begin rhs_done <= 1'b1; retire_lsr(); end // LSR A
+                8'h46: begin rhs_zp();     retire_lsr_rmw(0); end // LSR $zp
+                8'h56: begin rhs_zpx();    retire_lsr_rmw(0); end // LSR zp,X
+                8'h4E: begin rhs_abs16();  retire_lsr_rmw(0); end // LSR $oper
+                8'h5E: begin rhs_absx(1);  retire_lsr_rmw(1); end // LSR $oper,X
 
                 default: begin
                     fetch_next();                // default is just jump to the next byte

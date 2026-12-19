@@ -115,7 +115,7 @@ begin
     test_setup_opcode(8'h1E, 8'h44, 8'h33);  // ASL $3344,X
     mem[16'h3344 + 16'h11] = 8'h7F; // load ZP data
     check_state(
-        6,            // ASL $zp,X takes 6 cycles
+        7,            // ASL $zp,X takes 7 cycles
         8'hxx,        // test_A
         8'h11,        // test_X
         8'hxx,        // test_Y

@@ -56,10 +56,13 @@
 
     // retire an ASL RMW opcode
     task retire_asl_rmw;
+    input delay;
     begin
         if (rhs_done) begin
             rmw_cycle <= rmw_cycle + 1'b1;
-            if (rmw_cycle == 2) begin
+            if (rmw_cycle == 3) begin
+                fetch_next();
+            end else if (rmw_cycle == 2 && !delay) begin
                 fetch_next();
             end else if (rmw_cycle == 1) begin
                 bus_wr_en <= 1'b1;
@@ -291,3 +294,37 @@
         end
     end
     endtask    
+
+// *** LSR ***
+    // retire an LSR A opcode
+    task retire_lsr;
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            cpu_A  <= alu_lsr_out;
+            cpu_SR <= alu_lsr_flags;
+        end
+    end
+    endtask
+
+    // retire an LSR RMW opcode
+    task retire_lsr_rmw;
+    input delay;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            if (rmw_cycle == 3) begin
+                fetch_next();
+            end else if (rmw_cycle == 2 && !delay) begin
+                fetch_next();
+            end else if (rmw_cycle == 1) begin
+                bus_wr_en <= 1'b1;
+            end else if (rmw_cycle == 0) begin
+                // store value
+                bus_addr  <= opcode_addr;
+                bus_din   <= alu_lsr_out;
+                cpu_SR    <= alu_lsr_flags;
+            end
+        end
+    end
+    endtask
