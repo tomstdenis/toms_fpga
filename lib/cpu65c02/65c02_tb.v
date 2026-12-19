@@ -211,6 +211,7 @@ module cpu65c02_tb;
         test_stack_opcodes();
         test_rotate_opcodes();
         test_return_opcodes();
+        test_sbc_opcodes();
 
         if (fails == 0) begin
             $display("PASS: all checks passed.");
@@ -237,5 +238,6 @@ module cpu65c02_tb;
 `include "tests/stack.v"
 `include "tests/rotate.v"
 `include "tests/ret.v"
+`include "tests/sbc.v"
 endmodule
 `include "65c02.v"
