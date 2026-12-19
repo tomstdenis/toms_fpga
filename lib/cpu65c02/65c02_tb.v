@@ -197,6 +197,7 @@ module cpu65c02_tb;
         test_bit_opcodes();
         test_bra_opcode();
         test_flag_opcodes();
+        test_cmp_opcodes();
 
         if (fails == 0) begin
             $display("PASS: all checks passed.");
@@ -213,5 +214,6 @@ module cpu65c02_tb;
 `include "tests/bit.v"
 `include "tests/bra.v"
 `include "tests/flags.v"
+`include "tests/cmp.v"
 endmodule
 `include "65c02.v"
