@@ -183,9 +183,11 @@
             end
             1: begin  // load hi byte
                 bus_addr    <= {bus_dout, opcode_addr[7:0]};
+                cpu_PC      <= {bus_dout, opcode_addr[7:0]};
+            end
+            2: begin
                 bus_oe      <= 1'b1;
                 bus_cycle   <= 0;
-                cpu_PC      <= {bus_dout, opcode_addr[7:0]};
                 rhs_done    <= 1'b0;
                 addr_done   <= 1'b0;
             end

@@ -224,7 +224,7 @@ module cpu_65c02(
 
             // **** BRA ****
                 8'h80: begin // BRA
-                    branch_taken <= 1'b1; rhs_imm(); retire_branch();
+                    branch_taken <= 1'b1;             rhs_imm(); retire_branch();
                 end
                 8'h90: begin // BCC
                     branch_taken <= ~cpu_SR[FLAGS_C]; rhs_imm(); retire_branch();
@@ -352,6 +352,7 @@ module cpu_65c02(
                 8'h41: begin rhs_indx();   retire_eor(); end // EOR ($oper,X)
                 8'h51: begin rhs_indy();   retire_eor(); end // EOR ($oper),Y
 
+            // *** JUMPS ***
                 8'h7C: begin // JMP (abs,X)
                     rhs_absx(1); retire_indirect_jmp();
                 end
