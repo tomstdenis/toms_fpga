@@ -245,7 +245,7 @@
     task retire_jsr;
     begin
         if (addr_done) begin
-            rmw_cycle <= rmw_cycle + 1;
+            rmw_cycle <= rmw_cycle + 1'b1;
             case (rmw_cycle)
                 0: begin  // latch hi, push hi PC (we advanced one byte to read lo already)
                     opcode_addr <= {bus_dout, opcode_addr[7:0]};
@@ -271,6 +271,23 @@
                     bus_cycle   <= 0;
                 end
             endcase
+        end
+    end
+    endtask
+
+// *** LOADS ***
+    task retire_load;
+    input [1:0] dst; // 0 == A, 1 == X, 2 == Y
+    begin
+        if (rhs_done) begin
+            fetch_next();
+            case (dst)
+                0: cpu_A <= bus_dout;
+                1: cpu_X <= bus_dout;
+                2: cpu_Y <= bus_dout;
+            endcase
+            cpu_SR[FLAGS_N] <= bus_dout[7];
+            cpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
         end
     end
     endtask    

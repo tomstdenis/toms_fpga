@@ -73,6 +73,39 @@
         end
         endtask
 
+    // produces RHS for $zp,Y
+        task addr_zpy;
+        begin
+            case (bus_cycle)
+                0: begin // fetch ZP offset
+                    bus_addr          <= cpu_PC + 1'b1;          // read ZP address
+                    bus_oe            <= 1'b1;
+                    cpu_PC            <= cpu_PC + 1'b1;          // advance PC 
+                end
+                // address gen cycle to be accurate
+                1: begin
+                    // latch (zp)+X
+                    opcode_addr[15:8] <= 8'h00;
+                    opcode_addr[7:0]  <= bus_dout + cpu_Y;
+                    addr_done         <= 1'b1; 
+                end
+            endcase
+        end
+        endtask
+        task rhs_zpy;
+        begin
+            addr_zpy();
+            case (bus_cycle)
+                2: begin // fetch ZP+y byte
+                    bus_addr          <= {8'h00, opcode_addr[7:0]};
+                    opcode_addr       <= {8'h00, opcode_addr[7:0]};
+                    bus_oe            <= 1'b1;
+                    rhs_done          <= 1'b1;
+                end
+            endcase
+        end
+        endtask
+
     // produce RHS for indirect via ZP ($zp)
     // this loads a 16-bit pointer in ZP at the IMM following opcode address then loads it
         task addr_zp_ind;

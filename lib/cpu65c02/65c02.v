@@ -373,6 +373,29 @@ module cpu_65c02(
                 end
                 8'h20: begin addr_abs16(); retire_jsr(); end // JSR $oper
 
+            // *** LOADS ***
+                8'hB2: begin rhs_zp_ind(); retire_load(0); end // LDA ($zp)
+                8'hA9: begin rhs_imm();    retire_load(0); end // LDA #imm
+                8'hA5: begin rhs_zp();     retire_load(0); end // LDA $zp
+                8'hB5: begin rhs_zpx();    retire_load(0); end // LDA $zp,X
+                8'hAD: begin rhs_abs16();  retire_load(0); end // LDA $oper
+                8'hBD: begin rhs_absx(1);  retire_load(0); end // LDA $oper,X
+                8'h89: begin rhs_absy(1);  retire_load(0); end // LDA $oper,Y
+                8'hA1: begin rhs_indx();   retire_load(0); end // LDA ($oper,X)
+                8'hB1: begin rhs_indy();   retire_load(0); end // LDA ($oper),Y
+
+                8'hA2: begin rhs_imm();    retire_load(1); end // LDX #imm
+                8'hA6: begin rhs_zp();     retire_load(1); end // LDX $zp
+                8'hB6: begin rhs_zpy();    retire_load(1); end // LDX $zp,Y
+                8'hAE: begin rhs_abs16();  retire_load(1); end // LDX $oper
+                8'hB3: begin rhs_absy(1);  retire_load(1); end // LDX $oper,Y
+
+                8'hA0: begin rhs_imm();    retire_load(2); end // LDY #imm
+                8'hA4: begin rhs_zp();     retire_load(2); end // LDY $zp
+                8'hB4: begin rhs_zpx();    retire_load(2); end // LDY $zp,X
+                8'hAC: begin rhs_abs16();  retire_load(2); end // LDY $oper
+                8'hBC: begin rhs_absx(1);  retire_load(2); end // LDY $oper,X
+
             // *** OR ***
                 8'h12: begin rhs_zp_ind(); retire_or(); end // ORA ($zp)
                 8'h09: begin rhs_imm();    retire_or(); end // ORA #oper
