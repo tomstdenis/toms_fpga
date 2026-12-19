@@ -109,6 +109,27 @@ begin
         8'hFE         // test_mem_val     
     );
 
+    // ASL $oper,X
+    $display("ASL $1000,X...");
+    clear_mem();
+    test_setup_opcode(8'h1E, 8'h44, 8'h33);  // ASL $3344,X
+    mem[16'h3344 + 16'h11] = 8'h7F; // load ZP data
+    check_state(
+        6,            // ASL $zp,X takes 6 cycles
+        8'hxx,        // test_A
+        8'h11,        // test_X
+        8'hxx,        // test_Y
+        8'hxx,        // test_SP
+        8'h00,        // test_SR (clear flags)
+        16'h1237,     // exp_pc (3 byte opcode, $1234 + 3)
+        8'hFF,        // exp_sp
+        8'h00,        // exp_a
+        8'h11,        // exp_x
+        8'h00,        // exp_y
+        8'b1000_0000, // exp_sr (negative)
+        16'h3355,     // test addr
+        8'hFE         // test_mem_val     
+    );
 
 end
 endtask

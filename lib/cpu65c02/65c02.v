@@ -201,7 +201,7 @@ module cpu_65c02(
                 8'h06: begin rhs_zp();     retire_asl_rmw(); end // ASL $zp
                 8'h16: begin rhs_zpx();    retire_asl_rmw(); end // ASL zp,X
                 8'h0E: begin rhs_abs16();  retire_asl_rmw(); end // ASL $oper
-                8'h1E: begin rhs_absx(0);  retire_asl_rmw(); end // ASL $oper,X
+                8'h1E: begin rhs_absx(1);  retire_asl_rmw(); end // ASL $oper,X
 
             // **** BBR/BBS instructions ****
                 8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
@@ -331,11 +331,11 @@ module cpu_65c02(
                 8'hC6: begin rhs_zp();    retire_incdec_rmw(8'hFF); end // DEC $zp
                 8'hD6: begin rhs_zpx();   retire_incdec_rmw(8'hFF); end // DEC $zp,X
                 8'hCE: begin rhs_abs16(); retire_incdec_rmw(8'hFF); end // DEC $oper
-                8'hDE: begin rhs_absx(0); retire_incdec_rmw(8'hFF); end // DEC $oper,X
+                8'hDE: begin rhs_absx(1); retire_incdec_rmw(8'hFF); end // DEC $oper,X
                 8'hE6: begin rhs_zp();    retire_incdec_rmw(8'h01); end // INC $zp
                 8'hF6: begin rhs_zpx();   retire_incdec_rmw(8'h01); end // INC $zp,X
                 8'hEE: begin rhs_abs16(); retire_incdec_rmw(8'h01); end // INC $oper
-                8'hFE: begin rhs_absx(0); retire_incdec_rmw(8'h01); end // INC $oper,X
+                8'hFE: begin rhs_absx(1); retire_incdec_rmw(8'h01); end // INC $oper,X
 
             // *** EOR ***
                 8'h52: begin rhs_zp_ind(); retire_eor(); end // EOR ($zp)
@@ -348,6 +348,12 @@ module cpu_65c02(
                 8'h41: begin rhs_indx();   retire_eor(); end // EOR ($oper,X)
                 8'h51: begin rhs_indy();   retire_eor(); end // EOR ($oper),Y
 
+                8'h7C: begin // JMP (abs,X)
+                    rhs_absx(1); retire_indirect_jmp();
+                end
+                8'h6C: begin // JMP ($oper)
+                    rhs_abs16(); retire_indirect_jmp();
+                end
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
                     if (rhs_done) begin
@@ -534,6 +540,31 @@ module cpu_65c02(
                 bus_addr  <= opcode_addr;
                 bus_din   <= bus_dout + delta;
             end
+        end
+    end
+    endtask
+
+    // retire indirect jumps like JMP ($oper,X) or JMP ($oper)
+    // when rhs_done is high dout/addr holds the lo byte of what would be
+    // jump target so we load the hi byte and then relocate the PC
+    task retire_indirect_jmp;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            case (rmw_cycle)
+            0: begin // address hi byte
+                opcode_addr <= {8'h00, bus_dout}; // store lo byte
+                bus_addr    <= bus_addr + 1'b1;
+                bus_oe      <= 1'b1;
+            end
+            1: begin  // load hi byte
+                bus_addr    <= {bus_dout, opcode_addr[7:0]};
+                bus_oe      <= 1'b1;
+                bus_cycle   <= 0;
+                cpu_PC      <= {bus_dout, opcode_addr[7:0]};
+                rhs_done    <= 1'b0;
+            end
+            endcase
         end
     end
     endtask
