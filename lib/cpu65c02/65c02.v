@@ -240,6 +240,31 @@ module cpu_65c02(
                     rhs_imm(); retire_branch();
                 end
 
+                8'h18: begin // CLC
+                    cpu_SR[FLAGS_C] <= 1'b0;
+                    if (bus_cycle == 1) begin
+                        fetch_next();
+                    end
+                end
+                8'hD8: begin // CLD
+                    cpu_SR[FLAGS_D] <= 1'b0;
+                    if (bus_cycle == 1) begin
+                        fetch_next();
+                    end
+                end
+                8'h58: begin // CLI
+                    cpu_SR[FLAGS_I] <= 1'b0;
+                    if (bus_cycle == 1) begin
+                        fetch_next();
+                    end
+                end
+                8'hB8: begin // CLV
+                    cpu_SR[FLAGS_V] <= 1'b0;
+                    if (bus_cycle == 1) begin
+                        fetch_next();
+                    end
+                end
+
                 8'h4C: begin // JMP abs16
                     rhs_jmp16();
                     if (rhs_done) begin
