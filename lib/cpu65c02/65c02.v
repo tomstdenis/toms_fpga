@@ -50,6 +50,10 @@ module cpu_65c02(
     reg [7:0]  alu_bit_flags;       // SR output
     reg [7:0]  alu_lsr_out;         // A output
     reg [7:0]  alu_lsr_flags;       // SR output
+    reg [7:0]  alu_rol_out;         // A output
+    reg [7:0]  alu_rol_flags;       // SR output
+    reg [7:0]  alu_ror_out;         // A output
+    reg [7:0]  alu_ror_flags;       // SR output
 
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
@@ -159,6 +163,29 @@ module cpu_65c02(
         alu_lsr_flags[FLAGS_N] = 1'b0;
         alu_lsr_flags[FLAGS_Z] = (alu_lsr_out == 0) ? 1'b1 : 1'b0;
 
+        // ROL
+        alu_rol_flags = cpu_SR;
+        if (opcode_ea == 8'h2A) begin
+            alu_rol_flags[FLAGS_C] = cpu_A[7];
+            alu_rol_out            = {cpu_A[6:0], cpu_SR[FLAGS_C]};
+        end else begin
+            alu_rol_flags[FLAGS_C] = bus_dout[7];
+            alu_rol_out            = {bus_dout[6:0], cpu_SR[FLAGS_C]};
+        end
+        alu_rol_flags[FLAGS_N] = alu_rol_out[7];
+        alu_rol_flags[FLAGS_Z] = (alu_rol_out == 0) ? 1'b1 : 1'b0;
+
+        // ROR
+        alu_ror_flags = cpu_SR;
+        if (opcode_ea == 8'h6A) begin
+            alu_ror_flags[FLAGS_C] = cpu_A[0];
+            alu_ror_out            = {cpu_SR[FLAGS_C], cpu_A[7:1]};
+        end else begin
+            alu_ror_flags[FLAGS_C] = bus_dout[0];
+            alu_ror_out            = {cpu_SR[FLAGS_C], bus_dout[7:1]};
+        end
+        alu_ror_flags[FLAGS_N] = alu_ror_out[7];
+        alu_ror_flags[FLAGS_Z] = (alu_ror_out == 0) ? 1'b1 : 1'b0;
     end
 
     // main core
@@ -436,7 +463,7 @@ module cpu_65c02(
                     end
                 end
 
-            // *** PUSH/PULL **
+            // *** PUSH/PULL ***
                 8'h48: begin retire_push(cpu_A); end                        // PHA
                 8'h08: begin retire_push(cpu_SR | (1<<FLAGS_B) | 8'h20); end // PHP
                 8'hDA: begin retire_push(cpu_X); end                        // PHX
@@ -445,6 +472,19 @@ module cpu_65c02(
                 8'h28: begin retire_pop(1); end                             // PLP
                 8'hFA: begin retire_pop(2); end                             // PLX
                 8'h7A: begin retire_pop(3); end                             // PLY
+
+            // *** ROL/ROR ***
+                8'h2A: begin rhs_done <= 1'b1; retire_rol(); end   // ROL A
+                8'h26: begin rhs_zp();    retire_rol_rmw(0); end   // ROL $zp
+                8'h36: begin rhs_zpx();   retire_rol_rmw(0); end   // ROL zp,X
+                8'h2E: begin rhs_abs16(); retire_rol_rmw(0); end   // ROL $oper
+                8'h3E: begin rhs_absx(1); retire_rol_rmw(1); end   // ROL $oper,X
+
+                8'h6A: begin rhs_done <= 1'b1; retire_ror(); end   // ROR A
+                8'h66: begin rhs_zp();    retire_ror_rmw(0); end   // ROR $zp
+                8'h76: begin rhs_zpx();   retire_ror_rmw(0); end   // ROR zp,X
+                8'h6E: begin rhs_abs16(); retire_ror_rmw(0); end   // ROR $oper
+                8'h7E: begin rhs_absx(1); retire_ror_rmw(1); end   // ROR $oper,X
 
                 default: begin
                     fetch_next();                // default is just jump to the next byte
