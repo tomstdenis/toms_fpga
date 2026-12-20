@@ -257,13 +257,6 @@ module timmy65_soc #(
         latched_uart  <= {latched_uart[2] | latched_uart[1], latched_uart[0], 1'b0};
         cpu_irq_n     <= ~|(int_enable & int_pending);
 
-        // timer counter
-        timer_counter <= timer_counter - 1'b1;
-        if (timer_counter == 0) begin
-            timer_counter          <= timer_reload;
-            int_pending[INT_TIMER] <= 1'b1;
-        end
-
         if (latched_uart == 3'b000 && uart_rx_ready) begin
             uart_rx_read  <= 1'b1;
             latched_uart  <= 3'b001;
@@ -274,13 +267,22 @@ module timmy65_soc #(
             int_pending[INT_UART_RX_READY] <= 1'b1;
         end
 
+        // timer counter
+        timer_counter <= timer_counter - 1'b1;
+        if (timer_counter == 0) begin
+            timer_counter          <= timer_reload;
+            int_pending[INT_TIMER] <= 1'b1;
+        end
+
         // handle MMIO
         if (bus_mmio_sel) begin
             if (mmio_addr == MMIO_UART_DATA) begin
                 if (cpu_bus_wr_en) begin
                     // writing to UART
-                    uart_tx_start   <= 1'b1;
-                    uart_tx_data_in <= cpu_bus_din;
+                    if (~uart_tx_fifo_full) begin
+                        uart_tx_start   <= 1'b1;
+                        uart_tx_data_in <= cpu_bus_din;
+                    end
                 end else if (cpu_bus_oe) begin
                     if (latched_uart[2]) begin
                         latched_uart <= 3'b000;

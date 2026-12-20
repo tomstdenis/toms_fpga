@@ -50,7 +50,9 @@ int main(int argc, char **argv)
     set_interface_attribs(B9600); // doesn't matter for CDC devices
 
     for (;;) {
-        ch = fgetc(stdin);
+	int x =fgetc(stdin);
+	if (x < 0) return 0;
+	ch = x;
         write(fd, &ch, 1);
         usleep(1000000/(10*baud));
     }
