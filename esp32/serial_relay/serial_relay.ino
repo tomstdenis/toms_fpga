@@ -1,4 +1,4 @@
-#define baud 1000000
+#define baud 115200
 
 uint32_t tick = 0;
 bool led_state = false;
