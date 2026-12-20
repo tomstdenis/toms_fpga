@@ -1,0 +1,194 @@
+// timmy65 SOC
+`default_nettype none
+`timescale 1ns/1ps
+
+module timmy65_soc #(
+    parameter CPU_FREQ_KHZ = 10_000,
+    parameter UART_BAUD    = 115_200
+) (
+    input wire vga_clk,
+    input wire cpu_clk,
+    input wire rst_n,
+
+    // UART
+    input wire uart_rx,
+    output wire uart_tx,
+
+    // GPIO
+    input wire [7:0] gpio_in,
+    output reg [7:0] gpio_out,
+    output reg [7:0] gpio_oe,
+);
+    // memory regions
+    localparam
+        MEM_REGION_MAIN_MEM_START = 16'h0000,
+        MEM_REGION_MAIN_MEM_END   = 16'h7FFF,
+        MEM_REGION_MMIO_START     = 16'hF000,
+        MEM_REGION_MMIO_END       = 16'hF7FF,
+        MEM_REGION_ROM_START      = 16'hF800,
+        MEM_REGION_ROM_END        = 16'hFFFF;
+
+    // 65C02 CPU
+    reg         cpu_nmi_n;
+    reg         cpu_irq_n;
+    wire [15:0] cpu_bus_addr;
+    wire [7:0]  cpu_bus_din;
+    reg  [7:0]  cpu_bus_dout;
+    wire        cpu_bus_wr_en;
+    wire        cpu_bus_oe;
+
+    cpu_65c02 mrpeddle(
+        .clk(cpu_clk),
+        .rst_n(rst_n),
+        .nmi_n(cpu_nmi_n),
+        .irq_n(cpu_irq_n),
+        .bus_addr(cpu_bus_addr), .bus_din(cpu_bus_din),
+        .bus_dout(cpu_bus_dout), .bus_wr_en(cpu_bus_wr_en),
+        .bus_oe(cpu_bus_oe)
+    );
+
+    // BUS SELs
+    reg bus_main_ram_sel;
+    reg bus_mmio_sel;
+    reg bus_rom_sel;
+    always @(*) begin
+        bus_main_ram_sel     = 0;
+        bus_mmio_sel         = 0;
+        bus_rom_sel          = 0;
+        if (cpu_bus_addr >= MEM_REGION_MAIN_MEM_START && cpu_bus_addr <= MEM_REGION_MAIN_MEM_END) begin
+            bus_main_ram_sel = 1;
+        end else if (cpu_bus_addr >= MEM_REGION_MMIO_START && cpu_bus_addr <= MEM_REGION_MMIO_END) begin
+            bus_mmio_sel     = 1;
+        end else if (cpu_bus_addr >= MEM_REGION_ROM_START && cpu_bus_addr <= MEM_REGION_ROM_END) begin
+            bus_rom_sel      = 1;
+        end
+    end
+
+    // MAIN RAM
+    reg main_ram_wr_en;
+    reg [7:0] main_ram_out;
+    reg [7:0] main_ram[0:32767];
+    always @(posedge cpu_clk) begin
+        if (main_ram_wr_en) begin
+            main_ram[cpu_bus_addr[14:0]] <= cpu_bus_din;
+        end
+    end
+    always @(*) begin
+        main_ram_wr_en = (bus_main_ram_sel) ? cpu_bus_wr_en : 1'b0;
+        main_ram_out   = main_ram[cpu_bus_addr[14:0]];
+    end
+
+    // ROM
+    reg [7:0] rom_out;
+    reg [7:0] rom_mem[0:2047];
+    always @(*) begin
+        rom_out = rom_mem[cpu_bus_addr[11:0]];
+    end
+    initial begin
+        `include "bios_rom.vh"
+    end     
+
+    // MMIO
+    reg [7:0] mmio_out;
+
+    // BUS
+    always @(*) begin
+        cpu_bus_dout = 8'hFF;
+        case (1'b1)
+            bus_main_ram_sel: cpu_bus_dout = main_ram_out;
+            bus_mmio_sel:     cpu_bus_dout = mmio_out;
+            bus_rom_sel:      cpu_bus_dout = rom_out;
+        endcase
+    end
+
+    // UART
+    localparam
+        BAUD_DIV   = (CPU_FREQ_KHZ * 1000) / UART_BAUD,
+        BAUD_WIDTH = $clog2(BAUD_DIV);
+
+    wire [BAUD_WIDTH-1:0] uart_baud = BAUD_DIV;
+    reg        uart_tx_start;
+    reg [7:0]  uart_tx_data_in;
+    wire       uart_tx_fifo_full;
+    wire       uart_tx_fifo_empty;
+    reg        uart_rx_read;
+    wire       uart_rx_ready;
+    wire [7:0] uart_rx_byte;
+
+    uart #(
+        .FIFO_DEPTH(16), .RX_ENABLE(1), .TX_ENABLE(1), .BAUD_WIDTH(BAUD_WIDTH)
+    ) uart (
+        .clk(cpu_clk), .rst_n(rst_n), .baud_div(uart_baud),
+        .uart_tx_start(uart_tx_start), .uart_tx_data_in(uart_tx_data_in),
+        .uart_tx_pin(uart_tx), .uart_tx_fifo_full(uart_tx_fifo_full),
+        .uart_tx_fifo_empty(uart_tx_fifo_empty), .uart_rx_pin(uart_rx),
+        .uart_rx_read(uart_rx_read), .uart_rx_ready(uart_rx_ready),
+        .uart_rx_byte(uart_rx_byte)
+    );
+
+    // TODO VGA mem + latches/etc
+
+    // TODO Interrupt controller
+
+    // MMIO offsets from $F000
+    localparam
+        MMIO_UART_DATA       = 12'h000,
+        MMIO_UART_STATUS     = 12'h001,
+        MMIO_GPIO_DATA       = 12'h002,
+        MMIO_GPIO_DIR        = 12'h003;
+
+    reg [11:0] mmio_addr;
+    always @(*) begin
+        mmio_addr = cpu_bus_addr[11:0];
+    end
+
+    // BUS fabric
+    always @(posedge cpu_clk) begin
+        uart_tx_start <= 1'b0;
+        uart_rx_read  <= 1'b0;
+        mmio_out      <= 8'h00;
+
+        // handle MMIO
+        if (bus_mmio_sel) begin
+            if (mmio_addr == MMIO_UART_DATA) begin
+                if (cpu_bus_wr_en) begin
+                    // writing to UART
+                    uart_tx_start   <= 1'b1;
+                    uart_tx_data_in <= cpu_bus_din;
+                end else begin
+                    // reading UART
+                    mmio_out        <= uart_rx_byte;
+                    uart_rx_read    <= 1'b1;
+                end
+            end else if (mmio_addr == MMIO_UART_STATUS) begin
+                if (~cpu_bus_wr_en) begin
+                    // N = TX empty, V = TX full, C = RX ready
+                    mmio_out        <= {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, uart_rx_ready};
+                end
+            end else if (mmio_addr == MMIO_GPIO_DATA) begin
+                if (cpu_bus_wr_en) begin
+                    gpio_out  <= cpu_bus_din;
+                end else begin
+                    mmio_out  <= gpio_in;
+                end
+            end else if (mmio_addr == MMIO_GPIO_DIR) begin
+                if (cpu_bus_wr_en) begin
+                    gpio_oe  <= cpu_bus_din;
+                end else begin
+                    mmio_out <= gpio_oe;
+                end
+            end
+        end
+
+        if (~rst_n) begin
+            cpu_irq_n     <= 1'b1;
+            cpu_nmi_n     <= 1'b1;
+        end
+    end
+
+endmodule
+
+`include "../cpu65c02/65c02.v"
+`include "../comms/uart/rx_uart.v"
+`include "../comms/uart/tx_uart.v"
+`include "../comms/uart/uart.v"
