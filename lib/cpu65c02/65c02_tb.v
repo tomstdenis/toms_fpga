@@ -215,6 +215,7 @@ module cpu65c02_tb;
         test_store_opcodes();
         test_transfer_opcodes();
         test_brk_opcode();
+        test_rmb_smb_opcodes();
 
         if (fails == 0) begin
             $display("PASS: all checks passed.");
@@ -245,5 +246,6 @@ module cpu65c02_tb;
 `include "tests/stores.v"
 `include "tests/transfers.v"
 `include "tests/brk.v"
+`include "tests/rmbsmb.v"
 endmodule
 `include "65c02.v"

@@ -607,3 +607,38 @@
         endcase
     end
     endtask
+
+
+// *** RMB/SMB ***
+// read PC+1
+// read from ZP
+// modify
+// write
+// fetch_next
+    task retire_rmbsmb;
+    begin
+        case (bus_cycle)
+        0: begin // fetch ZP addr
+            bus_addr    <= cpu_PC + 1'b1;
+            bus_oe      <= 1'b1;
+            cpu_PC      <= cpu_PC + 1'b1;
+        end
+        1: begin // fetch from ZP
+            opcode_addr <= {8'h00, bus_dout};
+            bus_addr    <= {8'h00, bus_dout};
+            bus_oe      <= 1'b1;
+        end
+        2: begin // modify
+            bus_din                 <= bus_dout;
+            bus_din[opcode_ea[6:4]] <= opcode_ea[7];
+        end
+        3: begin // write
+            bus_addr    <= opcode_addr;
+            bus_wr_en   <= 1'b1;
+        end
+        4: begin
+            fetch_next();
+        end
+        endcase
+    end
+    endtask

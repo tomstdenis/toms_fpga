@@ -66,6 +66,7 @@ module cpu_65c02(
 
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
+    reg [7:0]  rmb_tmp;
     reg        branch_taken;
 
     // flags
@@ -592,6 +593,10 @@ module cpu_65c02(
                 8'h8A: begin cpu_A <= cpu_X; retire_transfer(1, cpu_X); end // TXA
                 8'h9A: begin cpu_SP <= cpu_X; retire_transfer(0, cpu_X); end // TXS
                 8'h98: begin cpu_A <= cpu_Y; retire_transfer(1, cpu_Y); end // TYA
+
+            // *** RMB/SMB ***
+            8'h07, 8'h17, 8'h27, 8'h37, 8'h47, 8'h57, 8'h67, 8'h77,
+            8'h87, 8'h97, 8'hA7, 8'hB7, 8'hC7, 8'hD7, 8'hE7, 8'hF7: begin retire_rmbsmb(); end
 
 // TODO
 			// WDC65C02 RMB
