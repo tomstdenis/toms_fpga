@@ -39,6 +39,8 @@ module cpu_65c02(
     reg        rhs_done;            // have we fetched the RHS yet
     reg [1:0]  rmw_cycle;           // which cycle of the write back are we in?
 
+    reg [2:0]  irq_cycle;
+
     // TODO: per opcode class output "next" nets
     reg [7:0]  alu_adc_out;         // A output
     reg [7:0]  alu_adc_flags;       // SR output
@@ -268,6 +270,50 @@ module cpu_65c02(
             bus_cycle       <= 1;                 // start on cycle 1 of the JMP
             bus_addr        <= 16'hFFFC;          // start bus read of first byte
             bus_oe          <= 1'b1;
+            irq_cycle       <= 0;
+        end else if (irq_cycle > 0 || (bus_cycle == 0 && ~irq_n && ~cpu_SR[FLAGS_I])) begin
+            // we're in the middle of fetching an IRQ vector
+            irq_cycle <= irq_cycle + 1'b1;
+            case (irq_cycle)
+            0: begin // PC to push on stack
+                opcode_addr <= cpu_PC - 1'b1;
+            end
+            1: begin // put hi PC on stack
+                bus_din         <= opcode_addr[15:8];
+                bus_wr_en       <= 1'b1;
+                bus_addr        <= 16'h0100 + cpu_SP;
+                cpu_SP          <= cpu_SP - 1'b1;
+            end
+            2: begin // put lo PC on stack
+                bus_din         <= opcode_addr[7:0];
+                bus_wr_en       <= 1'b1;
+                bus_addr        <= 16'h0100 + cpu_SP;
+                cpu_SP          <= cpu_SP - 1'b1;
+            end
+            3: begin // put SR on the stack
+                bus_din         <= cpu_SR & ~(1<<FLAGS_B);
+                bus_wr_en       <= 1'b1;
+                bus_addr        <= 16'h0100 + cpu_SP;
+                cpu_SP          <= cpu_SP - 1'b1;
+            end
+            4: begin // fetch lo byte of vector
+                bus_addr        <= 16'hFFFE;
+                bus_oe          <= 1'b1;
+            end
+            5: begin // latch lo byte, fetch hi
+                bus_addr        <= bus_addr + 1'b1;
+                bus_oe          <= 1'b1;
+                opcode_addr     <= {8'h00, bus_dout};
+            end
+            6: begin // latch hi byte
+                bus_addr        <= {bus_dout, opcode_addr[7:0]};
+                bus_oe          <= 1'b1;
+                cpu_PC          <= {bus_dout, opcode_addr[7:0]};
+                cpu_SR[FLAGS_I] <= 1'b1; // disable IRQs
+                irq_cycle       <= 0;
+                bus_cycle       <= 0;
+            end
+            endcase
         end else begin
             // main core execution
             if (bus_cycle == 0) begin

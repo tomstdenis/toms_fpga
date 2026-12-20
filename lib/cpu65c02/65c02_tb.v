@@ -192,6 +192,9 @@ module cpu65c02_tb;
             $display("FAIL @%0t post-RST bus: addr=%04h cycle=%0d", $time, bus_addr, dut.bus_cycle);
             fails = fails + 1;
         end
+        
+        // test IRQ
+        test_irq(7, 16'hF840, 8'hFF, 8'b0000_1000);
 
     // **** test opcodes ****
         test_adc_opcodes();
@@ -226,6 +229,7 @@ module cpu65c02_tb;
         repeat(4) @(posedge clk); // clock out a bit so we can see better on wave
         $finish;
     end
+`include "tests/irq.v"
 `include "tests/adc.v"
 `include "tests/and.v"
 `include "tests/asl.v"
