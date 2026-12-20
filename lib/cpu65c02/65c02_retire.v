@@ -199,7 +199,7 @@
     end
     endtask
 
-    task execute_bbrbbs;
+    task retire_bbrbbs;
         case (bus_cycle)
             0: begin                                 // load ZP address
                 bus_addr <= cpu_PC + 1'b1;

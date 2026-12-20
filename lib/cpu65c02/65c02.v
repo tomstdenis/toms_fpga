@@ -308,7 +308,7 @@ module cpu_65c02(
             // **** BBR/BBS instructions ****
                 8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
                 8'h8F,8'h9F,8'hAF,8'hBF,8'hCF,8'hDF,8'hEF,8'hFF: begin
-                    execute_bbrbbs();
+                    retire_bbrbbs();
                 end
 
             // **** BIT ****
@@ -487,7 +487,7 @@ module cpu_65c02(
                 8'hA6: begin rhs_zp();     retire_load(1); end // LDX $zp
                 8'hB6: begin rhs_zpy();    retire_load(1); end // LDX $zp,Y
                 8'hAE: begin rhs_abs16();  retire_load(1); end // LDX $oper
-                8'hB3: begin rhs_absy(1);  retire_load(1); end // LDX $oper,Y
+                8'hBE: begin rhs_absy(1);  retire_load(1); end // LDX $oper,Y
 
                 8'hA0: begin rhs_imm();    retire_load(2); end // LDY #imm
                 8'hA4: begin rhs_zp();     retire_load(2); end // LDY $zp
@@ -581,18 +581,18 @@ module cpu_65c02(
                 8'h94: begin addr_zpx();    retire_store(0, cpu_Y); end // STY zp,X
                 8'h8C: begin addr_abs16();  retire_store(0, cpu_Y); end // STY $oper
 
-                8'h64: begin addr_zp();     retire_store(0, 0); end // STA $zp
-                8'h74: begin addr_zpx();    retire_store(0, 0); end // STA zp,X
-                8'h9C: begin addr_abs16();  retire_store(0, 0); end // STA $oper
-                8'h9E: begin addr_absx();   retire_store(1, 0); end // STA $oper,X
+                8'h64: begin addr_zp();     retire_store(0, 0); end // STZ $zp
+                8'h74: begin addr_zpx();    retire_store(0, 0); end // STZ zp,X
+                8'h9C: begin addr_abs16();  retire_store(0, 0); end // STZ $oper
+                8'h9E: begin addr_absx();   retire_store(1, 0); end // STZ $oper,X
 
             // *** TRANSFERS ***
-                8'hAA: begin cpu_X <= cpu_A; retire_transfer(1, cpu_A); end // TAX
-                8'hA8: begin cpu_Y <= cpu_A; retire_transfer(1, cpu_A); end // TAY
+                8'hAA: begin cpu_X <= cpu_A;  retire_transfer(1, cpu_A); end // TAX
+                8'hA8: begin cpu_Y <= cpu_A;  retire_transfer(1, cpu_A); end // TAY
                 8'hBA: begin cpu_X <= cpu_SP; retire_transfer(1, cpu_SP); end // TSX
-                8'h8A: begin cpu_A <= cpu_X; retire_transfer(1, cpu_X); end // TXA
+                8'h8A: begin cpu_A <= cpu_X;  retire_transfer(1, cpu_X); end // TXA
                 8'h9A: begin cpu_SP <= cpu_X; retire_transfer(0, cpu_X); end // TXS
-                8'h98: begin cpu_A <= cpu_Y; retire_transfer(1, cpu_Y); end // TYA
+                8'h98: begin cpu_A <= cpu_Y;  retire_transfer(1, cpu_Y); end // TYA
 
             // *** RMB/SMB ***
                 8'h07, 8'h17, 8'h27, 8'h37, 8'h47, 8'h57, 8'h67, 8'h77,
@@ -601,8 +601,8 @@ module cpu_65c02(
             // *** TRB/TSB ***
                 8'h1C: begin rhs_abs16(); retire_trb(); end // TRB abs
                 8'h14: begin rhs_zp();    retire_trb(); end // TRB zp
-                8'h0C: begin rhs_abs16(); retire_tsb(); end // TRB abs
-                8'h04: begin rhs_zp();    retire_tsb(); end // TRB zp
+                8'h0C: begin rhs_abs16(); retire_tsb(); end // TSB abs
+                8'h04: begin rhs_zp();    retire_tsb(); end // TSB zp
 
                 default: begin
                     fetch_next();                // default is just jump to the next byte

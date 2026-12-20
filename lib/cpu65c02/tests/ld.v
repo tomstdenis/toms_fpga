@@ -360,7 +360,7 @@ begin
     // LDX $oper,Y (no pentalty)
     $display("LDX $oper,Y no penalty, LDX'ing #FF...");
     clear_mem();
-    test_setup_opcode(8'hB3, 8'h44, 8'h33);  // (LDX $3344,Y)
+    test_setup_opcode(8'hBE, 8'h44, 8'h33);  // (LDX $3344,Y)
     mem[16'h3344 + 16'h11] = 8'hFF; // load ZP data
     check_state(
         4,            // LDX $oper,Y takes 4 cycles
@@ -382,7 +382,7 @@ begin
     // LDX $oper,Y (with pentalty)
     $display("LDX $oper,Y with penalty, LDX'ing #FF...");
     clear_mem();
-    test_setup_opcode(8'hB3, 8'h44, 8'h33);  // (LDX $3344,Y)
+    test_setup_opcode(8'hBE, 8'h44, 8'h33);  // (LDX $3344,Y)
     mem[16'h3344 + 16'hFF] = 8'hFF; // load ZP data
     check_state(
         5,            // LDX $oper,X takes 4 cycles
