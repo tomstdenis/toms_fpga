@@ -1,14 +1,18 @@
 bios_rom.vh: bios/bios.bin
 	make -C tools
-	make -C bios
-	cd bios ; ../tools/mkromhex ; cd ..
+	cd bios ; ../tools/mkromhex ; mv -vf bios_rom.vh .. ; cd ..
 
 # todo IOU one BIOS
-.PHONY: bios/bios.bin
-bios.bin:
-	dd if=/dev/urandom of=bios/bios.bin ibs=2048 count=1
+bios/bios.bin:
+	make -C bios
+
+.PHONY: sim
+sim: timmy65_soc_tb.v
+	iverilog -I../cpu65c02 -o sim.vvp $^
+	(vvp sim.vvp -fst > $@.log && touch $@) || cat $@.log
 
 .PHONY: clean
 clean:
 	make -C bios clean
 	make -C tools clean
+	rm -f *.fst *.vvp sim sim.log

@@ -82,7 +82,7 @@ module timmy65_soc #(
     reg [7:0] rom_out;
     reg [7:0] rom_mem[0:2047];
     always @(*) begin
-        rom_out = rom_mem[cpu_bus_addr[11:0]];
+        rom_out = rom_mem[cpu_bus_addr[10:0]];
     end
     initial begin
         `include "bios_rom.vh"
@@ -94,11 +94,13 @@ module timmy65_soc #(
     // BUS
     always @(*) begin
         cpu_bus_dout = 8'hFF;
-        case (1'b1)
-            bus_main_ram_sel: cpu_bus_dout = main_ram_out;
-            bus_mmio_sel:     cpu_bus_dout = mmio_out;
-            bus_rom_sel:      cpu_bus_dout = rom_out;
-        endcase
+        if (cpu_bus_oe) begin
+            case (1'b1)
+                bus_main_ram_sel: cpu_bus_dout = main_ram_out;
+                bus_mmio_sel:     cpu_bus_dout = mmio_out;
+                bus_rom_sel:      cpu_bus_dout = rom_out;
+            endcase
+        end
     end
 
     // UART
@@ -132,21 +134,31 @@ module timmy65_soc #(
 
     // MMIO offsets from $F000
     localparam
-        MMIO_UART_DATA       = 12'h000,
-        MMIO_UART_STATUS     = 12'h001,
-        MMIO_GPIO_DATA       = 12'h002,
-        MMIO_GPIO_DIR        = 12'h003;
+        MMIO_UART_DATA       = 11'h000,
+        MMIO_UART_STATUS     = 11'h001,
+        MMIO_GPIO_DATA       = 11'h002,
+        MMIO_GPIO_DIR        = 11'h003;
 
-    reg [11:0] mmio_addr;
+    reg [10:0] mmio_addr;
     always @(*) begin
-        mmio_addr = cpu_bus_addr[11:0];
+        mmio_addr = cpu_bus_addr[10:0];
+    end
+
+    // Combinational MMIO read mux (avoids 1-cycle zeroing)
+    always @(*) begin
+        case (cpu_bus_addr[10:0])
+            MMIO_UART_DATA:   mmio_out = uart_rx_byte;
+            MMIO_UART_STATUS: mmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, uart_rx_ready};
+            MMIO_GPIO_DATA:   mmio_out = gpio_in;
+            MMIO_GPIO_DIR:    mmio_out = gpio_oe;
+            default:          mmio_out = 8'h00;
+        endcase
     end
 
     // BUS fabric
     always @(posedge cpu_clk) begin
         uart_tx_start <= 1'b0;
         uart_rx_read  <= 1'b0;
-        mmio_out      <= 8'h00;
 
         // handle MMIO
         if (bus_mmio_sel) begin
@@ -155,27 +167,20 @@ module timmy65_soc #(
                     // writing to UART
                     uart_tx_start   <= 1'b1;
                     uart_tx_data_in <= cpu_bus_din;
-                end else begin
-                    // reading UART
-                    mmio_out        <= uart_rx_byte;
-                    uart_rx_read    <= 1'b1;
+                end else if (cpu_bus_oe) begin
+                    // reading from UART we need to trigger a read to advance the FIFO
+                    if (uart_rx_ready) begin
+                        uart_rx_read <= 1'b1;
+                    end
                 end
             end else if (mmio_addr == MMIO_UART_STATUS) begin
-                if (~cpu_bus_wr_en) begin
-                    // N = TX empty, V = TX full, C = RX ready
-                    mmio_out        <= {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, uart_rx_ready};
-                end
             end else if (mmio_addr == MMIO_GPIO_DATA) begin
                 if (cpu_bus_wr_en) begin
                     gpio_out  <= cpu_bus_din;
-                end else begin
-                    mmio_out  <= gpio_in;
                 end
             end else if (mmio_addr == MMIO_GPIO_DIR) begin
                 if (cpu_bus_wr_en) begin
                     gpio_oe  <= cpu_bus_din;
-                end else begin
-                    mmio_out <= gpio_oe;
                 end
             end
         end

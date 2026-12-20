@@ -16,7 +16,7 @@ int main(int argc, char **argv)
 
     for (x = 0; x < 2048; x++) {
         read(in_fd, &buf, 1);
-        fprintf(out_fd, "\trom_mem[%d] = 8'h%x;\n", x, buf);
+        fprintf(out_fd, "\trom_mem[%d] = 8'h%02x;\n", x, buf);
     }
     fclose(out_fd);
     close(in_fd);
