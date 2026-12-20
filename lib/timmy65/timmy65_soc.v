@@ -17,7 +17,7 @@ module timmy65_soc #(
     // GPIO
     input wire [7:0] gpio_in,
     output reg [7:0] gpio_out,
-    output reg [7:0] gpio_oe,
+    output reg [7:0] gpio_oe
 );
     // memory regions
     localparam
