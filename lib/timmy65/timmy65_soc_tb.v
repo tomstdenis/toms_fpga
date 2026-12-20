@@ -10,9 +10,9 @@ module tb_timmy65_soc;
     reg        uart_rx = 1'b1; // idle high
     wire       uart_tx;
 
-    reg  [7:0] gpio_in = 8'hAA;
-    wire [7:0] gpio_out;
-    wire [7:0] gpio_oe;
+    reg  [31:0] gpio_in = 8'hAA;
+    wire [31:0] gpio_out;
+    wire [31:0] gpio_oe;
 
     always #20 vga_clk = ~vga_clk;
     always #50 cpu_clk = ~cpu_clk;

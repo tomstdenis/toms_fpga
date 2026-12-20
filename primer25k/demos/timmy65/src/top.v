@@ -12,7 +12,7 @@ module timmy65
     output reg vga_h_pulse,
     output reg vga_v_pulse,
 
-    inout wire [7:0] gpio
+    inout wire [31:0] gpio
 );
 
     // PLL to generate CPU and VGA clocks
@@ -33,17 +33,17 @@ module timmy65
     end
 
     // GPIO
-    wire [7:0] gpio_out;
-    wire [7:0] gpio_in;
-    wire [7:0] gpio_oe;
+    wire [31:0] gpio_out;
+    wire [31:0] gpio_in;
+    wire [31:0] gpio_oe;
 
     genvar i;
     generate
-        for (i = 0; i < 8; i = i + 1) begin : gpio_inputs
+        for (i = 0; i < 32; i = i + 1) begin : gpio_inputs
             assign gpio[i] = gpio_oe[i] ? gpio_out[i] : 1'bz;
         end
     endgenerate
-    assign gpio_in = gpio[7:0];
+    assign gpio_in = gpio[31:0];
 
     timmy65_soc eightbit(
         .vga_clk(vga_clk), .cpu_clk(cpu_clk), .rst_n(rst_n),

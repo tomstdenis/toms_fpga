@@ -15,9 +15,9 @@ module timmy65_soc #(
     output wire uart_tx,
 
     // GPIO
-    input wire [7:0] gpio_in,
-    output reg [7:0] gpio_out,
-    output reg [7:0] gpio_oe
+    input wire [31:0] gpio_in,
+    output reg [31:0] gpio_out,
+    output reg [31:0] gpio_oe
 );
     // memory regions
     localparam
@@ -144,10 +144,16 @@ module timmy65_soc #(
     localparam
         MMIO_UART_DATA       = 11'h000,
         MMIO_UART_STATUS     = 11'h001,
-        MMIO_GPIO_DATA       = 11'h002,
-        MMIO_GPIO_DIR        = 11'h003,
-        MMIO_INT_ENABLE      = 11'h004,
-        MMIO_INT_PENDING     = 11'h005;
+        MMIO_GPIO_DATA0      = 11'h002,
+        MMIO_GPIO_DATA1      = 11'h003,
+        MMIO_GPIO_DATA2      = 11'h004,
+        MMIO_GPIO_DATA3      = 11'h005,
+        MMIO_GPIO_DIR0       = 11'h006,
+        MMIO_GPIO_DIR1       = 11'h007,
+        MMIO_GPIO_DIR2       = 11'h008,
+        MMIO_GPIO_DIR3       = 11'h009,
+        MMIO_INT_ENABLE      = 11'h00A,
+        MMIO_INT_PENDING     = 11'h00B;
 
     reg [10:0] mmio_addr;
     always @(*) begin
@@ -159,8 +165,14 @@ module timmy65_soc #(
         case (cpu_bus_addr[10:0])
             MMIO_UART_DATA:   mmio_out = uart_rx_byte;
             MMIO_UART_STATUS: mmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, latched_uart[2]};
-            MMIO_GPIO_DATA:   mmio_out = gpio_in;
-            MMIO_GPIO_DIR:    mmio_out = gpio_oe;
+            MMIO_GPIO_DATA0:  mmio_out = gpio_in[7:0];
+            MMIO_GPIO_DATA1:  mmio_out = gpio_in[15:8];
+            MMIO_GPIO_DATA2:  mmio_out = gpio_in[23:16];
+            MMIO_GPIO_DATA3:  mmio_out = gpio_in[31:24];
+            MMIO_GPIO_DIR0:   mmio_out = gpio_oe[7:0];
+            MMIO_GPIO_DIR1:   mmio_out = gpio_oe[15:8];
+            MMIO_GPIO_DIR2:   mmio_out = gpio_oe[23:16];
+            MMIO_GPIO_DIR3:   mmio_out = gpio_oe[31:24];
             MMIO_INT_ENABLE:  mmio_out = int_enable;
             MMIO_INT_PENDING: mmio_out = int_pending;
             default:          mmio_out = 8'h00;
@@ -197,14 +209,22 @@ module timmy65_soc #(
                     end
                 end
             end else if (mmio_addr == MMIO_UART_STATUS) begin
-            end else if (mmio_addr == MMIO_GPIO_DATA) begin
-                if (cpu_bus_wr_en) begin
-                    gpio_out <= cpu_bus_din;
-                end
-            end else if (mmio_addr == MMIO_GPIO_DIR) begin
-                if (cpu_bus_wr_en) begin
-                    gpio_oe  <= cpu_bus_din;
-                end
+            end else if (mmio_addr == MMIO_GPIO_DATA0) begin
+                if (cpu_bus_wr_en) begin gpio_out[7:0] <= cpu_bus_din; end
+            end else if (mmio_addr == MMIO_GPIO_DATA1) begin
+                if (cpu_bus_wr_en) begin gpio_out[15:8] <= cpu_bus_din; end
+            end else if (mmio_addr == MMIO_GPIO_DATA2) begin
+                if (cpu_bus_wr_en) begin gpio_out[23:16] <= cpu_bus_din; end
+            end else if (mmio_addr == MMIO_GPIO_DATA3) begin
+                if (cpu_bus_wr_en) begin gpio_out[31:24] <= cpu_bus_din; end
+            end else if (mmio_addr == MMIO_GPIO_DIR0) begin
+                if (cpu_bus_wr_en) begin gpio_oe[7:0] <= cpu_bus_din; end
+            end else if (mmio_addr == MMIO_GPIO_DIR1) begin
+                if (cpu_bus_wr_en) begin gpio_oe[15:8] <= cpu_bus_din; end
+            end else if (mmio_addr == MMIO_GPIO_DIR2) begin
+                if (cpu_bus_wr_en) begin gpio_oe[23:16] <= cpu_bus_din; end
+            end else if (mmio_addr == MMIO_GPIO_DIR3) begin
+                if (cpu_bus_wr_en) begin gpio_oe[31:24] <= cpu_bus_din; end
             end else if (mmio_addr == MMIO_INT_ENABLE) begin
                 if (cpu_bus_wr_en) begin
                     int_enable  <= cpu_bus_din;
@@ -220,8 +240,8 @@ module timmy65_soc #(
         if (~rst_n) begin
             cpu_irq_n     <= 1'b1;
             cpu_nmi_n     <= 1'b1;
-            gpio_oe       <= 8'h00;
-            gpio_out      <= 8'hFF;
+            gpio_oe       <= 32'h00000000;
+            gpio_out      <= 32'hFFFFFFFF;
             latched_uart  <= 3'b000;
             int_enable    <= 8'h00;
             int_pending   <= 8'h00;
