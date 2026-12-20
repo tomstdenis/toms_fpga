@@ -1,5 +1,5 @@
 ; bios.s - timmy65 32-bit Cylon on 16-bit timer IRQ (/20 ticks) + UART RX IRQ echo (+1)
-;          + CP437 80x50 VGA text buffer clear & line-0 banner at $E000-$EFFF
+;          + CP437 80x50 VGA text buffer clear, line-0 banner, & line0->line1 read test
 ; Target: ca65 (65C02), ROM at $F800-$FFFF, MMIO at $F000-$F00D
 
 UART_DATA       = $F000
@@ -36,7 +36,7 @@ LED_B2          = $14
 LED_B3          = $15
 TIMER_DIV_CNT   = $16       ; software prescaler: counts down from CYLON_TICKS
 CYLON_STEP_DUE  = $17       ; flag set by ISR, consumed by main loop
-PTR_LO          = $18       ; indirect pointer for VGA clear/write
+PTR_LO          = $18       ; indirect pointer for VGA clear
 PTR_HI          = $19
 IRQ_SNAP        = $1F       ; scratch snapshot of INT_PENDING inside ISR
 
@@ -66,16 +66,19 @@ reset:
         JSR     vga_clear
 
         ; Write startup string to first line of VGA memory ($E000..$E04F)
-        LDX     #00
+        LDX     #$00
 @vga_banner:
         LDA     vga_msg,X
-        BEQ     @uart_banner
+        BEQ     @copy_line0
         STA     VGA_BASE,X
         INX
         CPX     #VGA_COLS
         BCC     @vga_banner
 
-@uart_banner:
+        ; Test CPU-side reads from VGA RAM: copy line 0 -> line 1 before UART banner
+@copy_line0:
+        JSR     vga_copy_line0_to_line1
+
         ; Program 16-bit timer reload (~6.55ms wrap at 10 MHz)
         LDA     #$FF        ; 65536 ticks per IRQ
         STA     TIMER_LO
@@ -129,6 +132,21 @@ vga_clear:
         BNE     @page_loop
 
         PLY
+        PLX
+        PLA
+        RTS
+
+; Copy line 0 ($E000..$E04F) to line 1 ($E050..$E09F) via CPU-side VGA reads
+vga_copy_line0_to_line1:
+        PHA
+        PHX
+        LDX     #$00
+@loop:
+        LDA     VGA_BASE,X
+        STA     VGA_BASE + VGA_COLS,X
+        INX
+        CPX     #VGA_COLS
+        BCC     @loop
         PLX
         PLA
         RTS
