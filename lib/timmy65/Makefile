@@ -7,7 +7,7 @@ bios/bios.bin: bios/bios.s
 
 .PHONY: sim
 sim: bios/bios.bin timmy65_soc_tb.v
-	iverilog -I../cpu65c02 -o sim.vvp timmy65_soc_tb.v
+	iverilog -I../ -o sim.vvp timmy65_soc_tb.v
 	(vvp sim.vvp -fst > $@.log && touch $@) || cat $@.log
 
 .PHONY: clean

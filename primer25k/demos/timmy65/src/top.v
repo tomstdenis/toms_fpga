@@ -2,15 +2,15 @@
 
 module timmy65
 (
-    input wire clk,
-    input wire uart_rx,
-    output wire uart_tx,
+    input wire        clk,
+    input wire        uart_rx,
+    output wire       uart_tx,
 
-    output reg [1:0] vga_r,
-    output reg [1:0] vga_g,
-    output reg [1:0] vga_b,
-    output reg vga_h_pulse,
-    output reg vga_v_pulse,
+    output wire [3:0] vga_r,
+    output wire [3:0] vga_g,
+    output wire [3:0] vga_b,
+    output wire       vga_h_pulse,
+    output wire       vga_v_pulse,
 
     inout wire [31:0] gpio
 );
@@ -48,9 +48,10 @@ module timmy65
     timmy65_soc eightbit(
         .vga_clk(vga_clk), .cpu_clk(cpu_clk), .rst_n(rst_n),
         .uart_tx(uart_tx), .uart_rx(uart_rx),
-        .gpio_in(gpio_in), .gpio_out(gpio_out), .gpio_oe(gpio_oe)
+        .gpio_in(gpio_in), .gpio_out(gpio_out), .gpio_oe(gpio_oe),
+        .o_vga_r(vga_r), .o_vga_g(vga_g), .o_vga_b(vga_b),
+        .o_vga_v_pulse(vga_v_pulse), .o_vga_h_pulse(vga_h_pulse)
     );
-        
 endmodule
 
 `include "timmy65/timmy65_soc.v"

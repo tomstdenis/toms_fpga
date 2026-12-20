@@ -17,12 +17,24 @@ module timmy65_soc #(
     // GPIO
     input wire [31:0] gpio_in,
     output reg [31:0] gpio_out,
-    output reg [31:0] gpio_oe
+    output reg [31:0] gpio_oe,
+
+    // VGA
+    output reg [3:0] o_vga_r,                     // VGA red channel
+    output reg [3:0] o_vga_g,                     // VGA green channel
+    output reg [3:0] o_vga_b,                     // VGA blue channel
+    output reg       o_vga_v_pulse,               // VGA vertical blank pulse
+    output reg       o_vga_h_pulse,               // VGA horizontal blank pulse
+    output reg       o_vga_h_blank,               // in hblank region
+    output reg       o_vga_v_blank                // in vblank region
+
 );
     // memory regions
     localparam
         MEM_REGION_MAIN_MEM_START = 16'h0000,
         MEM_REGION_MAIN_MEM_END   = 16'h7FFF,
+        MEM_REGION_VGA_MEM_START  = 16'hE000,
+        MEM_REGION_VGA_MEM_END    = 16'hEFFF,
         MEM_REGION_MMIO_START     = 16'hF000,
         MEM_REGION_MMIO_END       = 16'hF7FF,
         MEM_REGION_ROM_START      = 16'hF800,
@@ -49,14 +61,18 @@ module timmy65_soc #(
 
     // BUS SELs
     reg bus_main_ram_sel;
+    reg bus_vga_ram_sel;
     reg bus_mmio_sel;
     reg bus_rom_sel;
     always @(*) begin
         bus_main_ram_sel     = 0;
+        bus_vga_ram_sel      = 0;
         bus_mmio_sel         = 0;
         bus_rom_sel          = 0;
         if (cpu_bus_addr >= MEM_REGION_MAIN_MEM_START && cpu_bus_addr <= MEM_REGION_MAIN_MEM_END) begin
             bus_main_ram_sel = 1;
+        end else if (cpu_bus_addr >= MEM_REGION_VGA_MEM_START && cpu_bus_addr <= MEM_REGION_VGA_MEM_END) begin
+            bus_vga_ram_sel  = 1;
         end else if (cpu_bus_addr >= MEM_REGION_MMIO_START && cpu_bus_addr <= MEM_REGION_MMIO_END) begin
             bus_mmio_sel     = 1;
         end else if (cpu_bus_addr >= MEM_REGION_ROM_START && cpu_bus_addr <= MEM_REGION_ROM_END) begin
@@ -91,18 +107,6 @@ module timmy65_soc #(
     // MMIO
     reg [7:0] mmio_out;
 
-    // BUS
-    always @(*) begin
-        cpu_bus_dout = 8'hFF;
-        if (cpu_bus_oe) begin
-            case (1'b1)
-                bus_main_ram_sel: cpu_bus_dout = main_ram_out;
-                bus_mmio_sel:     cpu_bus_dout = mmio_out;
-                bus_rom_sel:      cpu_bus_dout = rom_out;
-            endcase
-        end
-    end
-
     // UART
     localparam
         BAUD_DIV   = (CPU_FREQ_KHZ * 1000) / UART_BAUD,
@@ -129,7 +133,54 @@ module timmy65_soc #(
         .uart_rx_byte(uart_rx_byte)
     );
 
-    // TODO VGA mem + latches/etc
+    // VGA 
+    reg vga_ram_wr_en;
+    reg [7:0] vga_ram_out;
+    reg [7:0] vga_ram[0:4095];
+    always @(posedge cpu_clk) begin
+        if (vga_ram_wr_en) begin
+            vga_ram[cpu_bus_addr[11:0]] <= cpu_bus_din;
+        end
+    end
+    always @(*) begin
+        vga_ram_wr_en = (bus_vga_ram_sel) ? cpu_bus_wr_en : 1'b0;
+        vga_ram_out   = vga_ram[cpu_bus_addr[11:0]];
+    end
+
+    wire [11:0] vga_rd_addr;
+    reg [7:0]   vga_rd_data;
+    wire        vga_h_sync;
+    wire        vga_h_blank;
+    wire        vga_v_sync;
+    wire        vga_v_blank;
+    wire        vga_active_video;
+    wire [3:0]  vga_r;
+    wire [3:0]  vga_g;
+    wire [3:0]  vga_b;
+
+    always @(posedge vga_clk) begin
+        vga_rd_data  <= vga_ram[vga_rd_addr];
+    end
+
+    // latch VGA signals
+    always @(posedge vga_clk) begin
+        o_vga_h_pulse <= vga_h_sync;
+        o_vga_h_blank <= vga_h_blank;
+        o_vga_v_pulse <= vga_v_sync;
+        o_vga_v_blank <= vga_v_blank;
+        o_vga_r       <= vga_r;
+        o_vga_g       <= vga_g;
+        o_vga_b       <= vga_b;
+    end
+
+    textmode text(
+        .clk(vga_clk), .rst_n(rst_n),
+        .x_dbl(1'b0), .y_dbl(1'b0),
+        .rd_data(vga_rd_data), .rd_addr(vga_rd_addr),
+        .h_sync(vga_h_sync), .h_blank(vga_h_blank),
+        .v_sync(vga_v_sync), .v_blank(vga_v_blank),
+        .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b)
+    );
 
     // Timer
     reg [15:0] timer_counter;
@@ -163,6 +214,19 @@ module timmy65_soc #(
     reg [10:0] mmio_addr;
     always @(*) begin
         mmio_addr = cpu_bus_addr[10:0];
+    end
+
+    // BUS
+    always @(*) begin
+        cpu_bus_dout = 8'hFF;
+        if (cpu_bus_oe) begin
+            case (1'b1)
+                bus_main_ram_sel: cpu_bus_dout = main_ram_out;
+                bus_vga_ram_sel:  cpu_bus_dout = vga_ram_out;
+                bus_mmio_sel:     cpu_bus_dout = mmio_out;
+                bus_rom_sel:      cpu_bus_dout = rom_out;
+            endcase
+        end
     end
 
     // Combinational MMIO read mux (avoids 1-cycle zeroing)
@@ -276,7 +340,8 @@ module timmy65_soc #(
 
 endmodule
 
-`include "../cpu65c02/65c02.v"
-`include "../comms/uart/rx_uart.v"
-`include "../comms/uart/tx_uart.v"
-`include "../comms/uart/uart.v"
+`include "cpu65c02/65c02.v"
+`include "comms/uart/rx_uart.v"
+`include "comms/uart/tx_uart.v"
+`include "comms/uart/uart.v"
+`include "vga/blocks/textmode.v"

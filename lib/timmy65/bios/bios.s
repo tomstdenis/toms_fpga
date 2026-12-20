@@ -1,4 +1,5 @@
 ; bios.s - timmy65 32-bit Cylon on 16-bit timer IRQ (/20 ticks) + UART RX IRQ echo (+1)
+;          + CP437 80x50 VGA text buffer clear & line-0 banner at $E000-$EFFF
 ; Target: ca65 (65C02), ROM at $F800-$FFFF, MMIO at $F000-$F00D
 
 UART_DATA       = $F000
@@ -16,6 +17,11 @@ INT_PENDING     = $F00B
 TIMER_LO        = $F00C
 TIMER_HI        = $F00D
 
+VGA_BASE        = $E000     ; CP437 80x50 buffer ($E000-$EFFF, 4000 bytes used)
+VGA_COLS        = 80
+VGA_CLEAR_PAGES = 16        ; 16 * 256 = 4096 bytes ($E000-$EFFF)
+CP437_SPACE     = $20
+
 IRQ_UART_RX     = $01       ; bit 0: INT_UART_RX_READY
 IRQ_TIMER       = $02       ; bit 1: INT_TIMER
 
@@ -30,6 +36,8 @@ LED_B2          = $14
 LED_B3          = $15
 TIMER_DIV_CNT   = $16       ; software prescaler: counts down from CYLON_TICKS
 CYLON_STEP_DUE  = $17       ; flag set by ISR, consumed by main loop
+PTR_LO          = $18       ; indirect pointer for VGA clear/write
+PTR_HI          = $19
 IRQ_SNAP        = $1F       ; scratch snapshot of INT_PENDING inside ISR
 
 .segment "CODE"             ; $F800-$FFF9
@@ -54,8 +62,22 @@ reset:
         STA     TIMER_DIV_CNT
         JSR     write_cylon_gpio
 
+        ; Clear CP437 80x50 text buffer ($E000-$EFFF) to spaces
+        JSR     vga_clear
+
+        ; Write startup string to first line of VGA memory ($E000..$E04F)
+        LDX     #00
+@vga_banner:
+        LDA     vga_msg,X
+        BEQ     @uart_banner
+        STA     VGA_BASE,X
+        INX
+        CPX     #VGA_COLS
+        BCC     @vga_banner
+
+@uart_banner:
         ; Program 16-bit timer reload (~6.55ms wrap at 10 MHz)
-        LDA     #$FF ; 65536 ticks per IRQ
+        LDA     #$FF        ; 65536 ticks per IRQ
         STA     TIMER_LO
         STA     TIMER_HI
 
@@ -66,7 +88,7 @@ reset:
         STA     INT_ENABLE
         CLI
 
-        ; Print startup banner
+        ; Print startup banner to UART
         LDX     #$00
 @banner:
         LDA     msg,X
@@ -83,6 +105,33 @@ reset:
         JSR     cylon_step
         JSR     write_cylon_gpio
         BRA     @main_loop
+
+; Fill $E000-$EFFF with CP437 space ($20)
+vga_clear:
+        PHA
+        PHX
+        PHY
+
+        STZ     PTR_LO
+        LDA     #>VGA_BASE
+        STA     PTR_HI
+        LDX     #VGA_CLEAR_PAGES
+        LDA     #CP437_SPACE
+        LDY     #$00
+
+@page_loop:
+        STA     (PTR_LO),Y
+        INY
+        BNE     @page_loop
+
+        INC     PTR_HI
+        DEX
+        BNE     @page_loop
+
+        PLY
+        PLX
+        PLA
+        RTS
 
 ; Advance Cylon position with bounce at 0 and 31
 cylon_step:
@@ -226,6 +275,9 @@ uart_putc:
 
 bit_clear_lut:
         .byte   $FE, $FD, $FB, $F7, $EF, $DF, $BF, $7F
+
+vga_msg:
+        .byte   "Hello, world!", $00
 
 msg:
         .byte   "Hello, world!", $0D, $0A, $00
