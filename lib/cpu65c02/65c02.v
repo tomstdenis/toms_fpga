@@ -595,13 +595,14 @@ module cpu_65c02(
                 8'h98: begin cpu_A <= cpu_Y; retire_transfer(1, cpu_Y); end // TYA
 
             // *** RMB/SMB ***
-            8'h07, 8'h17, 8'h27, 8'h37, 8'h47, 8'h57, 8'h67, 8'h77,
-            8'h87, 8'h97, 8'hA7, 8'hB7, 8'hC7, 8'hD7, 8'hE7, 8'hF7: begin retire_rmbsmb(); end
+                8'h07, 8'h17, 8'h27, 8'h37, 8'h47, 8'h57, 8'h67, 8'h77,
+                8'h87, 8'h97, 8'hA7, 8'hB7, 8'hC7, 8'hD7, 8'hE7, 8'hF7: begin retire_rmbsmb(); end
 
-// TODO
-			// WDC65C02 RMB
-			// WDC65C02 SMB
-			// TRB / TSB (WDC65C02)
+            // *** TRB/TSB ***
+                8'h1C: begin rhs_abs16(); retire_trb(); end // TRB abs
+                8'h14: begin rhs_zp();    retire_trb(); end // TRB zp
+                8'h0C: begin rhs_abs16(); retire_tsb(); end // TRB abs
+                8'h04: begin rhs_zp();    retire_tsb(); end // TRB zp
 
                 default: begin
                     fetch_next();                // default is just jump to the next byte

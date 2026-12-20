@@ -642,3 +642,42 @@
         endcase
     end
     endtask
+
+// *** TRB/TSB ***
+    task retire_trb;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            case (rmw_cycle)
+            0: begin
+                cpu_SR[FLAGS_Z] <= ((cpu_A & bus_dout) == 0) ? 1'b1 : 1'b0;
+                bus_din         <= bus_dout & ~cpu_A;
+                bus_addr        <= opcode_addr;
+                bus_wr_en       <= 1'b1;
+            end
+            2: begin
+                fetch_next();
+            end
+            endcase
+        end
+    end
+    endtask
+
+    task retire_tsb;
+    begin
+        if (rhs_done) begin
+            rmw_cycle <= rmw_cycle + 1'b1;
+            case (rmw_cycle)
+            0: begin
+                cpu_SR[FLAGS_Z] <= ((cpu_A & bus_dout) == 0) ? 1'b1 : 1'b0;
+                bus_din         <= bus_dout | cpu_A;
+                bus_addr        <= opcode_addr;
+                bus_wr_en       <= 1'b1;
+            end
+            2: begin
+                fetch_next();
+            end
+            endcase
+        end
+    end
+    endtask
