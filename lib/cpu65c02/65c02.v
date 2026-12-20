@@ -317,7 +317,8 @@ module cpu_65c02(
                 8'h3C: begin rhs_absx(1);  retire_bit(1); end // BIT oper,X
                 8'h34: begin rhs_zpx();    retire_bit(1); end // BIT zp,X
 
-            // **** BRK **** (TODO!)
+            // **** BRK ****
+                8'h00: begin retire_brk(); end // BRK
 
             // **** BRA ****
                 8'h80: begin // BRA
@@ -583,6 +584,14 @@ module cpu_65c02(
                 8'h74: begin addr_zpx();    retire_store(0, 0); end // STA zp,X
                 8'h9C: begin addr_abs16();  retire_store(0, 0); end // STA $oper
                 8'h9E: begin addr_absx();   retire_store(1, 0); end // STA $oper,X
+
+            // *** TRANSFERS ***
+                8'hAA: begin cpu_X <= cpu_A; retire_transfer(1, cpu_A); end // TAX
+                8'hA8: begin cpu_Y <= cpu_A; retire_transfer(1, cpu_A); end // TAY
+                8'hBA: begin cpu_X <= cpu_SP; retire_transfer(1, cpu_SP); end // TSX
+                8'h8A: begin cpu_A <= cpu_X; retire_transfer(1, cpu_X); end // TXA
+                8'h9A: begin cpu_SP <= cpu_X; retire_transfer(0, cpu_X); end // TXS
+                8'h98: begin cpu_A <= cpu_Y; retire_transfer(1, cpu_Y); end // TYA
 
 // TODO
 			// WDC65C02 RMB
