@@ -33,9 +33,9 @@ module timmy65
     end
 
     // GPIO
-    wire [8:0] gpio_out;
-    wire [8:0] gpio_in;
-    wire [8:0] gpio_oe;
+    wire [7:0] gpio_out;
+    wire [7:0] gpio_in;
+    wire [7:0] gpio_oe;
 
     genvar i;
     generate

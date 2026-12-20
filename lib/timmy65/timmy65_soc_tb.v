@@ -43,7 +43,7 @@ module tb_timmy65_soc;
         rst_n = 1'b1;
 
         // Run for X cpu_clk cycles
-        for (i = 0; i < 32768; i = i + 1) begin
+        for (i = 0; i < 10_000_000; i = i + 1) begin
             @(posedge cpu_clk);
         end
 

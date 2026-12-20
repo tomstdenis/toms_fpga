@@ -116,6 +116,7 @@ module timmy65_soc #(
     reg        uart_rx_read;
     wire       uart_rx_ready;
     wire [7:0] uart_rx_byte;
+    reg  [2:0] latched_uart;
 
     uart #(
         .FIFO_DEPTH(16), .RX_ENABLE(1), .TX_ENABLE(1), .BAUD_WIDTH(BAUD_WIDTH)
@@ -148,7 +149,7 @@ module timmy65_soc #(
     always @(*) begin
         case (cpu_bus_addr[10:0])
             MMIO_UART_DATA:   mmio_out = uart_rx_byte;
-            MMIO_UART_STATUS: mmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, uart_rx_ready};
+            MMIO_UART_STATUS: mmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, latched_uart[2]};
             MMIO_GPIO_DATA:   mmio_out = gpio_in;
             MMIO_GPIO_DIR:    mmio_out = gpio_oe;
             default:          mmio_out = 8'h00;
@@ -159,6 +160,12 @@ module timmy65_soc #(
     always @(posedge cpu_clk) begin
         uart_tx_start <= 1'b0;
         uart_rx_read  <= 1'b0;
+        latched_uart  <= {latched_uart[2] | latched_uart[1], latched_uart[0], 1'b0};
+
+        if (latched_uart == 3'b000 && uart_rx_ready) begin
+            uart_rx_read  <= 1'b1;
+            latched_uart  <= 3'b001;
+        end
 
         // handle MMIO
         if (bus_mmio_sel) begin
@@ -168,15 +175,14 @@ module timmy65_soc #(
                     uart_tx_start   <= 1'b1;
                     uart_tx_data_in <= cpu_bus_din;
                 end else if (cpu_bus_oe) begin
-                    // reading from UART we need to trigger a read to advance the FIFO
-                    if (uart_rx_ready) begin
-                        uart_rx_read <= 1'b1;
+                    if (latched_uart[2]) begin
+                        latched_uart <= 3'b000;
                     end
                 end
             end else if (mmio_addr == MMIO_UART_STATUS) begin
             end else if (mmio_addr == MMIO_GPIO_DATA) begin
                 if (cpu_bus_wr_en) begin
-                    gpio_out  <= cpu_bus_din;
+                    gpio_out <= cpu_bus_din;
                 end
             end else if (mmio_addr == MMIO_GPIO_DIR) begin
                 if (cpu_bus_wr_en) begin
@@ -188,6 +194,9 @@ module timmy65_soc #(
         if (~rst_n) begin
             cpu_irq_n     <= 1'b1;
             cpu_nmi_n     <= 1'b1;
+            gpio_oe       <= 8'h00;
+            gpio_out      <= 8'hFF;
+            latched_uart  <= 3'b000;
         end
     end
 
