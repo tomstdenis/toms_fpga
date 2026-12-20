@@ -1,4 +1,6 @@
-; bios.s - timmy65 32-bit active-low Cylon scanner + IRQ UART RX echo (+1, W1C)
+; bios.s - timmy65 32-bit Cylon on 16-bit timer IRQ (/20 ticks) + UART RX IRQ echo (+1)
+; Target: ca65 (65C02), ROM at $F800-$FFFF, MMIO at $F000-$F00D
+
 UART_DATA       = $F000
 UART_STATUS     = $F001
 GPIO_DATA0      = $F002
@@ -11,18 +13,24 @@ GPIO_DIR2       = $F008
 GPIO_DIR3       = $F009
 INT_ENABLE      = $F00A
 INT_PENDING     = $F00B
+TIMER_LO        = $F00C
+TIMER_HI        = $F00D
 
 IRQ_UART_RX     = $01       ; bit 0: INT_UART_RX_READY
+IRQ_TIMER       = $02       ; bit 1: INT_TIMER
+
+CYLON_TICKS     = 20        ; advance Cylon every 20th timer IRQ (~131ms @ 6.55ms/tick)
 
 ; Zero-page state
 CYLON_POS       = $10       ; 0..31 active-low LED index
-CYLON_DIR       = $11       ; 0 = moving up (0->31), 1 = moving down (31->0)
+CYLON_DIR       = $11       ; 0 = up (0->31), 1 = down (31->0)
 LED_B0          = $12       ; active-low shadow bytes ($FF = all off)
 LED_B1          = $13
 LED_B2          = $14
 LED_B3          = $15
-DLY_LO          = $16
-DLY_HI          = $17
+TIMER_DIV_CNT   = $16       ; software prescaler: counts down from CYLON_TICKS
+CYLON_STEP_DUE  = $17       ; flag set by ISR, consumed by main loop
+IRQ_SNAP        = $1F       ; scratch snapshot of INT_PENDING inside ISR
 
 .segment "CODE"             ; $F800-$FFF9
 reset:
@@ -38,15 +46,23 @@ reset:
         STA     GPIO_DIR2
         STA     GPIO_DIR3
 
-        ; Initialize Cylon at bit 0 (active-low $FE in bank 0)
+        ; Seed Cylon at bit 0 (active-low $FE in bank 0)
         STZ     CYLON_POS
         STZ     CYLON_DIR
+        STZ     CYLON_STEP_DUE
+        LDA     #CYLON_TICKS
+        STA     TIMER_DIV_CNT
         JSR     write_cylon_gpio
 
-        ; Clear stale IRQs (W1C), enable UART RX IRQ, unmask CPU IRQ
+        ; Program 16-bit timer reload (~6.55ms wrap at 10 MHz)
+        LDA     #$FF ; 65536 ticks per IRQ
+        STA     TIMER_LO
+        STA     TIMER_HI
+
+        ; Clear stale IRQs (W1C), enable UART RX + Timer IRQs, unmask CPU IRQ
         LDA     #$FF
         STA     INT_PENDING
-        LDA     #IRQ_UART_RX
+        LDA     #(IRQ_UART_RX | IRQ_TIMER)
         STA     INT_ENABLE
         CLI
 
@@ -60,9 +76,16 @@ reset:
         BNE     @banner
 
 @main_loop:
-        JSR     delay_cylon
+        LDA     CYLON_STEP_DUE
+        BEQ     @main_loop
 
-        ; Advance Cylon position with bounce at 0 and 31
+        STZ     CYLON_STEP_DUE
+        JSR     cylon_step
+        JSR     write_cylon_gpio
+        BRA     @main_loop
+
+; Advance Cylon position with bounce at 0 and 31
+cylon_step:
         LDA     CYLON_DIR
         BNE     @move_down
 
@@ -72,30 +95,27 @@ reset:
         BCS     @turn_down
         INC     A
         STA     CYLON_POS
-        BRA     @update_leds
+        RTS
 
 @turn_down:
         LDA     #$01
         STA     CYLON_DIR
         LDA     #30
         STA     CYLON_POS
-        BRA     @update_leds
+        RTS
 
 @move_down:
         LDA     CYLON_POS
         BEQ     @turn_up
         DEC     A
         STA     CYLON_POS
-        BRA     @update_leds
+        RTS
 
 @turn_up:
         STZ     CYLON_DIR
         LDA     #$01
         STA     CYLON_POS
-
-@update_leds:
-        JSR     write_cylon_gpio
-        BRA     @main_loop
+        RTS
 
 ; Build active-low 32-bit mask from CYLON_POS (0..31) and push to GPIO_DATA0..3
 write_cylon_gpio:
@@ -109,9 +129,9 @@ write_cylon_gpio:
         STA     LED_B3
 
         LDA     CYLON_POS
-        AND     #$07            ; bit offset inside bank (0..7)
+        AND     #$07
         TAX
-        LDA     bit_clear_lut,X ; active-low mask with single 0
+        LDA     bit_clear_lut,X
 
         LDX     CYLON_POS
         CPX     #8
@@ -150,15 +170,19 @@ write_cylon_gpio:
         PLA
         RTS
 
-; IRQ handler: echo (UART_DATA + 1) and W1C INT_UART_RX_READY
+; IRQ handler: service UART RX and/or Timer independently, W1C only handled bits
 irq_handler:
         PHA
         PHX
         PHY
 
         LDA     INT_PENDING
+        STA     IRQ_SNAP
+
+        ; 1) UART RX IRQ: pop byte, echo (byte + 1), W1C bit 0
+        LDA     IRQ_SNAP
         AND     #IRQ_UART_RX
-        BEQ     @done_irq
+        BEQ     @check_timer
 
         LDA     UART_DATA
         CLC
@@ -167,6 +191,22 @@ irq_handler:
 
         LDA     #IRQ_UART_RX
         STA     INT_PENDING
+
+@check_timer:
+        ; 2) Timer IRQ: W1C bit 1, divide by CYLON_TICKS, flag main loop
+        LDA     IRQ_SNAP
+        AND     #IRQ_TIMER
+        BEQ     @done_irq
+
+        LDA     #IRQ_TIMER
+        STA     INT_PENDING
+
+        DEC     TIMER_DIV_CNT
+        BNE     @done_irq
+        LDA     #CYLON_TICKS
+        STA     TIMER_DIV_CNT
+        LDA     #$01
+        STA     CYLON_STEP_DUE
 
 @done_irq:
         PLY
@@ -184,36 +224,11 @@ uart_putc:
         STA     UART_DATA
         RTS
 
-; Shorter per-step delay (~25-35ms nominal at 10MHz; tune DLY_HI to taste)
-delay_cylon:
-        PHX
-        PHY
-        LDY     #$02
-@outer:
-        STZ     DLY_LO
-        LDA     #$18
-        STA     DLY_HI
-@loop:
-        LDA     DLY_LO
-        BNE     @dec_lo
-        DEC     DLY_HI
-@dec_lo:
-        DEC     DLY_LO
-        LDX     DLY_HI
-        BNE     @loop
-        LDA     DLY_LO
-        BNE     @loop
-        DEY
-        BNE     @outer
-        PLY
-        PLX
-        RTS
-
 bit_clear_lut:
         .byte   $FE, $FD, $FB, $F7, $EF, $DF, $BF, $7F
 
 msg:
-        .byte   $0D, $0A, "Hello, world!", $0D, $0A, $00
+        .byte   "Hello, world!", $0D, $0A, $00
 
 .segment "VECTORS"          ; $FFFA-$FFFF
         .word   reset           ; NMI

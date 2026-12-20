@@ -131,11 +131,14 @@ module timmy65_soc #(
 
     // TODO VGA mem + latches/etc
 
-    // TODO: a timer or something
+    // Timer
+    reg [15:0] timer_counter;
+    reg [15:0] timer_reload;
 
     // Interrupt controller
     localparam
-        INT_UART_RX_READY = 0;
+        INT_UART_RX_READY = 0,
+        INT_TIMER         = 1;
 
     reg [7:0] int_enable;
     reg [7:0] int_pending;
@@ -153,7 +156,9 @@ module timmy65_soc #(
         MMIO_GPIO_DIR2       = 11'h008,
         MMIO_GPIO_DIR3       = 11'h009,
         MMIO_INT_ENABLE      = 11'h00A,
-        MMIO_INT_PENDING     = 11'h00B;
+        MMIO_INT_PENDING     = 11'h00B,
+        MMIO_TIMER_LO        = 11'h00C,
+        MMIO_TIMER_HI        = 11'h00D;
 
     reg [10:0] mmio_addr;
     always @(*) begin
@@ -175,6 +180,8 @@ module timmy65_soc #(
             MMIO_GPIO_DIR3:   mmio_out = gpio_oe[31:24];
             MMIO_INT_ENABLE:  mmio_out = int_enable;
             MMIO_INT_PENDING: mmio_out = int_pending;
+            MMIO_TIMER_LO:    mmio_out = timer_reload[7:0];
+            MMIO_TIMER_HI:    mmio_out = timer_reload[15:8];
             default:          mmio_out = 8'h00;
         endcase
     end
@@ -185,6 +192,13 @@ module timmy65_soc #(
         uart_rx_read  <= 1'b0;
         latched_uart  <= {latched_uart[2] | latched_uart[1], latched_uart[0], 1'b0};
         cpu_irq_n     <= ~|(int_enable & int_pending);
+
+        // timer counter
+        timer_counter <= timer_counter - 1'b1;
+        if (timer_counter == 0) begin
+            timer_counter          <= timer_reload;
+            int_pending[INT_TIMER] <= 1'b1;
+        end
 
         if (latched_uart == 3'b000 && uart_rx_ready) begin
             uart_rx_read  <= 1'b1;
@@ -234,6 +248,16 @@ module timmy65_soc #(
                     // W1C
                     int_pending <= int_pending & ~cpu_bus_din;
                 end
+            end else if (mmio_addr == MMIO_TIMER_LO) begin
+                if (cpu_bus_wr_en) begin
+                    timer_reload[7:0]  <= cpu_bus_din;
+                end
+            end else if (mmio_addr == MMIO_TIMER_HI) begin
+                if (cpu_bus_wr_en) begin
+                    timer_reload[15:8]     <= cpu_bus_din;
+                    timer_counter          <= {cpu_bus_din, timer_reload[7:0]};
+                    int_pending[INT_TIMER] <= 1'b0;
+                end
             end
         end
 
@@ -245,6 +269,8 @@ module timmy65_soc #(
             latched_uart  <= 3'b000;
             int_enable    <= 8'h00;
             int_pending   <= 8'h00;
+            timer_reload  <= 0;
+            timer_counter <= 0;
         end
     end
 
