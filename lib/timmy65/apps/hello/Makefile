@@ -10,7 +10,7 @@ CFLAGS  := -t none --cpu $(CPU) -O
 ASFLAGS := -t none --cpu $(CPU)
 LDFLAGS := -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
 
-OBJS    := crt0.o main.o
+OBJS    := ../lib/crt0.o main.o
 
 .PHONY: all woz clean
 
