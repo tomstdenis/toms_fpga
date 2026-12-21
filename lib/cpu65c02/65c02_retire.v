@@ -566,40 +566,41 @@
     begin
         case (bus_cycle)
         0: begin 
-            opcode_addr <= cpu_PC + 2'd2;
+            opcode_addr     <= cpu_PC + 2'd2;
         end
-        1: begin // write lo PC
-            bus_addr  <= 16'h0100 + cpu_SP;
-            bus_din   <= opcode_addr[15:8];
-            bus_wr_en <= 1'b1;
-            cpu_SP    <= cpu_SP - 1'b1;
+        1: begin // write hi PC
+            bus_addr        <= 16'h0100 + cpu_SP;
+            bus_din         <= opcode_addr[15:8];
+            bus_wr_en       <= 1'b1;
+            cpu_SP          <= cpu_SP - 1'b1;
         end
-        2: begin // write hi PC
-            bus_addr  <= 16'h0100 + cpu_SP;
-            bus_din   <= opcode_addr[7:0];
-            bus_wr_en <= 1'b1;
-            cpu_SP    <= cpu_SP - 1'b1;
+        2: begin // write lo PC
+            bus_addr        <= 16'h0100 + cpu_SP;
+            bus_din         <= opcode_addr[7:0];
+            bus_wr_en       <= 1'b1;
+            cpu_SP          <= cpu_SP - 1'b1;
         end
         3: begin // write SR | 0x20|0x10
-            bus_addr  <= 16'h0100 + cpu_SP;
-            bus_din   <= cpu_SR | 8'b0011_0000;
-            bus_wr_en <= 1'b1;
-            cpu_SP    <= cpu_SP - 1'b1;
+            bus_addr        <= 16'h0100 + cpu_SP;
+            bus_din         <= cpu_SR | 8'b0011_0000;
+            bus_wr_en       <= 1'b1;
+            cpu_SP          <= cpu_SP - 1'b1;
+            cpu_SR[FLAGS_I] <= 1'b1;
+            cpu_SR[FLAGS_D] <= 1'b0; // clear D inside IRQ handler
         end
         4: begin // read vector at FFFE
-            bus_addr  <= 16'hFFFE;
-            bus_oe    <= 1'b1;
+            bus_addr        <= 16'hFFFE;
+            bus_oe          <= 1'b1;
         end
         5: begin // read lo
-            bus_addr  <= bus_addr + 1'b1;
-            bus_oe    <= 1'b1;
-            cpu_PC[7:0] <= bus_dout;
+            bus_addr        <= bus_addr + 1'b1;
+            bus_oe          <= 1'b1;
+            cpu_PC[7:0]     <= bus_dout;
         end
         6: begin // read hi
             bus_addr        <= {bus_dout, cpu_PC[7:0]};
             bus_oe          <= 1'b1;
             cpu_PC[15:8]    <= bus_dout;
-            cpu_SR[FLAGS_I] <= 1'b1;
             bus_cycle       <= 0;
             addr_done       <= 1'b0;
             rhs_done        <= 1'b0;
