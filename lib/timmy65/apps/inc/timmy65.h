@@ -3,5 +3,6 @@
 
 #include "timmy65_regs.h"
 #include "timmy65_console.h"
+#include "timmy65_qpi.h"
 
 #endif

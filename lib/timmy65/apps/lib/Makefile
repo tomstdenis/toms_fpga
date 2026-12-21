@@ -8,7 +8,7 @@ CFLAGS  := -t none --cpu $(CPU) -O $(CPPFLAGS)
 ASFLAGS := -t none --cpu $(CPU) $(CPPFLAGS)
 
 LIB     := timmy65.a
-OBJS    := crt0.o console.o
+OBJS    := crt0.o console.o qpi.o
 
 .PHONY: all clean
 
@@ -18,11 +18,11 @@ $(LIB): $(OBJS)
 	rm -f $@
 	$(AR) a $@ $(OBJS)
 
-crt0.o: crt0.s
-	$(CA65) $(ASFLAGS) $< -o $@
-
-console.o: console.c
+%.o: %.c
 	$(CL65) $(CFLAGS) -c $< -o $@
+
+%.o: %.s
+	$(CA65) $(ASFLAGS) $< -o $@
 
 clean:
 	rm -f *.a *.o
