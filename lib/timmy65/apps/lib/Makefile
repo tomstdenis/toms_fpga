@@ -1,28 +1,34 @@
-AR      := ar65
-CA65    := ca65
-CL65    := cl65
+AR       := ar65
+CA65     := ca65
+CL65     := cl65
 
-CPU     := 65c02
-CPPFLAGS:= -I../inc
-CFLAGS  := -t none --cpu $(CPU) -O $(CPPFLAGS)
-ASFLAGS := -t none --cpu $(CPU) $(CPPFLAGS)
+CPU      := 65c02
+CPPFLAGS := -I../inc
+CFLAGS   := -t none --cpu $(CPU) -O $(CPPFLAGS)
+ASFLAGS  := -t none --cpu $(CPU) $(CPPFLAGS)
 
-LIB     := timmy65.a
-OBJS    := crt0.o console.o qpi.o qpi_trans.o
+SRCS_C   := $(wildcard *.c)
+SRCS_S   := $(wildcard *.s)
+OBJS     := $(patsubst %.c,%.o,$(SRCS_C)) $(patsubst %.s,%.o,$(SRCS_S))
+DEPS     := $(OBJS:.o=.d)
+
+LIB      := timmy65.a
 
 .PHONY: all clean
 
 all: $(LIB)
 
-$(LIB): $(OBJS) ../inc/*.h
+$(LIB): $(OBJS)
 	rm -f $@
 	$(AR) a $@ $(OBJS)
 
 %.o: %.c
-	$(CL65) $(CFLAGS) -c $< -o $@
+	$(CL65) $(CFLAGS) --create-dep $(@:.o=.d) -c $< -o $@
 
 %.o: %.s
-	$(CA65) $(ASFLAGS) $< -o $@
+	$(CA65) $(ASFLAGS) --create-dep $(@:.o=.d) $< -o $@
+
+-include $(DEPS)
 
 clean:
-	rm -f *.a *.o
+	rm -f $(LIB) $(OBJS) $(DEPS)

@@ -4,6 +4,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+extern uint8_t cur_x;
+extern uint8_t cur_y;
+
+volatile uint8_t *vga_cell_ptr(uint8_t x, uint8_t y);
+
 void c_clear(uint8_t fill);
 void c_gotoxy(uint8_t x, uint8_t y);
 uint8_t c_getx(void);

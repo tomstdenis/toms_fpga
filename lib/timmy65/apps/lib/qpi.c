@@ -83,17 +83,6 @@ uint8_t qpi_rx_nibble(uint8_t bank) {
     return (uint8_t)((sample & QPI_SIO_MASK) >> 4);
 }
 
-void qpi_tx_byte_c(uint8_t bank, uint8_t val) {
-    qpi_tx_nibble(bank, (uint8_t)(val >> 4));
-    qpi_tx_nibble(bank, (uint8_t)(val & 0x0Fu));
-}
-
-uint8_t qpi_rx_byte_c(uint8_t bank) {
-    uint8_t hi = qpi_rx_nibble(bank);
-    uint8_t lo = qpi_rx_nibble(bank);
-    return (uint8_t)((hi << 4) | lo);
-}
-
 void qpi_spi_tx_byte(uint8_t bank, uint8_t val) {
     uint8_t b = qpi_bank_idx(bank);
     uint8_t sio_upper = (uint8_t)(QPI_SIO_MASK & ~0x10u); /* SIO3:SIO1 high */
@@ -120,23 +109,15 @@ static void qpi_send_addr24(uint8_t bank, uint32_t addr) {
 }
 
 void qpi_write_bytes(uint8_t bank, uint32_t addr, const uint8_t *src, uint16_t len) {
-    uint16_t i;
-
     qpi_set_tx(bank);
     qpi_cs_low(bank);
     qpi_tx_byte(bank, QPI_CMD_WRITE);
     qpi_send_addr24(bank, addr);
-
     qpi_write_bytes_asm(bank, src, len);
-//    for (i = 0; i < len; ++i) {
-//        qpi_tx_byte(bank, src[i]);
-//    }
-
     qpi_cs_high(bank);
 }
 
 void qpi_read_bytes(uint8_t bank, uint32_t addr, uint8_t *dst, uint16_t len, uint8_t dummy_nibbles) {
-    uint16_t i;
     uint8_t d;
 
     qpi_set_tx(bank);
@@ -150,10 +131,6 @@ void qpi_read_bytes(uint8_t bank, uint32_t addr, uint8_t *dst, uint16_t len, uin
     }
 
     qpi_read_bytes_asm(bank, dst, len);
-//    for (i = 0; i < len; ++i) {
-//        dst[i] = qpi_rx_byte(bank);
-//    }
-
     qpi_cs_high(bank);
     qpi_set_tx(bank);
 }
