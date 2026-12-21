@@ -254,13 +254,13 @@
                     opcode_addr <= {bus_dout, opcode_addr[7:0]};
                     bus_addr    <= 16'h0100 + cpu_SP;
                     bus_wr_en   <= 1;
-                    bus_din     <= (cpu_PC - 1'b1) >> 8;
+                    bus_din     <= cpu_PC[15:8];
                     cpu_SP      <= cpu_SP - 1'b1;
                 end
                 1: begin // push lo PC
                     bus_addr    <= 16'h0100 + cpu_SP;
                     bus_wr_en   <= 1;
-                    bus_din     <= (cpu_PC - 1'b1) & 8'hFF;
+                    bus_din     <= cpu_PC[7:0];
                     cpu_SP      <= cpu_SP - 1'b1;
                 end
                 2: begin // retire relocation
@@ -465,7 +465,7 @@
             opcode_addr <= { 8'h00, bus_dout };
         end
         3: begin // latch hi byte
-            cpu_PC <= { bus_dout, opcode_addr[7:0] };
+            cpu_PC <= { bus_dout, opcode_addr[7:0] }; // next_PC - 1 is what is pushed 
         end
         4: begin // navel gazing
         end
@@ -499,7 +499,7 @@
             opcode_addr <= { 8'h00, bus_dout };
         end
         4: begin // increment PC
-            cpu_PC      <= { bus_dout, opcode_addr[7:0] } - 1'b1;
+            cpu_PC      <= { bus_dout, opcode_addr[7:0] } - 1'b1; //fetch_next increments PC
         end
         5: begin // jump
             fetch_next();
@@ -570,13 +570,13 @@
         end
         1: begin // write lo PC
             bus_addr  <= 16'h0100 + cpu_SP;
-            bus_din   <= opcode_addr[7:0];
+            bus_din   <= opcode_addr[15:8];
             bus_wr_en <= 1'b1;
             cpu_SP    <= cpu_SP - 1'b1;
         end
         2: begin // write hi PC
             bus_addr  <= 16'h0100 + cpu_SP;
-            bus_din   <= opcode_addr[15:8];
+            bus_din   <= opcode_addr[7:0];
             bus_wr_en <= 1'b1;
             cpu_SP    <= cpu_SP - 1'b1;
         end

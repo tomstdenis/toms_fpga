@@ -251,7 +251,8 @@ module cpu_65c02(
         bus_cycle <= bus_cycle + 1'b1;
         bus_wr_en <= 1'b0;
         bus_oe    <= 1'b0;
-        rmw_cycle <= 1'b0;
+        rmw_cycle <= 0;
+        irq_cycle <= 0;
 
         if (~rst_n) begin
             // we're in reset so we effective start a JMP opcode at $FFFB reading the 
@@ -270,13 +271,12 @@ module cpu_65c02(
             bus_cycle       <= 1;                 // start on cycle 1 of the JMP
             bus_addr        <= 16'hFFFC;          // start bus read of first byte
             bus_oe          <= 1'b1;
-            irq_cycle       <= 0;
-        end else if (irq_cycle > 0 || (bus_cycle == 0 && ~irq_n && ~cpu_SR[FLAGS_I])) begin
+        end else if (irq_cycle > 0 || (bus_cycle == 0 && (~irq_n & ~cpu_SR[FLAGS_I]))) begin
             // we're in the middle of fetching an IRQ vector
             irq_cycle <= irq_cycle + 1'b1;
             case (irq_cycle)
             0: begin // PC to push on stack
-                opcode_addr <= cpu_PC - 1'b1;
+                opcode_addr     <= cpu_PC; // - 1'b1;
             end
             1: begin // put hi PC on stack
                 bus_din         <= opcode_addr[15:8];
@@ -291,10 +291,12 @@ module cpu_65c02(
                 cpu_SP          <= cpu_SP - 1'b1;
             end
             3: begin // put SR on the stack
-                bus_din         <= cpu_SR & ~(1<<FLAGS_B);
+                bus_din         <= (cpu_SR | 8'h20) & ~(1<<FLAGS_B);
                 bus_wr_en       <= 1'b1;
                 bus_addr        <= 16'h0100 + cpu_SP;
                 cpu_SP          <= cpu_SP - 1'b1;
+                cpu_SR[FLAGS_I] <= 1'b1; // disable IRQs
+                cpu_SR[FLAGS_D] <= 1'b0; // IRQ should clear D flag
             end
             4: begin // fetch lo byte of vector
                 bus_addr        <= 16'hFFFE;
@@ -309,7 +311,6 @@ module cpu_65c02(
                 bus_addr        <= {bus_dout, opcode_addr[7:0]};
                 bus_oe          <= 1'b1;
                 cpu_PC          <= {bus_dout, opcode_addr[7:0]};
-                cpu_SR[FLAGS_I] <= 1'b1; // disable IRQs
                 irq_cycle       <= 0;
                 bus_cycle       <= 0;
             end
