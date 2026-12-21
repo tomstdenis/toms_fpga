@@ -37,4 +37,7 @@ void qpi_spi_tx_byte(uint8_t bank, uint8_t val);
 void qpi_write_bytes(uint8_t bank, uint32_t addr, const uint8_t *src, uint16_t len);
 void qpi_read_bytes(uint8_t bank, uint32_t addr, uint8_t *dst, uint16_t len, uint8_t dummy_nibbles);
 
+void qpi_read_bytes_asm(uint8_t bank, uint8_t *dst, uint16_t len);
+void qpi_write_bytes_asm(uint8_t bank, const uint8_t *src, uint16_t len);
+
 #endif

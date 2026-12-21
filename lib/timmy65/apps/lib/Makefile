@@ -8,7 +8,7 @@ CFLAGS  := -t none --cpu $(CPU) -O $(CPPFLAGS)
 ASFLAGS := -t none --cpu $(CPU) $(CPPFLAGS)
 
 LIB     := timmy65.a
-OBJS    := crt0.o console.o qpi.o
+OBJS    := crt0.o console.o qpi.o qpi_trans.o
 
 .PHONY: all clean
 
