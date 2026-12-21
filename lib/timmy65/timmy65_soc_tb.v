@@ -24,6 +24,7 @@ module tb_timmy65_soc;
         .vga_clk (vga_clk),
         .cpu_clk (cpu_clk),
         .rst_n   (rst_n),
+        .vrst_n  (rst_n),
         .uart_rx (uart_rx),
         .uart_tx (uart_tx),
         .gpio_in (gpio_in),

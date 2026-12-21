@@ -33,6 +33,13 @@ module timmy65
         rst <= {rst[2:0], ~s1};
     end
 
+    reg [3:0] vrst = 4'b0000;
+    wire vrst_n = vrst[3];
+
+    always @(posedge vga_clk) begin
+        vrst <= {vrst[2:0], ~s1};
+    end
+
     // GPIO
     wire [31:0] gpio_out;
     wire [31:0] gpio_in;
@@ -47,7 +54,7 @@ module timmy65
     assign gpio_in = gpio[31:0];
 
     timmy65_soc eightbit(
-        .vga_clk(vga_clk), .cpu_clk(cpu_clk), .rst_n(rst_n),
+        .vga_clk(vga_clk), .cpu_clk(cpu_clk), .rst_n(rst_n), .vrst_n(vrst_n),
         .uart_tx(uart_tx), .uart_rx(uart_rx),
         .gpio_in(gpio_in), .gpio_out(gpio_out), .gpio_oe(gpio_oe),
         .o_vga_r(vga_r), .o_vga_g(vga_g), .o_vga_b(vga_b),

@@ -9,6 +9,7 @@ module timmy65_soc #(
     input wire vga_clk,
     input wire cpu_clk,
     input wire rst_n,
+    input wire vrst_n,
 
     // UART
     input wire uart_rx,
@@ -174,7 +175,7 @@ module timmy65_soc #(
     end
 
     textmode text(
-        .clk(vga_clk), .rst_n(rst_n),
+        .clk(vga_clk), .rst_n(vrst_n),
         .x_dbl(1'b0), .y_dbl(1'b0),
         .rd_data(vga_rd_data), .rd_addr(vga_rd_addr),
         .h_sync(vga_h_sync), .h_blank(vga_h_blank),
