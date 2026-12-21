@@ -23,6 +23,8 @@ static void uart_puts(const char *s) {
 }
 
 int main(void) {
-    uart_puts("Hello, world!\n");
+    for (;;) {
+        uart_puts("Hello, world!\n");
+    }
     return 0;
 }

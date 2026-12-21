@@ -3,6 +3,7 @@
 module timmy65
 (
     input wire        clk,
+    input wire        s1,
     input wire        uart_rx,
     output wire       uart_tx,
 
@@ -29,7 +30,7 @@ module timmy65
     wire rst_n = rst[3];
 
     always @(posedge cpu_clk) begin
-        rst <= {rst[2:0], 1'b1};
+        rst <= {rst[2:0], ~s1};
     end
 
     // GPIO

@@ -54,6 +54,6 @@ int main(int argc, char **argv)
 	if (x < 0) return 0;
 	ch = x;
         write(fd, &ch, 1);
-        usleep(1000000/(10*baud));
+        usleep(10000000/baud);
     }
 }

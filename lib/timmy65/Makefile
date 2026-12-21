@@ -12,6 +12,7 @@ sim: bios/bios.bin timmy65_soc_tb.v
 
 .PHONY: clean
 clean:
+	make -C apps clean
 	make -C bios clean
 	make -C tools clean
 	rm -f *.fst *.vvp sim sim.log
