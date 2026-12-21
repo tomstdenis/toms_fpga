@@ -1,35 +1,4 @@
-TARGET  := app
-LOAD    := 0x0300
-
-CL65    := cl65
-CA65    := ca65
-CPU     := 65c02
-CFG     := timmy65.cfg
-
-CFLAGS  := -t none --cpu $(CPU) -O
-ASFLAGS := -t none --cpu $(CPU)
-LDFLAGS := -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
-
-OBJS    := crt0.o main.o
-
-.PHONY: all woz clean
-
-all: $(TARGET).bin
-
-$(TARGET).bin: $(OBJS) $(CFG)
-	$(CL65) $(LDFLAGS) -o $@ $(OBJS)
-
-%.o: %.c
-	$(CL65) $(CFLAGS) -c $< -o $@
-
-%.o: %.s
-	$(CA65) $(ASFLAGS) $< -o $@
-
-woz: $(TARGET).bin
-	@python3 -c 'import sys; d=open(sys.argv[1],"rb").read(); a=int(sys.argv[2],0); \
-		[print(f"{a+i:04X}: " + " ".join(f"{b:02X}" for b in d[i:i+16])) for i in range(0,len(d),16)]; \
-		print(f"{a:04X}R")' $(TARGET).bin $(LOAD) > $(TARGET).woz
-	@echo "Wrote $(TARGET).woz ($$(wc -c < $(TARGET).bin) bytes)"
-
+.PHONY: clean
 clean:
-	rm -f $(OBJS) $(TARGET).bin $(TARGET).map $(TARGET).woz
+	make -C hello clean
+
