@@ -2,4 +2,5 @@
 clean:
 	make -C lib clean
 	make -C hello clean
+	make -C vga_bounce clean
 	rm -f *.o

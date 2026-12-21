@@ -12,10 +12,8 @@ _irq_ticks: .res 2
 .segment "CODE"
 _irq_stub:
         pha
-        txa
-        pha
-        tya
-        pha
+        phx
+        phy
 
         ; Ack timer interrupt (write-1-to-clear)
         lda #INT_TIMER_M
@@ -27,9 +25,7 @@ _irq_stub:
         inc _irq_ticks+1
 
 @done:
-        pla
-        tay
-        pla
-        tax
+        ply
+        plx
         pla
         rti
