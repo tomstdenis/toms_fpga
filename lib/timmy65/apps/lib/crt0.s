@@ -5,7 +5,7 @@
 
 .import _main, zerobss
 .import __MAIN_START__, __MAIN_SIZE__, __STACKSIZE__
-.importzp sp
+.importzp c_sp
 
 .segment "BSS"
 saved_sp: .res 1
@@ -21,9 +21,9 @@ start:
 
         ; Point cc65 software stack to $7FFC (grows down from $7FFB)
         lda #<(__MAIN_START__ + __MAIN_SIZE__ + __STACKSIZE__)
-        sta sp
+        sta c_sp
         lda #>(__MAIN_START__ + __MAIN_SIZE__ + __STACKSIZE__)
-        sta sp+1
+        sta c_sp+1
 
         jsr _main
 
