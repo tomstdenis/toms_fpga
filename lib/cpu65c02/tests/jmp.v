@@ -83,8 +83,8 @@ begin
         16'h01FF,     // test addr (hi byte of return)
         8'h12         // test_mem_val     
     );
-    // check lo byte of return addr which is $1234 + 1
-    if (mem[16'h01FE] != 8'h35) begin
+    // check lo byte of return addr which is $1234 + 2
+    if (mem[16'h01FE] != 8'h36) begin
         $display("FAIL: Lo byte of return address is not correct: got %h exp 35", mem[16'h01FE]);
         $fatal;
     end

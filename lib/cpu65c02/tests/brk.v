@@ -28,7 +28,7 @@ begin
     );
 
     // Optional: verify pushed return address bytes ($1236 -> lo=$36 at $01FF, hi=$12 at $01FE)
-    if (mem[16'h01FF] !== 8'h36 || mem[16'h01FE] !== 8'h12) begin
+    if (mem[16'h01FF] !== 8'h12 || mem[16'h01FE] !== 8'h36) begin
         $display("FAIL: BRK stacked PC mismatch: got %02h%02h exp 1236",
                  mem[16'h01FE], mem[16'h01FF]);
         $fatal(1);

@@ -1,6 +1,6 @@
 // Tests unlatched level-triggered IRQ: waits for bus_cycle == 0, holds irq_n
     // low across `hold_cycles` (defaulting to >= 7 if < 7 is passed), checks
-    // stack pushes, vector jump, I-flag masking, and off-boundary skipping.
+    // stack pushes, vector jump, I-flag masking, D-flag clear, and off-boundary skipping.
     task test_irq;
         input integer    hold_cycles;  // clamped to >= 7 so IRQ is present at bus_cycle == 0
         input [15:0]     irq_vec;      // e.g., 16'hF840
@@ -10,6 +10,7 @@
         integer          k;
         integer          guard;
         reg [15:0]       pc_before;
+        reg [15:0]       exp_pc;
         reg [7:0]        sp_before;
         reg [7:0]        sr_before;
         reg [7:0]        push0, push1, push2;
@@ -38,6 +39,9 @@
         while (dut.bus_cycle !== 0) @(posedge clk);
         #1;
         pc_before = dut.cpu_PC;
+        // The 1-byte NOP at pc_before is already in flight when irq_n drops on negedge;
+        // it retires and advances PC to pc_before + 1 before IRQ is sampled.
+        exp_pc    = pc_before + 16'd1;
         sp_before = dut.cpu_SP;
         sr_before = dut.cpu_SR;
         push_cnt  = 0;
@@ -82,8 +86,8 @@
             $display("FAIL @%0t IRQ stack push count: got %0d exp 3", $time, push_cnt);
             fails = fails + 1;
         end
-        if ({push0, push1} !== pc_before) begin
-            $display("FAIL @%0t IRQ pushed PC: got %04h exp %04h", $time, {push0, push1}, pc_before);
+        if ({push0, push1} !== exp_pc) begin
+            $display("FAIL @%0t IRQ pushed PC: got %04h exp %04h", $time, {push0, push1}, exp_pc);
             fails = fails + 1;
         end
         if (push2[4] !== 1'b0) begin
@@ -100,6 +104,10 @@
         end
         if (dut.cpu_SR[2] !== 1'b1) begin
             $display("FAIL @%0t IRQ did not set I flag (SR=%02h)", $time, dut.cpu_SR);
+            fails = fails + 1;
+        end
+        if (dut.cpu_SR[3] !== 1'b0) begin
+            $display("FAIL @%0t IRQ did not clear D flag (SR=%02h)", $time, dut.cpu_SR);
             fails = fails + 1;
         end
         if (dut.bus_cycle !== 0) begin
@@ -152,7 +160,7 @@
         // Unlatched check: 1-cycle pulse while bus_cycle != 0 (e.g., during multi-cycle JMP)
         // must be skipped if back high before the next bus_cycle == 0.
         $display("IRQ (missed) test...");
-mem[16'h1234] = 8'h4C; // JMP $1234
+        mem[16'h1234] = 8'h4C; // JMP $1234
         mem[16'h1235] = 8'h34;
         mem[16'h1236] = 8'h12;
         dut.cpu_PC    = 16'h1234;
@@ -181,7 +189,7 @@ mem[16'h1234] = 8'h4C; // JMP $1234
             $display("FAIL @%0t unlatched IRQ jumped to vector", $time);
             fails = fails + 1;
         end
-        
+
         if (fails) begin
             $display("Tests failed!!!");
             $fatal;
