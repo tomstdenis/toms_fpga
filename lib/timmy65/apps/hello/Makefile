@@ -10,9 +10,12 @@ CFLAGS  := -t none --cpu $(CPU) -O
 ASFLAGS := -t none --cpu $(CPU)
 LDFLAGS := -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
 
-OBJS    := ../lib/crt0.o main.o
+OBJS    := ../lib/timmy65.a main.o
 
 .PHONY: all woz clean
+
+../lib/timmy65.a:
+	make -C ../lib
 
 all: $(TARGET).bin
 
