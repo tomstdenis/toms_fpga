@@ -1,306 +1,305 @@
-; bios.s - timmy65 32-bit Cylon on 16-bit timer IRQ (/20 ticks) + UART RX IRQ echo (+1)
-;          + CP437 80x50 VGA text buffer clear, line-0 banner, & line0->line1 read test
-; Target: ca65 (65C02), ROM at $F800-$FFFF, MMIO at $F000-$F00D
+; ============================================================================
+; Timmy65 Wozmon Clone (65C02 / ca65)
+; Commands:
+;   F800            Examine single byte at $F800
+;   F800.F83F       Hex dump range $F800..$F83F (8 bytes/line)
+;   0300: A9 42 60  Deposit bytes starting at $0300
+;   0300R           Run (JMP) at $0300 (use RTS to return to monitor)
+;   ESC             Cancel current line ('\')
+; ============================================================================
+.setcpu "65C02"
 
-UART_DATA       = $F000
-UART_STATUS     = $F001
-GPIO_DATA0      = $F002
-GPIO_DATA1      = $F003
-GPIO_DATA2      = $F004
-GPIO_DATA3      = $F005
-GPIO_DIR0       = $F006
-GPIO_DIR1       = $F007
-GPIO_DIR2       = $F008
-GPIO_DIR3       = $F009
-INT_ENABLE      = $F00A
-INT_PENDING     = $F00B
-TIMER_LO        = $F00C
-TIMER_HI        = $F00D
+; --- Hardware MMIO ($F000-$F7FF) ---
+UART_DATA   = $F000
+UART_STATUS = $F001         ; bit 7: TX empty, bit 6: TX full, bit 0: RX ready
 
-VGA_BASE        = $E000     ; CP437 80x50 buffer ($E000-$EFFF, 4000 bytes used)
-VGA_COLS        = 80
-VGA_CLEAR_PAGES = 16        ; 16 * 256 = 4096 bytes ($E000-$EFFF)
-CP437_SPACE     = $20
+; --- Zero-page workspace ---
+XAML        = $24           ; Last opened examine address (lo/hi)
+XAMH        = $25
+STL         = $26           ; Store address (lo/hi)
+STH         = $27
+L           = $28           ; Hex parser value (lo/hi)
+H           = $29
+YSAV        = $2A           ; Saved Y index for hex parser
+MODE        = $2B           ; $00 = XAM, $01 = STOR, $80 = BLOCK XAM
 
-IRQ_UART_RX     = $01       ; bit 0: INT_UART_RX_READY
-IRQ_TIMER       = $02       ; bit 1: INT_TIMER
+; --- Input line buffer ---
+IN          = $0200         ; 128-byte line buffer
 
-CYLON_TICKS     = 20        ; advance Cylon every 20th timer IRQ (~131ms @ 6.55ms/tick)
+.segment "CODE"             ; Assemble at $F800
 
-; Zero-page state
-CYLON_POS       = $10       ; 0..31 active-low LED index
-CYLON_DIR       = $11       ; 0 = up (0->31), 1 = down (31->0)
-LED_B0          = $12       ; active-low shadow bytes ($FF = all off)
-LED_B1          = $13
-LED_B2          = $14
-LED_B3          = $15
-TIMER_DIV_CNT   = $16       ; software prescaler: counts down from CYLON_TICKS
-CYLON_STEP_DUE  = $17       ; flag set by ISR, consumed by main loop
-PTR_LO          = $18       ; indirect pointer for VGA clear
-PTR_HI          = $19
-IRQ_SNAP        = $1F       ; scratch snapshot of INT_PENDING inside ISR
-
-.segment "CODE"             ; $F800-$FFF9
 reset:
         SEI
         CLD
-        LDX     #$FF
+        LDX #$FF
         TXS
 
-        ; Enable all 32 GPIO pins as outputs
-        LDA     #$FF
-        STA     GPIO_DIR0
-        STA     GPIO_DIR1
-        STA     GPIO_DIR2
-        STA     GPIO_DIR3
-
-        ; Seed Cylon at bit 0 (active-low $FE in bank 0)
-        STZ     CYLON_POS
-        STZ     CYLON_DIR
-        STZ     CYLON_STEP_DUE
-        LDA     #CYLON_TICKS
-        STA     TIMER_DIV_CNT
-        JSR     write_cylon_gpio
-
-        ; Clear CP437 80x50 text buffer ($E000-$EFFF) to spaces
-        JSR     vga_clear
-
-        ; Write startup string to first line of VGA memory ($E000..$E04F)
-        LDX     #$00
-@vga_banner:
-        LDA     vga_msg,X
-        BEQ     @copy_line0
-        STA     VGA_BASE,X
-        INX
-        CPX     #VGA_COLS
-        BCC     @vga_banner
-
-        ; Test CPU-side reads from VGA RAM: copy line 0 -> line 1 before UART banner
-@copy_line0:
-        JSR     vga_copy_line0_to_line1
-
-        ; Program 16-bit timer reload (~6.55ms wrap at 10 MHz)
-        LDA     #$FF        ; 65536 ticks per IRQ
-        STA     TIMER_LO
-        STA     TIMER_HI
-
-        ; Clear stale IRQs (W1C), enable UART RX + Timer IRQs, unmask CPU IRQ
-        LDA     #$FF
-        STA     INT_PENDING
-        LDA     #(IRQ_UART_RX | IRQ_TIMER)
-        STA     INT_ENABLE
-        CLI
-
-        ; Print startup banner to UART
-        LDX     #$00
+        ; Print startup banner
+        LDX #$00
 @banner:
-        LDA     msg,X
-        BEQ     @main_loop
-        JSR     uart_putc
+        LDA banner_msg,X
+        BEQ escape
+        JSR uart_putc
         INX
-        BNE     @banner
+        BRA @banner
 
-@main_loop:
-        LDA     CYLON_STEP_DUE
-        BEQ     @main_loop
+; --- Cancel line & start fresh ---
+escape:
+        LDA #'\'
+        JSR uart_putc
 
-        STZ     CYLON_STEP_DUE
-        JSR     cylon_step
-        JSR     write_cylon_gpio
-        BRA     @main_loop
+getline:
+        JSR print_crlf
+        LDY #$00
 
-; Fill $E000-$EFFF with CP437 space ($20)
-vga_clear:
-        PHA
-        PHX
-        PHY
+nextchar:
+        JSR uart_getc
+        CMP #$0D            ; CR
+        BEQ @got_cr
+        CMP #$0A            ; LF
+        BEQ @got_cr
+        CMP #$1B            ; ESC
+        BEQ escape
+        CMP #$08            ; Backspace
+        BEQ @backspace
+        CMP #$7F            ; DEL
+        BEQ @backspace
 
-        STZ     PTR_LO
-        LDA     #>VGA_BASE
-        STA     PTR_HI
-        LDX     #VGA_CLEAR_PAGES
-        LDA     #CP437_SPACE
-        LDY     #$00
+        ; Uppercase 'a'..'z'
+        CMP #'a'
+        BCC @store_ch
+        CMP #'z'+1
+        BCS @store_ch
+        AND #$DF
 
-@page_loop:
-        STA     (PTR_LO),Y
+@store_ch:
+        CPY #$7E            ; Buffer full?
+        BCS escape
+        STA IN,Y
+        JSR uart_putc
         INY
-        BNE     @page_loop
+        BRA nextchar
 
-        INC     PTR_HI
+@backspace:
+        CPY #$00
+        BEQ nextchar
+        DEY
+        LDA #$08
+        JSR uart_putc
+        LDA #' '
+        JSR uart_putc
+        LDA #$08
+        JSR uart_putc
+        BRA nextchar
+
+@got_cr:
+        LDA #$0D
+        STA IN,Y
+        JSR print_crlf
+
+; --- Parse input line ---
+parse_line:
+        LDY #$FF
+        STZ MODE            ; Default to XAM mode
+
+nextitem:
+        INY
+        LDA IN,Y
+        CMP #$0D            ; End of line?
+        BEQ getline
+        CMP #' '            ; Skip whitespace
+        BEQ nextitem
+        CMP #'.'            ; Block examine mode
+        BEQ @set_block
+        CMP #':'            ; Store mode
+        BEQ @set_stor
+        CMP #'R'            ; Run at XAM
+        BEQ @run_cmd
+        BRA parse_hex
+
+@set_block:
+        LDA #$80
+        STA MODE
+        BRA nextitem
+
+@set_stor:
+        LDA #$01
+        STA MODE
+        BRA nextitem
+
+@run_cmd:
+        ; Push return address (getline - 1) so user code can RTS back
+        LDA #>(getline - 1)
+        PHA
+        LDA #<(getline - 1)
+        PHA
+        JMP (XAML)
+
+; --- Parse 16-bit hex value into H:L ---
+parse_hex:
+        STZ L
+        STZ H
+        STY YSAV
+
+@nexthex:
+        LDA IN,Y
+        SEC
+        SBC #'0'
+        BCC @nothex
+        CMP #10
+        BCC @gotdigit
+        SBC #$07            ; 'A'-'0'-10 = 7
+        CMP #10
+        BCC @nothex
+        CMP #16
+        BCS @nothex
+
+@gotdigit:
+        ASL
+        ASL
+        ASL
+        ASL
+        LDX #$04
+@hexshift:
+        ASL
+        ROL L
+        ROL H
         DEX
-        BNE     @page_loop
+        BNE @hexshift
+        INY
+        BRA @nexthex
 
-        PLY
-        PLX
-        PLA
-        RTS
+@nothex:
+        CPY YSAV            ; No hex digits parsed -> syntax error
+        BNE @has_digits
+        JMP escape
+@has_digits:
+        DEY                 ; Re-read delimiter on nextitem
 
-; Copy line 0 ($E000..$E04F) to line 1 ($E050..$E09F) via CPU-side VGA reads
-vga_copy_line0_to_line1:
+        BIT MODE
+        BMI block_xam       ; Bit 7 set: '.' range dump
+        LDA MODE
+        BNE do_store        ; Bit 0 set: ':' store byte
+
+; --- Single-byte examine (XAM) ---
+        LDA L
+        STA STL
+        STA XAML
+        LDA H
+        STA STH
+        STA XAMH
+
+        JSR print_addr
+        LDA #' '
+        JSR uart_putc
+        LDA (XAML)
+        JSR print_hex
+        JMP nextitem
+
+; --- Store byte (STOR) ---
+do_store:
+        LDA L
+        STA (STL)
+        INC STL
+        BNE @no_carry
+        INC STH
+@no_carry:
+        JMP nextitem
+
+; --- Block examine (XAM+1 .. H:L) ---
+block_xam:
+        ; Stop when XAM >= H:L (unsigned 16-bit)
+        LDA XAMH
+        CMP H
+        BCC @step           ; XAMH < H
+        BNE @done           ; XAMH > H
+        LDA XAML
+        CMP L
+        BCS @done           ; XAML >= L
+
+@step:
+        INC XAML
+        BNE @no_wrap
+        INC XAMH
+@no_wrap:
+        LDA XAML
+        AND #$07            ; New line every 8 bytes
+        BNE @same_line
+        JSR print_crlf
+        JSR print_addr
+@same_line:
+        LDA #' '
+        JSR uart_putc
+        LDA (XAML)
+        JSR print_hex
+        BRA block_xam
+
+@done:
+        STZ MODE
+        JMP nextitem
+
+; ============================================================================
+; I/O & Formatting Routines
+; ============================================================================
+print_addr:
+        LDA XAMH
+        JSR print_hex
+        LDA XAML
+        JSR print_hex
+        LDA #':'
+        JMP uart_putc
+
+print_crlf:
+        LDA #$0D
+        JSR uart_putc
+        LDA #$0A
+        JMP uart_putc
+
+print_hex:
         PHA
-        PHX
-        LDX     #$00
-@loop:
-        LDA     VGA_BASE,X
-        STA     VGA_BASE + VGA_COLS,X
-        INX
-        CPX     #VGA_COLS
-        BCC     @loop
-        PLX
+        LSR
+        LSR
+        LSR
+        LSR
+        JSR @nibble
         PLA
-        RTS
-
-; Advance Cylon position with bounce at 0 and 31
-cylon_step:
-        LDA     CYLON_DIR
-        BNE     @move_down
-
-@move_up:
-        LDA     CYLON_POS
-        CMP     #31
-        BCS     @turn_down
-        INC     A
-        STA     CYLON_POS
-        RTS
-
-@turn_down:
-        LDA     #$01
-        STA     CYLON_DIR
-        LDA     #30
-        STA     CYLON_POS
-        RTS
-
-@move_down:
-        LDA     CYLON_POS
-        BEQ     @turn_up
-        DEC     A
-        STA     CYLON_POS
-        RTS
-
-@turn_up:
-        STZ     CYLON_DIR
-        LDA     #$01
-        STA     CYLON_POS
-        RTS
-
-; Build active-low 32-bit mask from CYLON_POS (0..31) and push to GPIO_DATA0..3
-write_cylon_gpio:
-        PHA
-        PHX
-
-        LDA     #$FF
-        STA     LED_B0
-        STA     LED_B1
-        STA     LED_B2
-        STA     LED_B3
-
-        LDA     CYLON_POS
-        AND     #$07
-        TAX
-        LDA     bit_clear_lut,X
-
-        LDX     CYLON_POS
-        CPX     #8
-        BCC     @bank0
-        CPX     #16
-        BCC     @bank1
-        CPX     #24
-        BCC     @bank2
-
-@bank3:
-        STA     LED_B3
-        BRA     @flush
-
-@bank2:
-        STA     LED_B2
-        BRA     @flush
-
-@bank1:
-        STA     LED_B1
-        BRA     @flush
-
-@bank0:
-        STA     LED_B0
-
-@flush:
-        LDA     LED_B0
-        STA     GPIO_DATA0
-        LDA     LED_B1
-        STA     GPIO_DATA1
-        LDA     LED_B2
-        STA     GPIO_DATA2
-        LDA     LED_B3
-        STA     GPIO_DATA3
-
-        PLX
-        PLA
-        RTS
-
-; IRQ handler: service UART RX and/or Timer independently, W1C only handled bits
-irq_handler:
-        PHA
-        PHX
-        PHY
-
-        LDA     INT_PENDING
-        STA     IRQ_SNAP
-
-        ; 1) UART RX IRQ: pop byte, echo (byte + 1), W1C bit 0
-        LDA     IRQ_SNAP
-        AND     #IRQ_UART_RX
-        BEQ     @check_timer
-
-        LDA     UART_DATA
+        AND #$0F
+@nibble:
         CLC
-        ADC     #$01
-        JSR     uart_putc
+        ADC #'0'
+        CMP #'9'+1
+        BCC @emit
+        ADC #$06
+@emit:
+        JMP uart_putc
 
-        LDA     #IRQ_UART_RX
-        STA     INT_PENDING
+; Blocking UART TX (bit 6 = TX FIFO full)
+uart_putc:
+        BIT UART_STATUS
+        BVS uart_putc
+        STA UART_DATA
+        RTS
 
-@check_timer:
-        ; 2) Timer IRQ: W1C bit 1, divide by CYLON_TICKS, flag main loop
-        LDA     IRQ_SNAP
-        AND     #IRQ_TIMER
-        BEQ     @done_irq
+; Blocking UART RX (bit 0 = RX ready)
+uart_getc:
+        LDA UART_STATUS
+        AND #$01
+        BEQ uart_getc
+        LDA UART_DATA
+        RTS
 
-        LDA     #IRQ_TIMER
-        STA     INT_PENDING
-
-        DEC     TIMER_DIV_CNT
-        BNE     @done_irq
-        LDA     #CYLON_TICKS
-        STA     TIMER_DIV_CNT
-        LDA     #$01
-        STA     CYLON_STEP_DUE
-
-@done_irq:
-        PLY
-        PLX
-        PLA
+; Minimal IRQ/NMI stub
+irq_handler:
+nmi_handler:
         RTI
 
-; Wait for TX FIFO not full (bit 6 / V flag = uart_tx_fifo_full)
-uart_putc:
-        PHA
-@wait_tx:
-        BIT     UART_STATUS
-        BVS     @wait_tx
-        PLA
-        STA     UART_DATA
-        RTS
+banner_msg:
+        .byte $0D, $0A, "TIMMY65 WOZMON", $0D, $0A, $00
 
-bit_clear_lut:
-        .byte   $FE, $FD, $FB, $F7, $EF, $DF, $BF, $7F
-
-vga_msg:
-        .byte   "Hello, world!", $00
-
-msg:
-        .byte   "Hello, world!", $0D, $0A, $00
-
-.segment "VECTORS"          ; $FFFA-$FFFF
-        .word   reset           ; NMI
-        .word   reset           ; RESET
-        .word   irq_handler     ; IRQ/BRK
+; ============================================================================
+; 65C02 Hardware Vectors ($FFFA-$FFFF)
+; ============================================================================
+.segment "VECTORS"
+        .word nmi_handler   ; $FFFA NMI
+        .word reset         ; $FFFC RESET
+        .word irq_handler   ; $FFFE IRQ/BRK
