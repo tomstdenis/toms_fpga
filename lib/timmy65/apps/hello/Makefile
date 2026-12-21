@@ -6,11 +6,11 @@ CA65    := ca65
 CPU     := 65c02
 CFG     := ../timmy65.cfg
 
-CFLAGS  := -t none --cpu $(CPU) -O
+CFLAGS  := -t none --cpu $(CPU) -O -I../inc/
 ASFLAGS := -t none --cpu $(CPU)
 LDFLAGS := -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
 
-OBJS    := ../lib/timmy65.a main.o
+OBJS    := main.o ../lib/timmy65.a
 
 .PHONY: all woz clean
 
