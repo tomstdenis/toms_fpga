@@ -8,6 +8,16 @@
 #define QPI_SIO_MASK  0xF0u
 #define QPI_CTRL_MASK (QPI_SCK_BIT | QPI_CS_BIT)
 
+/* Common QPI SRAM commands  */
+#define QPI_CMD_WRITE   0x02u
+#define QPI_CMD_READ    0x03u
+#define QPI_CMD_EQIO    0x38u
+#define QPI_CMD_RSTEN   0x66u
+#define QPI_CMD_RST     0x99u
+
+// enter quad IO mode from SPI mode.
+void qpi_enter_qio(uint8_t bank);
+
 void qpi_init(uint8_t bank);
 void qpi_cs_low(uint8_t bank);
 void qpi_cs_high(uint8_t bank);

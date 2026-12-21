@@ -14,7 +14,7 @@ OBJS    := crt0.o console.o qpi.o
 
 all: $(LIB)
 
-$(LIB): $(OBJS)
+$(LIB): $(OBJS) ../inc/*.h
 	rm -f $@
 	$(AR) a $@ $(OBJS)
 

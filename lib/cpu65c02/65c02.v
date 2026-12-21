@@ -140,6 +140,10 @@ module cpu_65c02(
 
         // SBC
         alu_sbc_flags = cpu_SR;
+        borrow_in     = 0;
+        borrow_out    = 0;
+        bcd_hi        = 0;
+        bcd_lo        = 0;
         if (cpu_SR[FLAGS_D]) begin
             // 65C02 decimal SBC: borrow is ~C (1 = borrow, 0 = no borrow)
             borrow_in = ~cpu_SR[FLAGS_C];
