@@ -3,6 +3,7 @@
 
 module cpu_65c02(
     input wire clk,
+    output reg phase,
 
     // Interrupts
     input wire rst_n,               // reset   
@@ -280,6 +281,7 @@ module cpu_65c02(
             bbr_tmp         <= 0;
             addr_type       <= 0;
             branch_taken    <= 1'b0;
+            phase           <= 1'b1;
         end else if (irq_cycle > 0 || (bus_cycle == 0 && (~irq_n & ~cpu_SR[FLAGS_I]))) begin
             // we're in the middle of fetching an IRQ vector
             irq_cycle <= irq_cycle + 1'b1;

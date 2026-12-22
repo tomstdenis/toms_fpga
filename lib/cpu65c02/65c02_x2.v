@@ -2,11 +2,39 @@
 // to benefit from a ROM table that reduces the
 // area of the original design (at least in theory)
 
+/*
+Original x2 (with phase but no refactoring):
+        +----------Count including submodules.
+        | 
+     6441 wires
+    11612 wire bits
+     6441 public wires
+    11612 public wire bits
+       10 ports
+       39 port bits
+        - memories
+        - memory bits
+        - processes
+        - cells
+     8054 submodules
+      145   CCU2C
+      668   L6MUX21
+     5455   LUT4
+     1659   PFUMX
+      127   TRELLIS_FF
+
+This module now:
+*/
+
 `default_nettype none
 `timescale 1ns/1ps
 
 module cpu_65c02(
     input wire clk,
+
+    output reg phase,               // used to determine which phase we're in the
+                                    // 65C02 FSM advances on odd phase, even
+                                    // phases in bus_cycle==0 are used to latch the opcode
 
     // Interrupts
     input wire rst_n,               // reset   
@@ -20,10 +48,6 @@ module cpu_65c02(
     output reg        bus_wr_en,    // write enable
     output reg        bus_oe        // output (read) enable
 );
-
-    reg phase;                      // used to determine which phase we're in the
-                                    // 65C02 FSM advances on odd phase, even
-                                    // phases in bus_cycle==0 are used to latch the opcode
 
     // ISA state
     reg [7:0]  cpu_A;               // accumulator
@@ -102,7 +126,8 @@ module cpu_65c02(
     reg [7:0]  decoder_addr;
     reg [31:0] decoder_vector;
 
-//`include "cpu65c02/65c02_x2_rom.vh"
+`include "cpu65c02/65c02_x2_rom.vh"
+`include "cpu65c02/65c02_x2_bits.vh"
 
     always @(posedge clk) begin
         decoder_addr <= opcode_ea;
@@ -110,8 +135,6 @@ module cpu_65c02(
     always @(*) begin
         decoder_vector = decoder_rom[decoder_addr];
     end
-
-//`include "cpu65c02/65c02_x2_bits.vh"
 
 
     // **** ALU *****
@@ -285,6 +308,7 @@ module cpu_65c02(
             branch_taken <= 1'b0;             // reset branch taken flag
         end
 
+
         if (phase) begin                      // only advance the FSM in cycles x.1
             bus_cycle <= bus_cycle + 1'b1;
             bus_wr_en <= 1'b0;
@@ -337,28 +361,47 @@ module cpu_65c02(
                 endcase
             end else begin
                 // main core execution
+
+                // parallel states
+                // RHS
+                if (decoder_vector[`DECODER_RHS_ZP_IND]) rhs_zp_ind();
+                if (decoder_vector[`DECODER_RHS_IMM])    rhs_imm();
+                if (decoder_vector[`DECODER_RHS_ZP])     rhs_zp();
+                if (decoder_vector[`DECODER_RHS_ZPX])    rhs_zpx();
+                if (decoder_vector[`DECODER_RHS_ABS16])  rhs_abs16();
+                if (decoder_vector[`DECODER_RHS_ABSX])   rhs_absx(1);
+                if (decoder_vector[`DECODER_RHS_ABSY])   rhs_absy(1);
+                if (decoder_vector[`DECODER_RHS_INDX])   rhs_indx();
+                if (decoder_vector[`DECODER_RHS_INDY])   rhs_indy();
+
+                // RETIREs
+                if (decoder_vector[`DECODER_RETIRE_ADC]) retire_adc();
+                if (decoder_vector[`DECODER_RETIRE_AND]) retire_and();
+                if (decoder_vector[`DECODER_RETIRE_EOR]) retire_eor();
+                if (decoder_vector[`DECODER_RETIRE_OR])  retire_or();
+
                 case (opcode_ea)
                 // **** ADC opcodes ****
-                    8'h72: begin rhs_zp_ind(); retire_adc(); end // ADC ($zp)
-                    8'h69: begin rhs_imm();    retire_adc(); end // ADC #imm
-                    8'h65: begin rhs_zp();     retire_adc(); end // ADC $zp
-                    8'h75: begin rhs_zpx();    retire_adc(); end // ADC zp,X
-                    8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
-                    8'h7D: begin rhs_absx(1);  retire_adc(); end // ADC $oper,X
-                    8'h79: begin rhs_absy(1);  retire_adc(); end // ADC $oper,Y
-                    8'h61: begin rhs_indx();   retire_adc(); end // ADC ($oper,X)
-                    8'h71: begin rhs_indy();   retire_adc(); end // ADC ($oper),Y
+//                    8'h72: begin rhs_zp_ind(); retire_adc(); end // ADC ($zp)
+//                    8'h69: begin rhs_imm();    retire_adc(); end // ADC #imm
+//                    8'h65: begin rhs_zp();     retire_adc(); end // ADC $zp
+//                    8'h75: begin rhs_zpx();    retire_adc(); end // ADC zp,X
+//                    8'h6D: begin rhs_abs16();  retire_adc(); end // ADC $oper
+//                    8'h7D: begin rhs_absx(1);  retire_adc(); end // ADC $oper,X
+//                    8'h79: begin rhs_absy(1);  retire_adc(); end // ADC $oper,Y
+//                    8'h61: begin rhs_indx();   retire_adc(); end // ADC ($oper,X)
+//                    8'h71: begin rhs_indy();   retire_adc(); end // ADC ($oper),Y
 
                 // **** AND opcodes ****
-                    8'h32: begin rhs_zp_ind(); retire_and(); end // AND ($zp)
-                    8'h29: begin rhs_imm();    retire_and(); end // AND #imm
-                    8'h25: begin rhs_zp();     retire_and(); end // AND $zp
-                    8'h35: begin rhs_zpx();    retire_and(); end // AND zp,X
-                    8'h2D: begin rhs_abs16();  retire_and(); end // AND $oper
-                    8'h3D: begin rhs_absx(1);  retire_and(); end // AND $oper,X
-                    8'h39: begin rhs_absy(1);  retire_and(); end // AND $oper,Y
-                    8'h21: begin rhs_indx();   retire_and(); end // AND ($oper,X)
-                    8'h31: begin rhs_indy();   retire_and(); end // AND ($oper),Y
+//                    8'h32: begin rhs_zp_ind(); retire_and(); end // AND ($zp)
+//                    8'h29: begin rhs_imm();    retire_and(); end // AND #imm
+//                    8'h25: begin rhs_zp();     retire_and(); end // AND $zp
+//                    8'h35: begin rhs_zpx();    retire_and(); end // AND zp,X
+//                    8'h2D: begin rhs_abs16();  retire_and(); end // AND $oper
+//                    8'h3D: begin rhs_absx(1);  retire_and(); end // AND $oper,X
+//                    8'h39: begin rhs_absy(1);  retire_and(); end // AND $oper,Y
+//                    8'h21: begin rhs_indx();   retire_and(); end // AND ($oper,X)
+//                    8'h31: begin rhs_indy();   retire_and(); end // AND ($oper),Y
 
                 // **** ASL opcodes ****
                     8'h0A: begin rhs_done <= 1'b1; retire_asl(); end // ASL A
@@ -503,15 +546,15 @@ module cpu_65c02(
                     8'hFE: begin rhs_absx(1); retire_incdec_rmw(1, 8'h01); end // INC $oper,X
 
                 // *** EOR ***
-                    8'h52: begin rhs_zp_ind(); retire_eor(); end // EOR ($zp)
-                    8'h49: begin rhs_imm();    retire_eor(); end // EOR #oper
-                    8'h45: begin rhs_zp();     retire_eor(); end // EOR $zp
-                    8'h55: begin rhs_zpx();    retire_eor(); end // EOR $zp,X
-                    8'h4D: begin rhs_abs16();  retire_eor(); end // EOR $oper
-                    8'h5D: begin rhs_absx(1);  retire_eor(); end // EOR $oper,X
-                    8'h59: begin rhs_absy(1);  retire_eor(); end // EOR $oper,Y
-                    8'h41: begin rhs_indx();   retire_eor(); end // EOR ($oper,X)
-                    8'h51: begin rhs_indy();   retire_eor(); end // EOR ($oper),Y
+//                    8'h52: begin rhs_zp_ind(); retire_eor(); end // EOR ($zp)
+//                    8'h49: begin rhs_imm();    retire_eor(); end // EOR #oper
+//                    8'h45: begin rhs_zp();     retire_eor(); end // EOR $zp
+//                    8'h55: begin rhs_zpx();    retire_eor(); end // EOR $zp,X
+//                    8'h4D: begin rhs_abs16();  retire_eor(); end // EOR $oper
+//                    8'h5D: begin rhs_absx(1);  retire_eor(); end // EOR $oper,X
+//                    8'h59: begin rhs_absy(1);  retire_eor(); end // EOR $oper,Y
+//                    8'h41: begin rhs_indx();   retire_eor(); end // EOR ($oper,X)
+//                    8'h51: begin rhs_indy();   retire_eor(); end // EOR ($oper),Y
 
                 // *** JUMPS ***
                     8'h7C: begin // JMP (abs,X)
@@ -558,15 +601,15 @@ module cpu_65c02(
                     8'hBC: begin rhs_absx(1);  retire_load(2); end // LDY $oper,X
 
                 // *** OR ***
-                    8'h12: begin rhs_zp_ind(); retire_or(); end // ORA ($zp)
-                    8'h09: begin rhs_imm();    retire_or(); end // ORA #oper
-                    8'h05: begin rhs_zp();     retire_or(); end // ORA $zp
-                    8'h15: begin rhs_zpx();    retire_or(); end // ORA $zp,X
-                    8'h0D: begin rhs_abs16();  retire_or(); end // ORA $oper
-                    8'h1D: begin rhs_absx(1);  retire_or(); end // ORA $oper,X
-                    8'h19: begin rhs_absy(1);  retire_or(); end // ORA $oper,Y
-                    8'h01: begin rhs_indx();   retire_or(); end // ORA ($oper,X)
-                    8'h11: begin rhs_indy();   retire_or(); end // ORA ($oper),Y
+//                    8'h12: begin rhs_zp_ind(); retire_or(); end // ORA ($zp)
+//                    8'h09: begin rhs_imm();    retire_or(); end // ORA #oper
+//                    8'h05: begin rhs_zp();     retire_or(); end // ORA $zp
+//                    8'h15: begin rhs_zpx();    retire_or(); end // ORA $zp,X
+//                    8'h0D: begin rhs_abs16();  retire_or(); end // ORA $oper
+//                    8'h1D: begin rhs_absx(1);  retire_or(); end // ORA $oper,X
+//                    8'h19: begin rhs_absy(1);  retire_or(); end // ORA $oper,Y
+//                    8'h01: begin rhs_indx();   retire_or(); end // ORA ($oper,X)
+//                    8'h11: begin rhs_indy();   retire_or(); end // ORA ($oper),Y
 
                 // *** LSR ***
                     8'h4A: begin rhs_done <= 1'b1; retire_lsr(); end // LSR A
@@ -667,7 +710,9 @@ module cpu_65c02(
                     8'h04: begin rhs_zp();    retire_tsb(); end // TSB zp
 
                     default: begin
-                        fetch_next();                // default is just jump to the next byte
+                        if (decoder_vector == 32'h0000_0000) begin
+                            fetch_next();                // default is just jump to the next byte
+                        end
                     end
                 endcase
             end          
