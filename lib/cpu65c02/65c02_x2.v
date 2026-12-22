@@ -101,6 +101,7 @@ module cpu_65c02(
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
     reg [7:0]  rmb_tmp;
+    reg [7:0]  incdec_tmp;
     reg        branch_taken;
 
     // flags
@@ -515,41 +516,47 @@ module cpu_65c02(
 //                    8'hC4: begin rhs_zp();     retire_cmp(cpu_Y); end // CPY $zp
 //                    8'hCC: begin rhs_abs16();  retire_cmp(cpu_Y); end // CPY $oper
 
-                // DEC/INCs (I haven't tesed anything beyond this point!!!)
+                // DEC/INCs
                     8'h3A: begin // DEC A
+                            incdec_tmp <= cpu_A - 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_A <= cpu_A - 1'b1;
-                            retire_incdec(cpu_A - 1'b1);
+                            cpu_A      <= incdec_tmp;
+                            retire_incdec();
                         end
                     end
                     8'hCA: begin // DEX
+                        incdec_tmp <= cpu_X - 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_X <= cpu_X - 1'b1;
-                            retire_incdec(cpu_X - 1'b1);
+                            cpu_X      <= incdec_tmp;
+                            retire_incdec();
                         end
                     end
                     8'h88: begin // DEY
+                        incdec_tmp <= cpu_Y - 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_Y <= cpu_Y - 1'b1;
-                            retire_incdec(cpu_Y - 1'b1);
+                            cpu_Y      <= incdec_tmp;
+                            retire_incdec();
                         end
                     end
                     8'h1A: begin // INC A
+                        incdec_tmp <= cpu_A + 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_A <= cpu_A + 1'b1;
-                            retire_incdec(cpu_A + 1'b1);
+                            cpu_A      <= incdec_tmp;
+                            retire_incdec();
                         end
                     end
                     8'hE8: begin // INX
+                        incdec_tmp <= cpu_X + 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_X <= cpu_X + 1'b1;
-                            retire_incdec(cpu_X + 1'b1);
+                            cpu_X      <= incdec_tmp;
+                            retire_incdec();
                         end
                     end
                     8'hC8: begin // INY
+                        incdec_tmp <= cpu_Y + 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_Y <= cpu_Y + 1'b1;
-                            retire_incdec(cpu_Y + 1'b1);
+                            cpu_Y      <= incdec_tmp;
+                            retire_incdec();
                         end
                     end
 //                    8'hC6: begin rhs_zp();    retire_incdec_rmw(0, 8'hFF); end // DEC $zp

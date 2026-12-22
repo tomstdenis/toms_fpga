@@ -152,11 +152,10 @@
 
     // retire reg based INC/DEC
     task retire_incdec;
-    input [7:0] val;
     begin
         fetch_next();
-        cpu_SR[FLAGS_Z] <= (val == 0) ? 1'b1 : 1'b0;
-        cpu_SR[FLAGS_N] <= val[7];
+        cpu_SR[FLAGS_Z] <= (incdec_tmp == 0) ? 1'b1 : 1'b0;
+        cpu_SR[FLAGS_N] <= incdec_tmp[7];
     end
     endtask
 
