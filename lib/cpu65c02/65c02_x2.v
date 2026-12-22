@@ -394,6 +394,7 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RETIRE_RMBSMB])  retire_rmbsmb();
                 if (decoder_vector[`DECODER_RETIRE_SBC])     retire_sbc();
                 if (decoder_vector[`DECODER_RETIRE_STORE])   retire_store(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_TRBTSB])  retire_trbtsb(decoder_op3);
 
                 case (opcode_ea)
                 // **** ADC opcodes ****
@@ -573,10 +574,12 @@ module cpu_65c02(
 
                 // *** JUMPS ***
                     8'h7C: begin // JMP (abs,X)
-                        rhs_absx(1); retire_indirect_jmp();
+//                        rhs_absx(1);
+                        retire_indirect_jmp();
                     end
                     8'h6C: begin // JMP ($oper)
-                        rhs_abs16(); retire_indirect_jmp();
+                        //rhs_abs16();
+                        retire_indirect_jmp();
                     end
                     8'h4C: begin // JMP abs16
                         rhs_jmp16();
@@ -719,10 +722,10 @@ module cpu_65c02(
 //                    8'h87, 8'h97, 8'hA7, 8'hB7, 8'hC7, 8'hD7, 8'hE7, 8'hF7: begin retire_rmbsmb(); end
 
                 // *** TRB/TSB ***
-                    8'h1C: begin rhs_abs16(); retire_trb(); end // TRB abs
-                    8'h14: begin rhs_zp();    retire_trb(); end // TRB zp
-                    8'h0C: begin rhs_abs16(); retire_tsb(); end // TSB abs
-                    8'h04: begin rhs_zp();    retire_tsb(); end // TSB zp
+//                    8'h1C: begin rhs_abs16(); retire_trb(); end // TRB abs
+//                    8'h14: begin rhs_zp();    retire_trb(); end // TRB zp
+//                    8'h0C: begin rhs_abs16(); retire_tsb(); end // TSB abs
+//                    8'h04: begin rhs_zp();    retire_tsb(); end // TSB zp
 
                     default: begin
                         if (decoder_vector == 32'h0000_0000) begin

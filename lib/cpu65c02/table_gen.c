@@ -35,6 +35,7 @@ enum {
   RETIRE_ROR,
   RETIRE_SBC,
   RETIRE_STORE,
+  RETIRE_TRBTSB,
 
   TOP_BIT
 };
@@ -70,6 +71,7 @@ const char *bitnames[] = {
     "RETIRE_ROR",
     "RETIRE_SBC",
     "RETIRE_STORE",
+    "RETIRE_TRBTSB",
 // END
     NULL
 };
@@ -98,6 +100,11 @@ struct {
     { 0x39, RHS_ABSY,   RETIRE_AND, 0 }, // AND $oper,Y
     { 0x21, RHS_INDX,   RETIRE_AND, 0 }, // AND ($oper,X)
     { 0x31, RHS_INDY,   RETIRE_AND, 0 }, // AND ($oper),Y
+
+    { 0x06, RHS_ZP,     RETIRE_ASL_RMW, 0 }, // ASL $zp
+    { 0x16, RHS_ZPX,    RETIRE_ASL_RMW, 0 }, // ASL zp,x
+    { 0x0E, RHS_ABS16,  RETIRE_ASL_RMW, 0 }, // ASL $oper
+    { 0x1E, RHS_ABSX,   RETIRE_ASL_RMW, 1 }, // ASL $oper,X
 
     { 0x0F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
     { 0x1F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
@@ -262,12 +269,17 @@ struct {
     { 0x64, RHS_ZP,     RETIRE_STORE, 4+3 }, // STZ $zp
     { 0x74, RHS_ZPX,    RETIRE_STORE, 4+3 }, // STZ zp,x
     { 0x9C, RHS_ABS16,  RETIRE_STORE, 4+3 }, // STZ $oper
-    { 0x9E, RHS_ABSX,   RETIRE_STORE, 3 }, // STZ $oper,X
+    { 0x9E, RHS_ABSX,   RETIRE_STORE, 3 },   // STZ $oper,X
 
-    { 0x06, RHS_ZP,     RETIRE_ASL_RMW, 0 }, // ASL $zp
-    { 0x16, RHS_ZPX,    RETIRE_ASL_RMW, 0 }, // ASL zp,x
-    { 0x0E, RHS_ABS16,  RETIRE_ASL_RMW, 0 }, // ASL $oper
-    { 0x1E, RHS_ABSX,   RETIRE_ASL_RMW, 1 }, // ASL $oper,X
+    { 0x1C, RHS_ABS16,  RETIRE_TRBTSB, 1 }, // TRB $oper
+    { 0x14, RHS_ZP,     RETIRE_TRBTSB, 1 }, // TRB $zp
+    { 0x0C, RHS_ABS16,  RETIRE_TRBTSB, 0 }, // TSB $oper
+    { 0x04, RHS_ZP,     RETIRE_TRBTSB, 0 }, // TSB $zp
+
+// opcodes using RHS_ macros
+    { 0x7C, RHS_ABSX,               0, 0 }, // JMP (abs,X)
+    { 0x6C, RHS_ABS16,              0, 0 }, // JMP ($oper)
+
 };
 
 int main(void)
