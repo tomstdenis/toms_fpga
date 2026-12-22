@@ -691,10 +691,14 @@ module cpu_65c02(
             bus_addr        <= 16'hFFFC;          // start bus read of first byte
             bus_oe          <= 1'b1;
             bus_wr_en       <= 1'b0;
+            bus_din         <= 8'h00;
             phase           <= 1'b1;
             irq_cycle       <= 0;
             rmw_cycle       <= 0;
             decoder_addr    <= 8'h00;
+            bbr_tmp         <= 8'h00;
+            addr_type       <= 0;
+            branch_taken    <= 0;
         end
     end
 

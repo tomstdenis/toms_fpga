@@ -264,6 +264,7 @@ module cpu_65c02(
             opcode_l        <= 8'h4C;             // JMP abs16
             addr_done       <= 1'b0;
             rhs_done        <= 1'b0;
+            opcode_addr     <= 16'h0000;
             cpu_SP          <= 8'hFF;             // SP == FF
             cpu_X           <= 8'h00;             // X = 0
             cpu_Y           <= 8'h00;             // Y = 0
@@ -275,6 +276,10 @@ module cpu_65c02(
             bus_cycle       <= 1;                 // start on cycle 1 of the JMP
             bus_addr        <= 16'hFFFC;          // start bus read of first byte
             bus_oe          <= 1'b1;
+            bus_din         <= 8'h00;
+            bbr_tmp         <= 0;
+            addr_type       <= 0;
+            branch_taken    <= 1'b0;
         end else if (irq_cycle > 0 || (bus_cycle == 0 && (~irq_n & ~cpu_SR[FLAGS_I]))) begin
             // we're in the middle of fetching an IRQ vector
             irq_cycle <= irq_cycle + 1'b1;
