@@ -97,6 +97,23 @@ module cpu_65c02(
         end
     end
 
+    // decoder vector
+    reg [31:0] decoder_rom[0:255];
+    reg [7:0]  decoder_addr;
+    reg [31:0] decoder_vector;
+
+//`include "cpu65c02/65c02_x2_rom.vh"
+
+    always @(posedge clk) begin
+        decoder_addr <= opcode_ea;
+    end
+    always @(*) begin
+        decoder_vector = decoder_rom[decoder_addr];
+    end
+
+//`include "cpu65c02/65c02_x2_bits.vh"
+
+
     // **** ALU *****
     always @(*) begin
         // effaddr
@@ -673,8 +690,11 @@ module cpu_65c02(
             bus_cycle       <= 1;                 // start on cycle 1 of the JMP
             bus_addr        <= 16'hFFFC;          // start bus read of first byte
             bus_oe          <= 1'b1;
+            bus_wr_en       <= 1'b0;
             phase           <= 1'b1;
             irq_cycle       <= 0;
+            rmw_cycle       <= 0;
+            decoder_addr    <= 8'h00;
         end
     end
 
