@@ -25,6 +25,7 @@ enum {
   RETIRE_BIT,
   RETIRE_BRANCH,
   RETIRE_CMP,
+  RETIRE_INCDEC,
   RETIRE_EOR,
   RETIRE_LOAD,
   RETIRE_LSR,
@@ -59,6 +60,7 @@ const char *bitnames[] = {
     "RETIRE_BIT",
     "RETIRE_BRANCH",
     "RETIRE_CMP",
+    "RETIRE_INCDEC",
     "RETIRE_EOR",
     "RETIRE_LOAD",
     "RETIRE_LSR",
@@ -145,6 +147,16 @@ struct {
     { 0xC0, RHS_IMM,    RETIRE_CMP, 2 }, // CPY #imm
     { 0xC4, RHS_ZP,     RETIRE_CMP, 2 }, // CPY $zp
     { 0xCC, RHS_ABS16,  RETIRE_CMP, 2 }, // CPY $oper
+
+    { 0xC6, RHS_ZP,     RETIRE_INCDEC, 1 }, // DEC $zp
+    { 0xD6, RHS_ZPX,    RETIRE_INCDEC, 1 }, // DEC zp,y
+    { 0xCE, RHS_ABS16,  RETIRE_INCDEC, 1 }, // DEC $oper
+    { 0xDE, RHS_ABSX,   RETIRE_INCDEC, 2+1 }, // DEC $oper,X
+
+    { 0xE6, RHS_ZP,     RETIRE_INCDEC, 0 }, // INC $zp
+    { 0xF6, RHS_ZPX,    RETIRE_INCDEC, 0 }, // INC zp,y
+    { 0xEE, RHS_ABS16,  RETIRE_INCDEC, 0 }, // INC $oper
+    { 0xFE, RHS_ABSX,   RETIRE_INCDEC, 2 }, // INC $oper,X
 
     { 0x52, RHS_ZP_IND, RETIRE_EOR, 0 }, // EOR ($zp)
     { 0x49, RHS_IMM,    RETIRE_EOR, 0 }, // EOR #imm

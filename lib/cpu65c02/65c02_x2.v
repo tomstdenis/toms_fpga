@@ -383,6 +383,7 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RETIRE_BBRBBS])  retire_bbrbbs();
                 if (decoder_vector[`DECODER_RETIRE_BIT])     retire_bit(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_CMP])     retire_cmp(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_INCDEC])  retire_incdec_rmw(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_BRANCH])  retire_branch();
                 if (decoder_vector[`DECODER_RETIRE_EOR])     retire_eor();
                 if (decoder_vector[`DECODER_RETIRE_LOAD])    retire_load(decoder_op3);
@@ -550,14 +551,14 @@ module cpu_65c02(
                             retire_incdec(cpu_Y + 1'b1);
                         end
                     end
-                    8'hC6: begin rhs_zp();    retire_incdec_rmw(0, 8'hFF); end // DEC $zp
-                    8'hD6: begin rhs_zpx();   retire_incdec_rmw(0, 8'hFF); end // DEC $zp,X
-                    8'hCE: begin rhs_abs16(); retire_incdec_rmw(0, 8'hFF); end // DEC $oper
-                    8'hDE: begin rhs_absx(1); retire_incdec_rmw(1, 8'hFF); end // DEC $oper,X
-                    8'hE6: begin rhs_zp();    retire_incdec_rmw(0, 8'h01); end // INC $zp
-                    8'hF6: begin rhs_zpx();   retire_incdec_rmw(0, 8'h01); end // INC $zp,X
-                    8'hEE: begin rhs_abs16(); retire_incdec_rmw(0, 8'h01); end // INC $oper
-                    8'hFE: begin rhs_absx(1); retire_incdec_rmw(1, 8'h01); end // INC $oper,X
+//                    8'hC6: begin rhs_zp();    retire_incdec_rmw(0, 8'hFF); end // DEC $zp
+//                    8'hD6: begin rhs_zpx();   retire_incdec_rmw(0, 8'hFF); end // DEC $zp,X
+//                    8'hCE: begin rhs_abs16(); retire_incdec_rmw(0, 8'hFF); end // DEC $oper
+//                    8'hDE: begin rhs_absx(1); retire_incdec_rmw(1, 8'hFF); end // DEC $oper,X
+//                    8'hE6: begin rhs_zp();    retire_incdec_rmw(0, 8'h01); end // INC $zp
+//                    8'hF6: begin rhs_zpx();   retire_incdec_rmw(0, 8'h01); end // INC $zp,X
+//                    8'hEE: begin rhs_abs16(); retire_incdec_rmw(0, 8'h01); end // INC $oper
+//                    8'hFE: begin rhs_absx(1); retire_incdec_rmw(1, 8'h01); end // INC $oper,X
 
                 // *** EOR ***
 //                    8'h52: begin rhs_zp_ind(); retire_eor(); end // EOR ($zp)

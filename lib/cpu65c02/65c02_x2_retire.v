@@ -162,14 +162,13 @@
 
     // retire rmw based INC/DEC
     task retire_incdec_rmw;
-    input delay;
-    input [7:0] delta;
+    input [2:0] op3;
     begin
         if (rhs_done) begin
             rmw_cycle <= rmw_cycle + 1'b1;
             if (rmw_cycle == 3) begin
                 fetch_next();
-            end else  if (rmw_cycle == 2 && delay == 0) begin
+            end else  if (rmw_cycle == 2 && ~op3[1]) begin
                 fetch_next();
             end else if (rmw_cycle == 1) begin
                 // update flags 
@@ -179,7 +178,7 @@
             end else if (rmw_cycle == 0) begin
                 // store value
                 bus_addr  <= opcode_addr;
-                bus_din   <= bus_dout + delta;
+                bus_din   <= bus_dout + (op3[0] ? 8'hFF : 8'h01);
             end
         end
     end

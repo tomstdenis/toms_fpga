@@ -49,10 +49,12 @@ module timmy65_soc #(
     reg  [7:0]  cpu_bus_dout;
     wire        cpu_bus_wr_en;
     wire        cpu_bus_oe;
+    wire        cpu_phase;
 
     cpu_65c02 mrpeddle(
         .clk(cpu_clk),
         .rst_n(rst_n),
+        .phase(cpu_phase),
         .nmi_n(cpu_nmi_n),
         .irq_n(cpu_irq_n),
         .bus_addr(cpu_bus_addr), .bus_din(cpu_bus_din),
@@ -268,62 +270,64 @@ module timmy65_soc #(
             int_pending[INT_UART_RX_READY] <= 1'b1;
         end
 
-        // timer counter
-        timer_counter <= timer_counter - 1'b1;
-        if (timer_counter == 0) begin
-            timer_counter          <= timer_reload;
-            int_pending[INT_TIMER] <= 1'b1;
-        end
+        if (cpu_phase) begin
+            // timer counter
+            timer_counter <= timer_counter - 1'b1;
+            if (timer_counter == 0) begin
+                timer_counter          <= timer_reload;
+                int_pending[INT_TIMER] <= 1'b1;
+            end
 
-        // handle MMIO
-        if (bus_mmio_sel) begin
-            if (mmio_addr == MMIO_UART_DATA) begin
-                if (cpu_bus_wr_en) begin
-                    // writing to UART
-                    if (~uart_tx_fifo_full) begin
-                        uart_tx_start   <= 1'b1;
-                        uart_tx_data_in <= cpu_bus_din;
+            // handle MMIO
+            if (bus_mmio_sel) begin
+                if (mmio_addr == MMIO_UART_DATA) begin
+                    if (cpu_bus_wr_en) begin
+                        // writing to UART
+                        if (~uart_tx_fifo_full) begin
+                            uart_tx_start   <= 1'b1;
+                            uart_tx_data_in <= cpu_bus_din;
+                        end
+                    end else if (cpu_bus_oe) begin
+                        if (latched_uart[2]) begin
+                            latched_uart <= 3'b000;
+                        end
                     end
-                end else if (cpu_bus_oe) begin
-                    if (latched_uart[2]) begin
-                        latched_uart <= 3'b000;
+                end else if (mmio_addr == MMIO_UART_STATUS) begin
+                end else if (mmio_addr == MMIO_GPIO_DATA0) begin
+                    if (cpu_bus_wr_en) begin gpio_out[7:0] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_GPIO_DATA1) begin
+                    if (cpu_bus_wr_en) begin gpio_out[15:8] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_GPIO_DATA2) begin
+                    if (cpu_bus_wr_en) begin gpio_out[23:16] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_GPIO_DATA3) begin
+                    if (cpu_bus_wr_en) begin gpio_out[31:24] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_GPIO_DIR0) begin
+                    if (cpu_bus_wr_en) begin gpio_oe[7:0] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_GPIO_DIR1) begin
+                    if (cpu_bus_wr_en) begin gpio_oe[15:8] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_GPIO_DIR2) begin
+                    if (cpu_bus_wr_en) begin gpio_oe[23:16] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_GPIO_DIR3) begin
+                    if (cpu_bus_wr_en) begin gpio_oe[31:24] <= cpu_bus_din; end
+                end else if (mmio_addr == MMIO_INT_ENABLE) begin
+                    if (cpu_bus_wr_en) begin
+                        int_enable  <= cpu_bus_din;
                     end
-                end
-            end else if (mmio_addr == MMIO_UART_STATUS) begin
-            end else if (mmio_addr == MMIO_GPIO_DATA0) begin
-                if (cpu_bus_wr_en) begin gpio_out[7:0] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_GPIO_DATA1) begin
-                if (cpu_bus_wr_en) begin gpio_out[15:8] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_GPIO_DATA2) begin
-                if (cpu_bus_wr_en) begin gpio_out[23:16] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_GPIO_DATA3) begin
-                if (cpu_bus_wr_en) begin gpio_out[31:24] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_GPIO_DIR0) begin
-                if (cpu_bus_wr_en) begin gpio_oe[7:0] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_GPIO_DIR1) begin
-                if (cpu_bus_wr_en) begin gpio_oe[15:8] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_GPIO_DIR2) begin
-                if (cpu_bus_wr_en) begin gpio_oe[23:16] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_GPIO_DIR3) begin
-                if (cpu_bus_wr_en) begin gpio_oe[31:24] <= cpu_bus_din; end
-            end else if (mmio_addr == MMIO_INT_ENABLE) begin
-                if (cpu_bus_wr_en) begin
-                    int_enable  <= cpu_bus_din;
-                end
-            end else if (mmio_addr == MMIO_INT_PENDING) begin
-                if (cpu_bus_wr_en) begin
-                    // W1C
-                    int_pending <= int_pending & ~cpu_bus_din;
-                end
-            end else if (mmio_addr == MMIO_TIMER_LO) begin
-                if (cpu_bus_wr_en) begin
-                    timer_reload[7:0]  <= cpu_bus_din;
-                end
-            end else if (mmio_addr == MMIO_TIMER_HI) begin
-                if (cpu_bus_wr_en) begin
-                    timer_reload[15:8]     <= cpu_bus_din;
-                    timer_counter          <= {cpu_bus_din, timer_reload[7:0]};
-                    int_pending[INT_TIMER] <= 1'b0;
+                end else if (mmio_addr == MMIO_INT_PENDING) begin
+                    if (cpu_bus_wr_en) begin
+                        // W1C
+                        int_pending <= int_pending & ~cpu_bus_din;
+                    end
+                end else if (mmio_addr == MMIO_TIMER_LO) begin
+                    if (cpu_bus_wr_en) begin
+                        timer_reload[7:0]  <= cpu_bus_din;
+                    end
+                end else if (mmio_addr == MMIO_TIMER_HI) begin
+                    if (cpu_bus_wr_en) begin
+                        timer_reload[15:8]     <= cpu_bus_din;
+                        timer_counter          <= {cpu_bus_din, timer_reload[7:0]};
+                        int_pending[INT_TIMER] <= 1'b0;
+                    end
                 end
             end
         end
@@ -343,7 +347,12 @@ module timmy65_soc #(
 
 endmodule
 
-`include "cpu65c02/65c02.v"
+`ifndef CPU65C02_DUALCLOCK    
+    `include "cpu65c02/65c02.v"
+`else
+    `include "cpu65c02/65c02_x2.v"
+`endif
+
 `include "comms/uart/rx_uart.v"
 `include "comms/uart/tx_uart.v"
 `include "comms/uart/uart.v"
