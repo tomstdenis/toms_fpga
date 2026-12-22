@@ -3,6 +3,7 @@
 
 module cpu65c02_tb;
     reg         clk;
+    reg         clk2x;
     reg         rst_n;
     reg         nmi_n;
     reg         irq_n;
@@ -27,7 +28,7 @@ module cpu65c02_tb;
 
     // DUT
     cpu_65c02 dut (
-        .clk       (clk),
+        .clk       (clk2x),
         .rst_n     (rst_n),
         .nmi_n     (nmi_n),
         .irq_n     (irq_n),
@@ -39,10 +40,27 @@ module cpu65c02_tb;
     );
 
     // Clock: 100 ns period (10 MHz)
+`ifndef CPU65C02_DUALCLOCK
     initial begin
+        $display("CLOCK: 1x mode");
         clk = 1'b0;
         forever #50 clk = ~clk;
     end
+    always @(*) begin
+        clk2x = clk;
+    end
+`else
+    // for when the core is double clocked
+    initial begin
+        $display("CLOCK: 2x pumped mode");
+        clk2x = 1'b0;
+        clk   = 1'b1;
+        forever begin
+            #50 clk2x = ~clk2x;
+            if (clk2x) clk = ~clk;
+        end
+    end
+`endif
 
     integer i;
     integer fails;
@@ -159,7 +177,11 @@ module cpu65c02_tb;
     endtask
 
     initial begin
+`ifndef CPU65C02_DUALCLOCK
         $dumpfile("65c02.vcd");
+`else
+        $dumpfile("65c02_x2.vcd");
+`endif        
         $dumpvars(0, cpu65c02_tb);
 
         fails = 0;
@@ -254,4 +276,8 @@ module cpu65c02_tb;
 `include "tests/rmbsmb.v"
 `include "tests/trbtsb.v"
 endmodule
-`include "65c02.v"
+`ifndef CPU65C02_DUALCLOCK    
+    `include "65c02.v"
+`else
+    `include "65c02_x2.v"
+`endif
