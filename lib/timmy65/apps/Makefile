@@ -6,4 +6,5 @@ clean:
 	make -C led_blink clean
 	make -C cylon_leds clean
 	make -C qpi_sram clean
+	make -C breakout clean
 	rm -f *.o
