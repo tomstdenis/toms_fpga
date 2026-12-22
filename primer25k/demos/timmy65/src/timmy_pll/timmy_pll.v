@@ -3,6 +3,7 @@ module TimmyPLL(
     clkin,
     clkout0,
     clkout1,
+    clkout2,
     mdclk
 );
 
@@ -10,6 +11,7 @@ module TimmyPLL(
 input clkin;
 output clkout0;
 output clkout1;
+output clkout2;
 input mdclk;
 wire [7:0] mdrdo;
 wire lock;
@@ -23,6 +25,7 @@ wire pll_rst;
 
     TimmyPLL_MOD u_pll(
         .clkout1(clkout1),
+        .clkout2(clkout2),
         .clkout0(clkout0),
         .lock(pll_lock),
         .mdrdo(wMdQOut),

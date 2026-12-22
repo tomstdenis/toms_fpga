@@ -5,7 +5,6 @@
     <Version>5</Version>
     <Device name="GW5A-25A" pn="GW5A-LV25MG121NC1/I0">gw5a25a-002</Device>
     <FileList>
-        <File path="src/gowin_clkdiv2/timmy_clkdiv.v" type="file.verilog" enable="1"/>
         <File path="src/pll_init.v" type="file.verilog" enable="1"/>
         <File path="src/timmy_pll/timmy_pll.v" type="file.verilog" enable="1"/>
         <File path="src/timmy_pll/timmy_pll_mod.v" type="file.verilog" enable="1"/>

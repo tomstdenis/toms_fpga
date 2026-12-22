@@ -23,20 +23,18 @@ module timmy65
     wire vga_clk;
     wire cpu_clk;
     wire pll_out;
+    wire pll_out2;
 
     TimmyPLL TickTock(
         .clkin(clk),
-        .clkout0(pll_out),
-        .clkout1(vga_clk)
+        .clkout0(pll_out),   // 20MHz
+        .clkout1(vga_clk),   // 25MHz
+        .clkout2(pll_out2)   // 10MHz
     );
 
 `ifndef CPU65C02_DUALCLOCK
-    // divide the clock by two
-    timmy65_clkdiv slowdown(
-        .clkout(cpu_clk),
-        .hclkin(pll_out),
-        .resetn(1'b1) 
-    );
+    // use the pll out2
+    assign cpu_clk = pll_out2;
 `else
     // use the pll out
     assign cpu_clk = pll_out;  
