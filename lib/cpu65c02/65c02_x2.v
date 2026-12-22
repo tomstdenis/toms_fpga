@@ -123,7 +123,6 @@ module cpu_65c02(
 
     // decoder vector
     (* ram_style = "block" *) reg [31:0] decoder_rom[0:255];
-    reg [7:0]  decoder_addr;
     reg [31:0] decoder_vector;
     reg [2:0]  decoder_op3;
 
@@ -759,7 +758,6 @@ module cpu_65c02(
             phase           <= 1'b1;
             irq_cycle       <= 0;
             rmw_cycle       <= 0;
-            decoder_addr    <= 8'h00;
             bbr_tmp         <= 8'h00;
             addr_type       <= 0;
             branch_taken    <= 0;
