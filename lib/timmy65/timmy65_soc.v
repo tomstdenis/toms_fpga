@@ -112,7 +112,11 @@ module timmy65_soc #(
 
     // UART
     localparam
+`ifndef CPU65C02_DUALCLOCK
         BAUD_DIV   = (CPU_FREQ_KHZ * 1000) / UART_BAUD,
+`else
+        BAUD_DIV   = (CPU_FREQ_KHZ * 2000) / UART_BAUD,
+`endif
         BAUD_WIDTH = $clog2(BAUD_DIV);
 
     wire [BAUD_WIDTH-1:0] uart_baud = BAUD_DIV;

@@ -1,0 +1,10 @@
+[General]
+file=timmy_clkdiv
+ipc_version=4
+module=timmy65_clkdiv
+target_device=gw5a25a-002
+type=clock_clkdiv2
+version=1.0
+
+[Config]
+Language=0

@@ -1,5 +1,8 @@
 `default_nettype none
 
+// use double clocked variant?
+`define CPU65C02_DUALCLOCK
+
 module timmy65
 (
     input wire        clk,
@@ -19,12 +22,26 @@ module timmy65
     // PLL to generate CPU and VGA clocks
     wire vga_clk;
     wire cpu_clk;
+    wire pll_out;
 
     TimmyPLL TickTock(
         .clkin(clk),
-        .clkout0(cpu_clk),
+        .clkout0(pll_out),
         .clkout1(vga_clk)
     );
+
+`ifndef CPU65C02_DUALCLOCK
+    // divide the clock by two
+    timmy65_clkdiv slowdown(
+        .clkout(cpu_clk),
+        .hclkin(pll_out),
+        .resetn(1'b1) 
+    );
+`else
+    // use the pll out
+    assign cpu_clk = pll_out;  
+`endif
+
 
     reg [3:0] rst = 4'b0000;
     wire rst_n = rst[3];
