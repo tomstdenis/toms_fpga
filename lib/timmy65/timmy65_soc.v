@@ -27,8 +27,8 @@ module timmy65_soc #(
     output reg       o_vga_v_pulse,               // VGA vertical blank pulse
     output reg       o_vga_h_pulse,               // VGA horizontal blank pulse
     output reg       o_vga_h_blank,               // in hblank region
-    output reg       o_vga_v_blank                // in vblank region
-
+    output reg       o_vga_v_blank,               // in vblank region
+    output reg       o_vga_active                 // in visible range, useful for DVI's "data enable" strobe
 );
     // memory regions
     localparam
@@ -154,39 +154,28 @@ module timmy65_soc #(
         vga_ram_out   = vga_ram[cpu_bus_addr[11:0]];
     end
 
-    wire [11:0] vga_rd_addr;
-    reg [7:0]   vga_rd_data;
-    wire        vga_h_sync;
-    wire        vga_h_blank;
-    wire        vga_v_sync;
-    wire        vga_v_blank;
-    wire        vga_active_video;
-    wire [3:0]  vga_r;
-    wire [3:0]  vga_g;
-    wire [3:0]  vga_b;
+    wire [11:0] text_vga_rd_addr;
+    reg [7:0]   text_vga_rd_data;
+    wire        text_vga_h_sync;
+    wire        text_vga_h_blank;
+    wire        text_vga_v_sync;
+    wire        text_vga_v_blank;
+    wire        text_vga_active_video;
+    wire [3:0]  text_vga_r;
+    wire [3:0]  text_vga_g;
+    wire [3:0]  text_vga_b;
 
     always @(posedge vga_clk) begin
-        vga_rd_data  <= vga_ram[vga_rd_addr];
-    end
-
-    // latch VGA signals
-    always @(posedge vga_clk) begin
-        o_vga_h_pulse <= vga_h_sync;
-        o_vga_h_blank <= vga_h_blank;
-        o_vga_v_pulse <= vga_v_sync;
-        o_vga_v_blank <= vga_v_blank;
-        o_vga_r       <= vga_r;
-        o_vga_g       <= vga_g;
-        o_vga_b       <= vga_b;
+        text_vga_rd_data  <= vga_ram[text_vga_rd_addr];
     end
 
     textmode text(
         .clk(vga_clk), .rst_n(vrst_n),
         .x_dbl(1'b0), .y_dbl(1'b0),
-        .rd_data(vga_rd_data), .rd_addr(vga_rd_addr),
-        .h_sync(vga_h_sync), .h_blank(vga_h_blank),
-        .v_sync(vga_v_sync), .v_blank(vga_v_blank),
-        .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b)
+        .rd_data(text_vga_rd_data), .rd_addr(text_vga_rd_addr),
+        .h_sync(text_vga_h_sync), .h_blank(text_vga_h_blank),
+        .v_sync(text_vga_v_sync), .v_blank(text_vga_v_blank),
+        .vga_r(text_vga_r), .vga_g(text_vga_g), .vga_b(text_vga_b)
     );
 
     // Timer
@@ -222,6 +211,19 @@ module timmy65_soc #(
     always @(*) begin
         mmio_addr = cpu_bus_addr[10:0];
     end
+
+    // latch VGA signals (TODO: mux with tilemode engine later)
+    always @(posedge vga_clk) begin
+        o_vga_active  <= text_vga_active_video;
+        o_vga_h_pulse <= text_vga_h_sync;
+        o_vga_h_blank <= text_vga_h_blank;
+        o_vga_v_pulse <= text_vga_v_sync;
+        o_vga_v_blank <= text_vga_v_blank;
+        o_vga_r       <= text_vga_r;
+        o_vga_g       <= text_vga_g;
+        o_vga_b       <= text_vga_b;
+    end
+
 
     // BUS
     always @(*) begin
