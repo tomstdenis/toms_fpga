@@ -101,6 +101,7 @@ module cpu_65c02(
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
     reg [7:0]  rmb_tmp;
+    reg [7:0]  cmp_tmp;
     reg [7:0]  incdec_tmp;
     reg        branch_taken;
 

@@ -127,24 +127,21 @@
     task retire_cmp;
     input [1:0] lhs;
     begin
+        case (lhs)
+            0: begin // CMP
+                cmp_tmp <= cpu_A;
+            end
+            1: begin // CPX
+                cmp_tmp <= cpu_X;
+            end
+            2: begin // CPY
+                cmp_tmp <= cpu_Y;
+            end
+        endcase
         if (rhs_done) begin
-            case (lhs)
-                0: begin // CMP
-                    cpu_SR[FLAGS_C] <= (cpu_A >= bus_dout) ? 1'b1 : 1'b0;
-                    cpu_SR[FLAGS_Z] <= (cpu_A == bus_dout) ? 1'b1 : 1'b0;
-                    cpu_SR[FLAGS_N] <= (cpu_A < bus_dout) ? 1'b1 : 1'b0;
-                end
-                1: begin // CPX
-                    cpu_SR[FLAGS_C] <= (cpu_X >= bus_dout) ? 1'b1 : 1'b0;
-                    cpu_SR[FLAGS_Z] <= (cpu_X == bus_dout) ? 1'b1 : 1'b0;
-                    cpu_SR[FLAGS_N] <= (cpu_X < bus_dout) ? 1'b1 : 1'b0;
-                end
-                2: begin // CPY
-                    cpu_SR[FLAGS_C] <= (cpu_Y >= bus_dout) ? 1'b1 : 1'b0;
-                    cpu_SR[FLAGS_Z] <= (cpu_Y == bus_dout) ? 1'b1 : 1'b0;
-                    cpu_SR[FLAGS_N] <= (cpu_Y < bus_dout) ? 1'b1 : 1'b0;
-                end
-            endcase
+            cpu_SR[FLAGS_C] <= (cmp_tmp >= bus_dout) ? 1'b1 : 1'b0;
+            cpu_SR[FLAGS_Z] <= (cmp_tmp == bus_dout) ? 1'b1 : 1'b0;
+            cpu_SR[FLAGS_N] <= (cmp_tmp < bus_dout) ? 1'b1 : 1'b0;
             fetch_next();
         end
     end
@@ -560,7 +557,6 @@
             2: begin
                 fetch_next();
             end
-
             endcase
         end
     end
