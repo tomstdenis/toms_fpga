@@ -31,6 +31,7 @@ enum {
   RETIRE_ROL,
   RETIRE_ROR,
   RETIRE_SBC,
+  RETIRE_STORE,
 
   TOP_BIT
 };
@@ -62,6 +63,7 @@ const char *bitnames[] = {
     "RETIRE_ROL",
     "RETIRE_ROR",
     "RETIRE_SBC",
+    "RETIRE_STORE",
 // END
     NULL
 };
@@ -69,7 +71,7 @@ const char *bitnames[] = {
 struct {
     uint8_t opcode;
     int bit1, bit2;
-    uint8_t op2; // top 2 bits
+    uint8_t op3; // top 3 bits
 } opcodes[] = {
     { 0x72, RHS_ZP_IND, RETIRE_ADC, 0 }, // ADC ($zp)
     { 0x69, RHS_IMM,    RETIRE_ADC, 0 }, // ADC #imm
@@ -190,6 +192,28 @@ struct {
     { 0xE1, RHS_INDX,   RETIRE_SBC, 0 }, // SBC ($oper,X)
     { 0xF1, RHS_INDY,   RETIRE_SBC, 0 }, // SBC ($oper),Y
 
+    { 0x92, RHS_ZP_IND, RETIRE_STORE, 4+0 }, // STA ($zp)
+    { 0x85, RHS_ZP,     RETIRE_STORE, 4+0 }, // STA $zp
+    { 0x95, RHS_ZPX,    RETIRE_STORE, 4+0 }, // STA zp,x
+    { 0x8D, RHS_ABS16,  RETIRE_STORE, 4+0 }, // STA $oper
+    { 0x9D, RHS_ABSX,   RETIRE_STORE, 0 }, // STA $oper,X
+    { 0x99, RHS_ABSY,   RETIRE_STORE, 0 }, // STA $oper,Y
+    { 0x81, RHS_INDX,   RETIRE_STORE, 0 }, // STA ($oper,X)
+    { 0x91, RHS_INDY,   RETIRE_STORE, 0 }, // STA ($oper),Y
+
+    { 0x86, RHS_ZP,     RETIRE_STORE, 4+1 }, // STX $zp
+    { 0x96, RHS_ZPY,    RETIRE_STORE, 4+1 }, // STX zp,y
+    { 0x8E, RHS_ABS16,  RETIRE_STORE, 4+1 }, // STX $oper
+
+    { 0x84, RHS_ZP,     RETIRE_STORE, 4+2 }, // STY $zp
+    { 0x94, RHS_ZPX,    RETIRE_STORE, 4+2 }, // STY zp,x
+    { 0x8C, RHS_ABS16,  RETIRE_STORE, 4+2 }, // STY $oper
+
+    { 0x64, RHS_ZP,     RETIRE_STORE, 4+3 }, // STZ $zp
+    { 0x74, RHS_ZPX,    RETIRE_STORE, 4+3 }, // STZ zp,x
+    { 0x9C, RHS_ABS16,  RETIRE_STORE, 4+3 }, // STZ $oper
+    { 0x9E, RHS_ABSX,   RETIRE_STORE, 3 }, // STZ $oper,X
+
     { 0x06, RHS_ZP,     RETIRE_ASL_RMW, 0 }, // ASL $zp
     { 0x16, RHS_ZPX,    RETIRE_ASL_RMW, 0 }, // ASL zp,x
     { 0x0E, RHS_ABS16,  RETIRE_ASL_RMW, 0 }, // ASL $oper
@@ -212,7 +236,7 @@ int main(void)
         if (opcodes[x].bit2) {
             rom[opcodes[x].opcode] |= 1UL << (opcodes[x].bit2 - 1);
         }
-        rom[opcodes[x].opcode] |= (uint32_t)opcodes[x].op2 << 30;
+        rom[opcodes[x].opcode] |= (uint32_t)opcodes[x].op3 << 29;
     }
 
     // emit the ROM

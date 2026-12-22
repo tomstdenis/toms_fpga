@@ -125,12 +125,17 @@ module cpu_65c02(
     (* ram_style = "block" *) reg [31:0] decoder_rom[0:255];
     reg [7:0]  decoder_addr;
     reg [31:0] decoder_vector;
+    reg [2:0]  decoder_op3;
 
 `include "cpu65c02/65c02_x2_rom.vh"
 `include "cpu65c02/65c02_x2_bits.vh"
 
     always @(posedge clk) begin
         decoder_vector <= decoder_rom[opcode_ea];
+    end
+
+    always @(*) begin
+        decoder_op3 = decoder_vector[31:29];
     end
 
     // **** ALU *****
@@ -374,17 +379,18 @@ module cpu_65c02(
                 // RETIREs
                 if (decoder_vector[`DECODER_RETIRE_ADC])     retire_adc();
                 if (decoder_vector[`DECODER_RETIRE_AND])     retire_and();
-                if (decoder_vector[`DECODER_RETIRE_ASL_RMW]) retire_asl_rmw(decoder_vector[31:30]);
-                if (decoder_vector[`DECODER_RETIRE_BIT])     retire_bit(decoder_vector[31:30]);
-                if (decoder_vector[`DECODER_RETIRE_CMP])     retire_cmp(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_ASL_RMW]) retire_asl_rmw(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_BIT])     retire_bit(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_CMP])     retire_cmp(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_BRANCH])  retire_branch();
                 if (decoder_vector[`DECODER_RETIRE_EOR])     retire_eor();
-                if (decoder_vector[`DECODER_RETIRE_LOAD])    retire_load(decoder_vector[31:30]);
-                if (decoder_vector[`DECODER_RETIRE_LSR])     retire_lsr_rmw(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_LOAD])    retire_load(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_LSR])     retire_lsr_rmw(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_OR])      retire_or();
-                if (decoder_vector[`DECODER_RETIRE_ROL])     retire_rol_rmw(decoder_vector[31:30]);
-                if (decoder_vector[`DECODER_RETIRE_ROR])     retire_ror_rmw(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_ROL])     retire_rol_rmw(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_ROR])     retire_ror_rmw(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_SBC])     retire_sbc();
+                if (decoder_vector[`DECODER_RETIRE_STORE])   retire_store(decoder_op3);
 
                 case (opcode_ea)
                 // **** ADC opcodes ****
@@ -675,27 +681,27 @@ module cpu_65c02(
                     8'h78: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_I] <= 1; fetch_next(); end; end
 
                 // **** STORES ****
-                    8'h92: begin addr_zp_ind(); retire_store(0, cpu_A); end // STA ($zp)
-                    8'h85: begin addr_zp();     retire_store(0, cpu_A); end // STA $zp
-                    8'h95: begin addr_zpx();    retire_store(0, cpu_A); end // STA zp,X
-                    8'h8D: begin addr_abs16();  retire_store(0, cpu_A); end // STA $oper
-                    8'h9D: begin addr_absx();   retire_store(1, cpu_A); end // STA $oper,X
-                    8'h99: begin addr_absy();   retire_store(1, cpu_A); end // STA $oper,Y
-                    8'h81: begin addr_indx();   retire_store(1, cpu_A); end // STA ($oper,X)
-                    8'h91: begin addr_indy();   retire_store(1, cpu_A); end // STA ($oper),Y
+//                    8'h92: begin addr_zp_ind(); retire_store(0, cpu_A); end // STA ($zp)
+//                    8'h85: begin addr_zp();     retire_store(0, cpu_A); end // STA $zp
+//                    8'h95: begin addr_zpx();    retire_store(0, cpu_A); end // STA zp,X
+//                    8'h8D: begin addr_abs16();  retire_store(0, cpu_A); end // STA $oper
+//                    8'h9D: begin addr_absx();   retire_store(1, cpu_A); end // STA $oper,X
+//                    8'h99: begin addr_absy();   retire_store(1, cpu_A); end // STA $oper,Y
+//                    8'h81: begin addr_indx();   retire_store(1, cpu_A); end // STA ($oper,X)
+//                    8'h91: begin addr_indy();   retire_store(1, cpu_A); end // STA ($oper),Y
 
-                    8'h86: begin addr_zp();     retire_store(0, cpu_X); end // STX $zp
-                    8'h96: begin addr_zpy();    retire_store(0, cpu_X); end // STX zp,Y
-                    8'h8E: begin addr_abs16();  retire_store(0, cpu_X); end // STX $oper
+//                    8'h86: begin addr_zp();     retire_store(0, cpu_X); end // STX $zp
+//                    8'h96: begin addr_zpy();    retire_store(0, cpu_X); end // STX zp,Y
+//                    8'h8E: begin addr_abs16();  retire_store(0, cpu_X); end // STX $oper
 
-                    8'h84: begin addr_zp();     retire_store(0, cpu_Y); end // STY $zp
-                    8'h94: begin addr_zpx();    retire_store(0, cpu_Y); end // STY zp,X
-                    8'h8C: begin addr_abs16();  retire_store(0, cpu_Y); end // STY $oper
+//                    8'h84: begin addr_zp();     retire_store(0, cpu_Y); end // STY $zp
+//                    8'h94: begin addr_zpx();    retire_store(0, cpu_Y); end // STY zp,X
+//                    8'h8C: begin addr_abs16();  retire_store(0, cpu_Y); end // STY $oper
 
-                    8'h64: begin addr_zp();     retire_store(0, 0); end // STZ $zp
-                    8'h74: begin addr_zpx();    retire_store(0, 0); end // STZ zp,X
-                    8'h9C: begin addr_abs16();  retire_store(0, 0); end // STZ $oper
-                    8'h9E: begin addr_absx();   retire_store(1, 0); end // STZ $oper,X
+//                    8'h64: begin addr_zp();     retire_store(0, 0); end // STZ $zp
+//                    8'h74: begin addr_zpx();    retire_store(0, 0); end // STZ zp,X
+//                    8'h9C: begin addr_abs16();  retire_store(0, 0); end // STZ $oper
+//                    8'h9E: begin addr_absx();   retire_store(1, 0); end // STZ $oper,X
 
                 // *** TRANSFERS ***
                     8'hAA: begin cpu_X <= cpu_A;  retire_transfer(1, cpu_A); end // TAX

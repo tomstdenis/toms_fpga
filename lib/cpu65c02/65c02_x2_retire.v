@@ -535,19 +535,23 @@
 
 // *** STORES ***
     task retire_store;
-    input delay;
-    input [7:0] val;
+    input [2:0] op3;
     begin
         if (addr_done) begin
             rmw_cycle <= rmw_cycle + 1'b1;
             case (rmw_cycle)
             0: begin // 
                 bus_wr_en <= 1'b1;
-                bus_din   <= val;
+                case (op3[1:0])
+                    2'b00: bus_din <= cpu_A;
+                    2'b01: bus_din <= cpu_X;
+                    2'b10: bus_din <= cpu_Y;
+                    2'b11: bus_din <= 0;
+                endcase
                 bus_addr  <= bus_effaddr;
             end
             1: begin
-                if (~delay) begin
+                if (op3[2]) begin
                     fetch_next();
                 end
             end
