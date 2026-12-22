@@ -103,10 +103,10 @@ struct {
     { 0x21, RHS_INDX,   RETIRE_AND, 0 }, // AND ($oper,X)
     { 0x31, RHS_INDY,   RETIRE_AND, 0 }, // AND ($oper),Y
 
-    { 0x06, RHS_ZP,     RETIRE_ASL_RMW, 0 }, // ASL $zp
-    { 0x16, RHS_ZPX,    RETIRE_ASL_RMW, 0 }, // ASL zp,x
-    { 0x0E, RHS_ABS16,  RETIRE_ASL_RMW, 0 }, // ASL $oper
-    { 0x1E, RHS_ABSX,   RETIRE_ASL_RMW, 1 }, // ASL $oper,X
+    { 0x06, RHS_ZP,     RETIRE_ASL_RMW, 1 }, // ASL $zp
+    { 0x16, RHS_ZPX,    RETIRE_ASL_RMW, 1 }, // ASL zp,x
+    { 0x0E, RHS_ABS16,  RETIRE_ASL_RMW, 1 }, // ASL $oper
+    { 0x1E, RHS_ABSX,   RETIRE_ASL_RMW, 0 }, // ASL $oper,X
 
     { 0x0F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
     { 0x1F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
@@ -199,10 +199,10 @@ struct {
     { 0xAC, RHS_ABS16,  RETIRE_LOAD, 2 }, // LDY $oper
     { 0xBC, RHS_ABSX,   RETIRE_LOAD, 2 }, // LDY $oper,X
 
-    { 0x46, RHS_ZP,     RETIRE_LSR, 0 }, // LSR $zp
-    { 0x56, RHS_ZPX,    RETIRE_LSR, 0 }, // LSR zp,x
-    { 0x4E, RHS_ABS16,  RETIRE_LSR, 0 }, // LSR $oper
-    { 0x5E, RHS_ABSX,   RETIRE_LSR, 1 }, // LSR $oper,X
+    { 0x46, RHS_ZP,     RETIRE_LSR, 1 }, // LSR $zp
+    { 0x56, RHS_ZPX,    RETIRE_LSR, 1 }, // LSR zp,x
+    { 0x4E, RHS_ABS16,  RETIRE_LSR, 1 }, // LSR $oper
+    { 0x5E, RHS_ABSX,   RETIRE_LSR, 0 }, // LSR $oper,X
 
     { 0x12, RHS_ZP_IND, RETIRE_OR, 0 }, // OR ($zp)
     { 0x09, RHS_IMM,    RETIRE_OR, 0 }, // OR #imm

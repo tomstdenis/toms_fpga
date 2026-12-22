@@ -56,13 +56,13 @@
 
     // retire an ASL RMW opcode
     task retire_asl_rmw;
-    input delay;
+    input [2:0] op3;
     begin
         if (rhs_done) begin
             rmw_cycle <= rmw_cycle + 1'b1;
             if (rmw_cycle == 3) begin
                 fetch_next();
-            end else if (rmw_cycle == 2 && !delay) begin
+            end else if (rmw_cycle == 2 && op3[0]) begin
                 fetch_next();
             end else if (rmw_cycle == 1) begin
                 bus_wr_en <= 1'b1;
@@ -322,13 +322,13 @@
 
     // retire an LSR RMW opcode
     task retire_lsr_rmw;
-    input delay;
+    input [2:0] op3;
     begin
         if (rhs_done) begin
             rmw_cycle <= rmw_cycle + 1'b1;
             if (rmw_cycle == 3) begin
                 fetch_next();
-            end else if (rmw_cycle == 2 && !delay) begin
+            end else if (rmw_cycle == 2 && op3[0]) begin
                 fetch_next();
             end else if (rmw_cycle == 1) begin
                 bus_wr_en <= 1'b1;
