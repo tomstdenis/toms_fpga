@@ -323,11 +323,9 @@ int main(void)
 
     // emit the ROM
     f = fopen("65c02_x2_rom.hex", "w");
-    fprintf(f, "initial begin\n");
     for (x = 0; x < 256; x++) {
-        fprintf(f, "%08x;\n", rom[x]);
+        fprintf(f, "%08x\n", rom[x]);
     }
-    fprintf(f, "end\n");
     fclose(f);
 
     // emit the bits
