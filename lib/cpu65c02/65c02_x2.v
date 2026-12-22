@@ -393,6 +393,7 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RETIRE_ROR])     retire_ror_rmw(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_RMBSMB])  retire_rmbsmb();
                 if (decoder_vector[`DECODER_RETIRE_SBC])     retire_sbc();
+                if (decoder_vector[`DECODER_RETIRE_STACK])   retire_stack(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_STORE])   retire_store(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_TRBTSB])  retire_trbtsb(decoder_op3);
 
@@ -644,14 +645,14 @@ module cpu_65c02(
                     end
 
                 // *** PUSH/PULL ***
-                    8'h48: begin retire_push(cpu_A); end                        // PHA
-                    8'h08: begin retire_push(cpu_SR | (1<<FLAGS_B) | 8'h20); end // PHP
-                    8'hDA: begin retire_push(cpu_X); end                        // PHX
-                    8'h5A: begin retire_push(cpu_Y); end                        // PHY
-                    8'h68: begin retire_pop(0); end                             // PLA
-                    8'h28: begin retire_pop(1); end                             // PLP
-                    8'hFA: begin retire_pop(2); end                             // PLX
-                    8'h7A: begin retire_pop(3); end                             // PLY
+//                    8'h48: begin retire_push(cpu_A); end                        // PHA
+//                    8'h08: begin retire_push(cpu_SR | (1<<FLAGS_B) | 8'h20); end // PHP
+//                    8'hDA: begin retire_push(cpu_X); end                        // PHX
+//                    8'h5A: begin retire_push(cpu_Y); end                        // PHY
+//                    8'h68: begin retire_pop(0); end                             // PLA
+//                    8'h28: begin retire_pop(1); end                             // PLP
+//                    8'hFA: begin retire_pop(2); end                             // PLX
+//                    8'h7A: begin retire_pop(3); end                             // PLY
 
                 // *** ROL/ROR ***
                     8'h2A: begin rhs_done <= 1'b1; retire_rol(); end   // ROL A

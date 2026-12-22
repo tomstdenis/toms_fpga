@@ -34,6 +34,7 @@ enum {
   RETIRE_ROL,
   RETIRE_ROR,
   RETIRE_SBC,
+  RETIRE_STACK,
   RETIRE_STORE,
   RETIRE_TRBTSB,
 
@@ -70,6 +71,7 @@ const char *bitnames[] = {
     "RETIRE_ROL",
     "RETIRE_ROR",
     "RETIRE_SBC",
+    "RETIRE_STACK", 
     "RETIRE_STORE",
     "RETIRE_TRBTSB",
 // END
@@ -249,6 +251,15 @@ struct {
     { 0xE1, RHS_INDX,   RETIRE_SBC, 0 }, // SBC ($oper,X)
     { 0xF1, RHS_INDY,   RETIRE_SBC, 0 }, // SBC ($oper),Y
 
+    { 0x48, 0,        RETIRE_STACK, 0 }, // PHA
+    { 0x08, 0,        RETIRE_STACK, 1 }, // PHP
+    { 0xDA, 0,        RETIRE_STACK, 2 }, // PHX
+    { 0x5A, 0,        RETIRE_STACK, 3 }, // PHY
+    { 0x68, 0,        RETIRE_STACK, 4+0 }, // PLA
+    { 0x28, 0,        RETIRE_STACK, 4+1 }, // PLP
+    { 0xFA, 0,        RETIRE_STACK, 4+2 }, // PLX
+    { 0x7A, 0,        RETIRE_STACK, 4+3 }, // PLY
+
     { 0x92, RHS_ZP_IND, RETIRE_STORE, 4+0 }, // STA ($zp)
     { 0x85, RHS_ZP,     RETIRE_STORE, 4+0 }, // STA $zp
     { 0x95, RHS_ZPX,    RETIRE_STORE, 4+0 }, // STA zp,x
@@ -287,7 +298,7 @@ int main(void)
     FILE *f;
     uint32_t rom[256], x, y, z;
 
-    printf("Using %d bits...\n", TOP_BIT);
+    printf("Using %d bits...\n", TOP_BIT-1);
 
     // build the memory
     memset(rom, 0, sizeof rom);

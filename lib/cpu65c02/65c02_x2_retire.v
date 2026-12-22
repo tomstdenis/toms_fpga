@@ -342,53 +342,57 @@
     end
     endtask
 
-    // PUSH/POP
-    task retire_push;
-    input [7:0] val;
+    // STACK
+    task retire_stack;
+    input [2:0] op3;
     begin
-        case (bus_cycle)
-            0: begin // write val out
-                bus_addr  <= 16'h0100 + cpu_SP;
-                bus_din   <= val;
-                bus_wr_en <= 1'b1;
-            end
-            1: begin
-                cpu_SP    <= cpu_SP - 1'b1;
-            end
-            2: begin
-                fetch_next();
-            end
-        endcase
-    end
-    endtask
-
-    task retire_pop;
-    input [1:0] sel;
-    begin
-        case (bus_cycle)
-            0: begin // advance SP
-                cpu_SP <= cpu_SP + 1'b1;
-            end
-            1: begin // issue read
-                bus_addr <= 16'h0100 + cpu_SP;
-                bus_oe   <= 1'b1;
-            end
-            2: begin
-                case (sel)
-                    0: cpu_A  <= bus_dout;
-                    1: cpu_SR <= bus_dout & ~((1<<FLAGS_B) | 8'h20);
-                    2: cpu_X  <= bus_dout;
-                    3: cpu_Y  <= bus_dout;
-                endcase
-                if (sel != 1) begin
-                    cpu_SR[FLAGS_N] <= bus_dout[7];
-                    cpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
+        if (op3[2] == 0) begin
+            // PUSH
+            case (bus_cycle)
+                0: begin // write val out
+                    bus_addr  <= 16'h0100 + cpu_SP;
+                    case (op3[1:0])
+                        2'b00: bus_din <= cpu_A;
+                        2'b01: bus_din <= cpu_SR | (1<<FLAGS_B) | 8'h20;
+                        2'b10: bus_din <= cpu_X;
+                        2'b11: bus_din <= cpu_Y;
+                    endcase
+                    bus_wr_en <= 1'b1;
                 end
-            end
-            3: begin
-                fetch_next();
-            end
-        endcase
+                1: begin
+                    cpu_SP    <= cpu_SP - 1'b1;
+                end
+                2: begin
+                    fetch_next();
+                end
+            endcase
+        end else begin
+            // POP
+            case (bus_cycle)
+                0: begin // advance SP
+                    cpu_SP <= cpu_SP + 1'b1;
+                end
+                1: begin // issue read
+                    bus_addr <= 16'h0100 + cpu_SP;
+                    bus_oe   <= 1'b1;
+                end
+                2: begin
+                    case (op3[1:0])
+                        0: cpu_A  <= bus_dout;
+                        1: cpu_SR <= bus_dout & ~((1<<FLAGS_B) | 8'h20);
+                        2: cpu_X  <= bus_dout;
+                        3: cpu_Y  <= bus_dout;
+                    endcase
+                    if (op3[1:0] != 1) begin
+                        cpu_SR[FLAGS_N] <= bus_dout[7];
+                        cpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
+                    end
+                end
+                3: begin
+                    fetch_next();
+                end
+            endcase
+        end
     end
     endtask
 
