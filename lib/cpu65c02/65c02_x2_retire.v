@@ -125,12 +125,26 @@
 
     // retire CMP/CPX/CPY instructions
     task retire_cmp;
-    input [7:0] lhs;
+    input [1:0] lhs;
     begin
         if (rhs_done) begin
-            cpu_SR[FLAGS_C] <= (lhs >= bus_dout) ? 1'b1 : 1'b0;
-            cpu_SR[FLAGS_Z] <= (lhs == bus_dout) ? 1'b1 : 1'b0;
-            cpu_SR[FLAGS_N] <= (lhs < bus_dout) ? 1'b1 : 1'b0;
+            case (lhs)
+                0: begin // CMP
+                    cpu_SR[FLAGS_C] <= (cpu_A >= bus_dout) ? 1'b1 : 1'b0;
+                    cpu_SR[FLAGS_Z] <= (cpu_A == bus_dout) ? 1'b1 : 1'b0;
+                    cpu_SR[FLAGS_N] <= (cpu_A < bus_dout) ? 1'b1 : 1'b0;
+                end
+                1: begin // CPX
+                    cpu_SR[FLAGS_C] <= (cpu_X >= bus_dout) ? 1'b1 : 1'b0;
+                    cpu_SR[FLAGS_Z] <= (cpu_X == bus_dout) ? 1'b1 : 1'b0;
+                    cpu_SR[FLAGS_N] <= (cpu_X < bus_dout) ? 1'b1 : 1'b0;
+                end
+                2: begin // CPY
+                    cpu_SR[FLAGS_C] <= (cpu_Y >= bus_dout) ? 1'b1 : 1'b0;
+                    cpu_SR[FLAGS_Z] <= (cpu_Y == bus_dout) ? 1'b1 : 1'b0;
+                    cpu_SR[FLAGS_N] <= (cpu_Y < bus_dout) ? 1'b1 : 1'b0;
+                end
+            endcase
             fetch_next();
         end
     end

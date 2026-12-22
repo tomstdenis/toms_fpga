@@ -122,7 +122,7 @@ module cpu_65c02(
     end
 
     // decoder vector
-    reg [31:0] decoder_rom[0:255];
+    (* ram_style = "block" *) reg [31:0] decoder_rom[0:255];
     reg [7:0]  decoder_addr;
     reg [31:0] decoder_vector;
 
@@ -130,12 +130,8 @@ module cpu_65c02(
 `include "cpu65c02/65c02_x2_bits.vh"
 
     always @(posedge clk) begin
-        decoder_addr <= opcode_ea;
+        decoder_vector <= decoder_rom[opcode_ea];
     end
-    always @(*) begin
-        decoder_vector = decoder_rom[decoder_addr];
-    end
-
 
     // **** ALU *****
     always @(*) begin
@@ -377,8 +373,13 @@ module cpu_65c02(
                 // RETIREs
                 if (decoder_vector[`DECODER_RETIRE_ADC]) retire_adc();
                 if (decoder_vector[`DECODER_RETIRE_AND]) retire_and();
+                if (decoder_vector[`DECODER_RETIRE_ASL_RMW]) retire_asl_rmw(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_BIT]) retire_bit(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_CMP]) retire_cmp(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_BRANCH]) retire_branch();
                 if (decoder_vector[`DECODER_RETIRE_EOR]) retire_eor();
                 if (decoder_vector[`DECODER_RETIRE_OR])  retire_or();
+                if (decoder_vector[`DECODER_RETIRE_SBC]) retire_sbc();
 
                 case (opcode_ea)
                 // **** ADC opcodes ****
@@ -405,10 +406,10 @@ module cpu_65c02(
 
                 // **** ASL opcodes ****
                     8'h0A: begin rhs_done <= 1'b1; retire_asl(); end // ASL A
-                    8'h06: begin rhs_zp();     retire_asl_rmw(0); end // ASL $zp
-                    8'h16: begin rhs_zpx();    retire_asl_rmw(0); end // ASL zp,X
-                    8'h0E: begin rhs_abs16();  retire_asl_rmw(0); end // ASL $oper
-                    8'h1E: begin rhs_absx(1);  retire_asl_rmw(1); end // ASL $oper,X
+//                    8'h06: begin rhs_zp();     retire_asl_rmw(0); end // ASL $zp
+//                    8'h16: begin rhs_zpx();    retire_asl_rmw(0); end // ASL zp,X
+//                    8'h0E: begin rhs_abs16();  retire_asl_rmw(0); end // ASL $oper
+//                    8'h1E: begin rhs_absx(1);  retire_asl_rmw(1); end // ASL $oper,X
 
                 // **** BBR/BBS instructions ****
                     8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
@@ -417,11 +418,11 @@ module cpu_65c02(
                     end
 
                 // **** BIT ****
-                    8'h24: begin rhs_zp();     retire_bit(1); end // BIT $zp
-                    8'h2C: begin rhs_abs16();  retire_bit(1); end // BIT $oper
-                    8'h89: begin rhs_imm();    retire_bit(0); end // BIT #oper
-                    8'h3C: begin rhs_absx(1);  retire_bit(1); end // BIT oper,X
-                    8'h34: begin rhs_zpx();    retire_bit(1); end // BIT zp,X
+//                    8'h24: begin rhs_zp();     retire_bit(1); end // BIT $zp
+//                    8'h2C: begin rhs_abs16();  retire_bit(1); end // BIT $oper
+//                    8'h89: begin rhs_imm();    retire_bit(0); end // BIT #oper
+//                    8'h3C: begin rhs_absx(1);  retire_bit(1); end // BIT oper,X
+//                    8'h34: begin rhs_zpx();    retire_bit(1); end // BIT zp,X
 
                 // **** BRK ****
                     8'h00: begin retire_brk(); end // BRK
@@ -431,28 +432,28 @@ module cpu_65c02(
                         branch_taken <= 1'b1;             rhs_imm(); retire_branch();
                     end
                     8'h90: begin // BCC
-                        branch_taken <= ~cpu_SR[FLAGS_C]; rhs_imm(); retire_branch();
+                        branch_taken <= ~cpu_SR[FLAGS_C];
                     end
                     8'hB0: begin // BCS
-                        branch_taken <= cpu_SR[FLAGS_C];  rhs_imm(); retire_branch();
+                        branch_taken <= cpu_SR[FLAGS_C];
                     end
                     8'hF0: begin // BEQ
-                        branch_taken <= cpu_SR[FLAGS_Z];  rhs_imm(); retire_branch();
+                        branch_taken <= cpu_SR[FLAGS_Z];
                     end
                     8'hD0: begin // BNE
-                        branch_taken <= ~cpu_SR[FLAGS_Z]; rhs_imm(); retire_branch();
+                        branch_taken <= ~cpu_SR[FLAGS_Z];
                     end
                     8'h30: begin // BMI
-                        branch_taken <= cpu_SR[FLAGS_N];  rhs_imm(); retire_branch();
+                        branch_taken <= cpu_SR[FLAGS_N];
                     end
                     8'h10: begin // BPL
-                        branch_taken <= ~cpu_SR[FLAGS_N]; rhs_imm(); retire_branch();
+                        branch_taken <= ~cpu_SR[FLAGS_N];
                     end
                     8'h70: begin // BVS
-                        branch_taken <= cpu_SR[FLAGS_V];  rhs_imm(); retire_branch();
+                        branch_taken <= cpu_SR[FLAGS_V];
                     end
                     8'h50: begin // BVC
-                        branch_taken <= ~cpu_SR[FLAGS_V]; rhs_imm(); retire_branch();
+                        branch_taken <= ~cpu_SR[FLAGS_V];
                     end
 
                     8'h18: begin // CLC
@@ -481,23 +482,23 @@ module cpu_65c02(
                     end
 
                 // CMP opcodes
-                    8'hD2: begin rhs_zp_ind(); retire_cmp(cpu_A); end // CMP ($zp)
-                    8'hC9: begin rhs_imm();    retire_cmp(cpu_A); end // CMP #oper
-                    8'hC5: begin rhs_zp();     retire_cmp(cpu_A); end // CMP $zp
-                    8'hD5: begin rhs_zpx();    retire_cmp(cpu_A); end // CMP zp,X
-                    8'hCD: begin rhs_abs16();  retire_cmp(cpu_A); end // CMP $oper
-                    8'hDD: begin rhs_absx(1);  retire_cmp(cpu_A); end // CMP $oper,X
-                    8'hD9: begin rhs_absy(1);  retire_cmp(cpu_A); end // CMP $oper,Y
-                    8'hC1: begin rhs_indx();   retire_cmp(cpu_A); end // CMP ($oper,X)
-                    8'hD1: begin rhs_indy();   retire_cmp(cpu_A); end // CMP ($oper),Y
+//                    8'hD2: begin rhs_zp_ind(); retire_cmp(cpu_A); end // CMP ($zp)
+//                    8'hC9: begin rhs_imm();    retire_cmp(cpu_A); end // CMP #oper
+//                    8'hC5: begin rhs_zp();     retire_cmp(cpu_A); end // CMP $zp
+//                    8'hD5: begin rhs_zpx();    retire_cmp(cpu_A); end // CMP zp,X
+//                    8'hCD: begin rhs_abs16();  retire_cmp(cpu_A); end // CMP $oper
+//                    8'hDD: begin rhs_absx(1);  retire_cmp(cpu_A); end // CMP $oper,X
+//                    8'hD9: begin rhs_absy(1);  retire_cmp(cpu_A); end // CMP $oper,Y
+//                    8'hC1: begin rhs_indx();   retire_cmp(cpu_A); end // CMP ($oper,X)
+//                    8'hD1: begin rhs_indy();   retire_cmp(cpu_A); end // CMP ($oper),Y
 
-                    8'hE0: begin rhs_imm();    retire_cmp(cpu_X); end // CPX #oper
-                    8'hE4: begin rhs_zp();     retire_cmp(cpu_X); end // CPX $zp
-                    8'hEC: begin rhs_abs16();  retire_cmp(cpu_X); end // CPX $oper
+//                    8'hE0: begin rhs_imm();    retire_cmp(cpu_X); end // CPX #oper
+//                    8'hE4: begin rhs_zp();     retire_cmp(cpu_X); end // CPX $zp
+//                    8'hEC: begin rhs_abs16();  retire_cmp(cpu_X); end // CPX $oper
 
-                    8'hC0: begin rhs_imm();    retire_cmp(cpu_Y); end // CPY #oper
-                    8'hC4: begin rhs_zp();     retire_cmp(cpu_Y); end // CPY $zp
-                    8'hCC: begin rhs_abs16();  retire_cmp(cpu_Y); end // CPY $oper
+//                    8'hC0: begin rhs_imm();    retire_cmp(cpu_Y); end // CPY #oper
+//                    8'hC4: begin rhs_zp();     retire_cmp(cpu_Y); end // CPY $zp
+//                    8'hCC: begin rhs_abs16();  retire_cmp(cpu_Y); end // CPY $oper
 
                 // DEC/INCs (I haven't tesed anything beyond this point!!!)
                     8'h3A: begin // DEC A
@@ -653,15 +654,15 @@ module cpu_65c02(
                     8'h60: begin retire_rts(); end // RTS
 
                 // **** SBC opcodes ****
-                    8'hF2: begin rhs_zp_ind(); retire_sbc(); end // SBC ($zp)
-                    8'hE9: begin rhs_imm();    retire_sbc(); end // SBC #imm
-                    8'hE5: begin rhs_zp();     retire_sbc(); end // SBC $zp
-                    8'hF5: begin rhs_zpx();    retire_sbc(); end // SBC zp,X
-                    8'hED: begin rhs_abs16();  retire_sbc(); end // SBC $oper
-                    8'hFD: begin rhs_absx(1);  retire_sbc(); end // SBC $oper,X
-                    8'hF9: begin rhs_absy(1);  retire_sbc(); end // SBC $oper,Y
-                    8'hE1: begin rhs_indx();   retire_sbc(); end // SBC ($oper,X)
-                    8'hF1: begin rhs_indy();   retire_sbc(); end // SBC ($oper),Y
+//                    8'hF2: begin rhs_zp_ind(); retire_sbc(); end // SBC ($zp)
+//                    8'hE9: begin rhs_imm();    retire_sbc(); end // SBC #imm
+//                    8'hE5: begin rhs_zp();     retire_sbc(); end // SBC $zp
+//                    8'hF5: begin rhs_zpx();    retire_sbc(); end // SBC zp,X
+//                    8'hED: begin rhs_abs16();  retire_sbc(); end // SBC $oper
+//                    8'hFD: begin rhs_absx(1);  retire_sbc(); end // SBC $oper,X
+//                    8'hF9: begin rhs_absy(1);  retire_sbc(); end // SBC $oper,Y
+//                    8'hE1: begin rhs_indx();   retire_sbc(); end // SBC ($oper,X)
+//                    8'hF1: begin rhs_indy();   retire_sbc(); end // SBC ($oper),Y
 
                 // **** FLAGS SET ****
                     8'h38: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_C] <= 1; fetch_next(); end; end
