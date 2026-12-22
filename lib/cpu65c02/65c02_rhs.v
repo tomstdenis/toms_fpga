@@ -276,8 +276,6 @@
         endtask
 
     // produce RHS for ($oper,X) addressing
-//	cpu6502_count(6);
-//	return cache_read_word((cache_read_byte(cpu6502.regPC++) + cpu6502.regX) & 0xFF);
         task addr_indx;
         begin
             case (bus_cycle)

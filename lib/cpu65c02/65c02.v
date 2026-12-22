@@ -452,7 +452,7 @@ module cpu_65c02(
                 8'hC4: begin rhs_zp();     retire_cmp(cpu_Y); end // CPY $zp
                 8'hCC: begin rhs_abs16();  retire_cmp(cpu_Y); end // CPY $oper
 
-            // DEC/INCs (I haven't tesed anything beyond this point!!!)
+            // DEC/INCs
                 8'h3A: begin // DEC A
                     if (bus_cycle == 1) begin
                         cpu_A <= cpu_A - 1'b1;
