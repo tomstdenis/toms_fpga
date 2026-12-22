@@ -11,6 +11,7 @@ enum {
   RHS_IMM,
   RHS_ZP,
   RHS_ZPX,
+  RHS_ZPY,
   RHS_ABS16,
   RHS_ABSX,
   RHS_ABSY,
@@ -24,9 +25,12 @@ enum {
   RETIRE_BRANCH,
   RETIRE_CMP,
   RETIRE_EOR,
+  RETIRE_LOAD,
+  RETIRE_LSR,
   RETIRE_OR,
+  RETIRE_ROL,
+  RETIRE_ROR,
   RETIRE_SBC,
-
 
   TOP_BIT
 };
@@ -38,6 +42,7 @@ const char *bitnames[] = {
     "RHS_IMM",
     "RHS_ZP",
     "RHS_ZPX",
+    "RHS_ZPY",
     "RHS_ABS16",
     "RHS_ABSX",
     "RHS_ABSY",
@@ -51,7 +56,11 @@ const char *bitnames[] = {
     "RETIRE_BRANCH",
     "RETIRE_CMP",
     "RETIRE_EOR",
+    "RETIRE_LOAD",
+    "RETIRE_LSR",
     "RETIRE_OR",
+    "RETIRE_ROL",
+    "RETIRE_ROR",
     "RETIRE_SBC",
 // END
     NULL
@@ -124,6 +133,33 @@ struct {
     { 0x41, RHS_INDX,   RETIRE_EOR, 0 }, // EOR ($oper,X)
     { 0x51, RHS_INDY,   RETIRE_EOR, 0 }, // EOR ($oper),Y
 
+    { 0xB2, RHS_ZP_IND, RETIRE_LOAD, 0 }, // LDA ($zp)
+    { 0xA9, RHS_IMM,    RETIRE_LOAD, 0 }, // LDA #imm
+    { 0xA5, RHS_ZP,     RETIRE_LOAD, 0 }, // LDA $zp
+    { 0xB5, RHS_ZPX,    RETIRE_LOAD, 0 }, // LDA zp,x
+    { 0xAD, RHS_ABS16,  RETIRE_LOAD, 0 }, // LDA $oper
+    { 0xBD, RHS_ABSX,   RETIRE_LOAD, 0 }, // LDA $oper,X
+    { 0xB9, RHS_ABSY,   RETIRE_LOAD, 0 }, // LDA $oper,Y
+    { 0xA1, RHS_INDX,   RETIRE_LOAD, 0 }, // LDA ($oper,X)
+    { 0xB1, RHS_INDY,   RETIRE_LOAD, 0 }, // LDA ($oper),Y
+
+    { 0xA2, RHS_IMM,    RETIRE_LOAD, 1 }, // LDX #imm
+    { 0xA6, RHS_ZP,     RETIRE_LOAD, 1 }, // LDX $zp
+    { 0xB6, RHS_ZPY,    RETIRE_LOAD, 1 }, // LDX zp,y
+    { 0xAE, RHS_ABS16,  RETIRE_LOAD, 1 }, // LDX $oper
+    { 0xBE, RHS_ABSY,   RETIRE_LOAD, 1 }, // LDX $oper,Y
+
+    { 0xA0, RHS_IMM,    RETIRE_LOAD, 2 }, // LDY #imm
+    { 0xA4, RHS_ZP,     RETIRE_LOAD, 2 }, // LDY $zp
+    { 0xB4, RHS_ZPX,    RETIRE_LOAD, 2 }, // LDY zp,x
+    { 0xAC, RHS_ABS16,  RETIRE_LOAD, 2 }, // LDY $oper
+    { 0xBC, RHS_ABSX,   RETIRE_LOAD, 2 }, // LDY $oper,X
+
+    { 0x46, RHS_ZP,     RETIRE_LSR, 0 }, // LSR $zp
+    { 0x56, RHS_ZPX,    RETIRE_LSR, 0 }, // LSR zp,x
+    { 0x4E, RHS_ABS16,  RETIRE_LSR, 0 }, // LSR $oper
+    { 0x5E, RHS_ABSX,   RETIRE_LSR, 1 }, // LSR $oper,X
+
     { 0x12, RHS_ZP_IND, RETIRE_OR, 0 }, // OR ($zp)
     { 0x09, RHS_IMM,    RETIRE_OR, 0 }, // OR #imm
     { 0x05, RHS_ZP,     RETIRE_OR, 0 }, // OR $zp
@@ -133,6 +169,16 @@ struct {
     { 0x19, RHS_ABSY,   RETIRE_OR, 0 }, // OR $oper,Y
     { 0x01, RHS_INDX,   RETIRE_OR, 0 }, // OR ($oper,X)
     { 0x11, RHS_INDY,   RETIRE_OR, 0}, // OR ($oper),Y
+
+    { 0x26, RHS_ZP,     RETIRE_ROL, 0 }, // ROL $zp
+    { 0x36, RHS_ZPX,    RETIRE_ROL, 0 }, // ROL zp,x
+    { 0x2E, RHS_ABS16,  RETIRE_ROL, 0 }, // ROL $oper
+    { 0x3E, RHS_ABSX,   RETIRE_ROL, 1 }, // ROL $oper,X
+
+    { 0x66, RHS_ZP,     RETIRE_ROR, 0 }, // ROR $zp
+    { 0x76, RHS_ZPX,    RETIRE_ROR, 0 }, // ROR zp,x
+    { 0x6E, RHS_ABS16,  RETIRE_ROR, 0 }, // ROR $oper
+    { 0x7E, RHS_ABSX,   RETIRE_ROR, 1 }, // ROR $oper,X
 
     { 0xF2, RHS_ZP_IND, RETIRE_SBC, 0 }, // SBC ($zp)
     { 0xE9, RHS_IMM,    RETIRE_SBC, 0 }, // SBC #imm

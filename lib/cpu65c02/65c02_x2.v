@@ -364,6 +364,7 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RHS_IMM])    rhs_imm();
                 if (decoder_vector[`DECODER_RHS_ZP])     rhs_zp();
                 if (decoder_vector[`DECODER_RHS_ZPX])    rhs_zpx();
+                if (decoder_vector[`DECODER_RHS_ZPY])    rhs_zpy();
                 if (decoder_vector[`DECODER_RHS_ABS16])  rhs_abs16();
                 if (decoder_vector[`DECODER_RHS_ABSX])   rhs_absx(1);
                 if (decoder_vector[`DECODER_RHS_ABSY])   rhs_absy(1);
@@ -371,15 +372,19 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RHS_INDY])   rhs_indy();
 
                 // RETIREs
-                if (decoder_vector[`DECODER_RETIRE_ADC]) retire_adc();
-                if (decoder_vector[`DECODER_RETIRE_AND]) retire_and();
+                if (decoder_vector[`DECODER_RETIRE_ADC])     retire_adc();
+                if (decoder_vector[`DECODER_RETIRE_AND])     retire_and();
                 if (decoder_vector[`DECODER_RETIRE_ASL_RMW]) retire_asl_rmw(decoder_vector[31:30]);
-                if (decoder_vector[`DECODER_RETIRE_BIT]) retire_bit(decoder_vector[31:30]);
-                if (decoder_vector[`DECODER_RETIRE_CMP]) retire_cmp(decoder_vector[31:30]);
-                if (decoder_vector[`DECODER_RETIRE_BRANCH]) retire_branch();
-                if (decoder_vector[`DECODER_RETIRE_EOR]) retire_eor();
-                if (decoder_vector[`DECODER_RETIRE_OR])  retire_or();
-                if (decoder_vector[`DECODER_RETIRE_SBC]) retire_sbc();
+                if (decoder_vector[`DECODER_RETIRE_BIT])     retire_bit(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_CMP])     retire_cmp(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_BRANCH])  retire_branch();
+                if (decoder_vector[`DECODER_RETIRE_EOR])     retire_eor();
+                if (decoder_vector[`DECODER_RETIRE_LOAD])    retire_load(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_LSR])     retire_lsr_rmw(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_OR])      retire_or();
+                if (decoder_vector[`DECODER_RETIRE_ROL])     retire_rol_rmw(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_ROR])     retire_ror_rmw(decoder_vector[31:30]);
+                if (decoder_vector[`DECODER_RETIRE_SBC])     retire_sbc();
 
                 case (opcode_ea)
                 // **** ADC opcodes ****
@@ -429,7 +434,7 @@ module cpu_65c02(
 
                 // **** BRA ****
                     8'h80: begin // BRA
-                        branch_taken <= 1'b1;             rhs_imm(); retire_branch();
+                        branch_taken <= 1'b1;
                     end
                     8'h90: begin // BCC
                         branch_taken <= ~cpu_SR[FLAGS_C];
@@ -579,27 +584,27 @@ module cpu_65c02(
                     8'h20: begin addr_abs16(); retire_jsr(); end // JSR $oper
 
                 // *** LOADS ***
-                    8'hB2: begin rhs_zp_ind(); retire_load(0); end // LDA ($zp)
-                    8'hA9: begin rhs_imm();    retire_load(0); end // LDA #imm
-                    8'hA5: begin rhs_zp();     retire_load(0); end // LDA $zp
-                    8'hB5: begin rhs_zpx();    retire_load(0); end // LDA $zp,X
-                    8'hAD: begin rhs_abs16();  retire_load(0); end // LDA $oper
-                    8'hBD: begin rhs_absx(1);  retire_load(0); end // LDA $oper,X
-                    8'hB9: begin rhs_absy(1);  retire_load(0); end // LDA $oper,Y
-                    8'hA1: begin rhs_indx();   retire_load(0); end // LDA ($oper,X)
-                    8'hB1: begin rhs_indy();   retire_load(0); end // LDA ($oper),Y
+//                    8'hB2: begin rhs_zp_ind(); retire_load(0); end // LDA ($zp)
+//                    8'hA9: begin rhs_imm();    retire_load(0); end // LDA #imm
+//                    8'hA5: begin rhs_zp();     retire_load(0); end // LDA $zp
+//                    8'hB5: begin rhs_zpx();    retire_load(0); end // LDA $zp,X
+//                    8'hAD: begin rhs_abs16();  retire_load(0); end // LDA $oper
+//                    8'hBD: begin rhs_absx(1);  retire_load(0); end // LDA $oper,X
+//                    8'hB9: begin rhs_absy(1);  retire_load(0); end // LDA $oper,Y
+//                    8'hA1: begin rhs_indx();   retire_load(0); end // LDA ($oper,X)
+//                    8'hB1: begin rhs_indy();   retire_load(0); end // LDA ($oper),Y
 
-                    8'hA2: begin rhs_imm();    retire_load(1); end // LDX #imm
-                    8'hA6: begin rhs_zp();     retire_load(1); end // LDX $zp
-                    8'hB6: begin rhs_zpy();    retire_load(1); end // LDX $zp,Y
-                    8'hAE: begin rhs_abs16();  retire_load(1); end // LDX $oper
-                    8'hBE: begin rhs_absy(1);  retire_load(1); end // LDX $oper,Y
+//                    8'hA2: begin rhs_imm();    retire_load(1); end // LDX #imm
+//                    8'hA6: begin rhs_zp();     retire_load(1); end // LDX $zp
+//                    8'hB6: begin rhs_zpy();    retire_load(1); end // LDX $zp,Y
+//                    8'hAE: begin rhs_abs16();  retire_load(1); end // LDX $oper
+//                    8'hBE: begin rhs_absy(1);  retire_load(1); end // LDX $oper,Y
 
-                    8'hA0: begin rhs_imm();    retire_load(2); end // LDY #imm
-                    8'hA4: begin rhs_zp();     retire_load(2); end // LDY $zp
-                    8'hB4: begin rhs_zpx();    retire_load(2); end // LDY $zp,X
-                    8'hAC: begin rhs_abs16();  retire_load(2); end // LDY $oper
-                    8'hBC: begin rhs_absx(1);  retire_load(2); end // LDY $oper,X
+//                    8'hA0: begin rhs_imm();    retire_load(2); end // LDY #imm
+//                    8'hA4: begin rhs_zp();     retire_load(2); end // LDY $zp
+//                    8'hB4: begin rhs_zpx();    retire_load(2); end // LDY $zp,X
+//                    8'hAC: begin rhs_abs16();  retire_load(2); end // LDY $oper
+//                    8'hBC: begin rhs_absx(1);  retire_load(2); end // LDY $oper,X
 
                 // *** OR ***
 //                    8'h12: begin rhs_zp_ind(); retire_or(); end // ORA ($zp)
@@ -614,10 +619,10 @@ module cpu_65c02(
 
                 // *** LSR ***
                     8'h4A: begin rhs_done <= 1'b1; retire_lsr(); end // LSR A
-                    8'h46: begin rhs_zp();     retire_lsr_rmw(0); end // LSR $zp
-                    8'h56: begin rhs_zpx();    retire_lsr_rmw(0); end // LSR zp,X
-                    8'h4E: begin rhs_abs16();  retire_lsr_rmw(0); end // LSR $oper
-                    8'h5E: begin rhs_absx(1);  retire_lsr_rmw(1); end // LSR $oper,X
+//                    8'h46: begin rhs_zp();     retire_lsr_rmw(0); end // LSR $zp
+//                    8'h56: begin rhs_zpx();    retire_lsr_rmw(0); end // LSR zp,X
+//                    8'h4E: begin rhs_abs16();  retire_lsr_rmw(0); end // LSR $oper
+//                    8'h5E: begin rhs_absx(1);  retire_lsr_rmw(1); end // LSR $oper,X
 
                 // *** NOP ***
                     8'hEA: begin
@@ -638,16 +643,16 @@ module cpu_65c02(
 
                 // *** ROL/ROR ***
                     8'h2A: begin rhs_done <= 1'b1; retire_rol(); end   // ROL A
-                    8'h26: begin rhs_zp();    retire_rol_rmw(0); end   // ROL $zp
-                    8'h36: begin rhs_zpx();   retire_rol_rmw(0); end   // ROL zp,X
-                    8'h2E: begin rhs_abs16(); retire_rol_rmw(0); end   // ROL $oper
-                    8'h3E: begin rhs_absx(1); retire_rol_rmw(1); end   // ROL $oper,X
+//                    8'h26: begin rhs_zp();    retire_rol_rmw(0); end   // ROL $zp
+//                    8'h36: begin rhs_zpx();   retire_rol_rmw(0); end   // ROL zp,X
+//                    8'h2E: begin rhs_abs16(); retire_rol_rmw(0); end   // ROL $oper
+//                    8'h3E: begin rhs_absx(1); retire_rol_rmw(1); end   // ROL $oper,X
 
                     8'h6A: begin rhs_done <= 1'b1; retire_ror(); end   // ROR A
-                    8'h66: begin rhs_zp();    retire_ror_rmw(0); end   // ROR $zp
-                    8'h76: begin rhs_zpx();   retire_ror_rmw(0); end   // ROR zp,X
-                    8'h6E: begin rhs_abs16(); retire_ror_rmw(0); end   // ROR $oper
-                    8'h7E: begin rhs_absx(1); retire_ror_rmw(1); end   // ROR $oper,X
+//                    8'h66: begin rhs_zp();    retire_ror_rmw(0); end   // ROR $zp
+//                    8'h76: begin rhs_zpx();   retire_ror_rmw(0); end   // ROR zp,X
+//                    8'h6E: begin rhs_abs16(); retire_ror_rmw(0); end   // ROR $oper
+//                    8'h7E: begin rhs_absx(1); retire_ror_rmw(1); end   // ROR $oper,X
 
                 // *** RTS/RTI ***
                     8'h40: begin retire_rti(); end // RTI
