@@ -21,6 +21,7 @@ enum {
   RETIRE_ADC,
   RETIRE_AND,
   RETIRE_ASL_RMW,
+  RETIRE_BBRBBS,
   RETIRE_BIT,
   RETIRE_BRANCH,
   RETIRE_CMP,
@@ -28,6 +29,7 @@ enum {
   RETIRE_LOAD,
   RETIRE_LSR,
   RETIRE_OR,
+  RETIRE_RMBSMB,
   RETIRE_ROL,
   RETIRE_ROR,
   RETIRE_SBC,
@@ -53,6 +55,7 @@ const char *bitnames[] = {
     "RETIRE_ADC",
     "RETIRE_AND",
     "RETIRE_ASL_RMW",
+    "RETIRE_BBRBBS",
     "RETIRE_BIT",
     "RETIRE_BRANCH",
     "RETIRE_CMP",
@@ -60,6 +63,7 @@ const char *bitnames[] = {
     "RETIRE_LOAD",
     "RETIRE_LSR",
     "RETIRE_OR",
+    "RETIRE_RMBSMB",
     "RETIRE_ROL",
     "RETIRE_ROR",
     "RETIRE_SBC",
@@ -92,6 +96,23 @@ struct {
     { 0x39, RHS_ABSY,   RETIRE_AND, 0 }, // AND $oper,Y
     { 0x21, RHS_INDX,   RETIRE_AND, 0 }, // AND ($oper,X)
     { 0x31, RHS_INDY,   RETIRE_AND, 0 }, // AND ($oper),Y
+
+    { 0x0F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x1F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x2F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x3F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x4F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x5F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x6F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x7F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x8F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0x9F,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0xAF,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0xBF,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0xCF,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0xDF,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0xEF,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
+    { 0xFF,        0,   RETIRE_BBRBBS, 0 }, // BBR/BBS
 
     { 0x24, RHS_ZP,     RETIRE_BIT, 1 }, // BIT $zp
     { 0x2C, RHS_ABS16,  RETIRE_BIT, 1 }, // BIT $oper
@@ -181,6 +202,23 @@ struct {
     { 0x76, RHS_ZPX,    RETIRE_ROR, 0 }, // ROR zp,x
     { 0x6E, RHS_ABS16,  RETIRE_ROR, 0 }, // ROR $oper
     { 0x7E, RHS_ABSX,   RETIRE_ROR, 1 }, // ROR $oper,X
+
+    { 0x07,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x17,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x27,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x37,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x47,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x57,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x67,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x77,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x87,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0x97,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0xA7,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0xB7,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0xC7,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0xD7,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0xE7,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
+    { 0xF7,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
 
     { 0xF2, RHS_ZP_IND, RETIRE_SBC, 0 }, // SBC ($zp)
     { 0xE9, RHS_IMM,    RETIRE_SBC, 0 }, // SBC #imm

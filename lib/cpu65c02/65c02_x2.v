@@ -380,6 +380,7 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RETIRE_ADC])     retire_adc();
                 if (decoder_vector[`DECODER_RETIRE_AND])     retire_and();
                 if (decoder_vector[`DECODER_RETIRE_ASL_RMW]) retire_asl_rmw(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_BBRBBS])  retire_bbrbbs();
                 if (decoder_vector[`DECODER_RETIRE_BIT])     retire_bit(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_CMP])     retire_cmp(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_BRANCH])  retire_branch();
@@ -389,6 +390,7 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RETIRE_OR])      retire_or();
                 if (decoder_vector[`DECODER_RETIRE_ROL])     retire_rol_rmw(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_ROR])     retire_ror_rmw(decoder_op3);
+                if (decoder_vector[`DECODER_RETIRE_RMBSMB])  retire_rmbsmb();
                 if (decoder_vector[`DECODER_RETIRE_SBC])     retire_sbc();
                 if (decoder_vector[`DECODER_RETIRE_STORE])   retire_store(decoder_op3);
 
@@ -423,10 +425,10 @@ module cpu_65c02(
 //                    8'h1E: begin rhs_absx(1);  retire_asl_rmw(1); end // ASL $oper,X
 
                 // **** BBR/BBS instructions ****
-                    8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
-                    8'h8F,8'h9F,8'hAF,8'hBF,8'hCF,8'hDF,8'hEF,8'hFF: begin
-                        retire_bbrbbs();
-                    end
+//                    8'h0F,8'h1F,8'h2F,8'h3F,8'h4F,8'h5F,8'h6F,8'h7F,
+//                    8'h8F,8'h9F,8'hAF,8'hBF,8'hCF,8'hDF,8'hEF,8'hFF: begin
+//                        retire_bbrbbs();
+//                    end
 
                 // **** BIT ****
 //                    8'h24: begin rhs_zp();     retire_bit(1); end // BIT $zp
@@ -712,8 +714,8 @@ module cpu_65c02(
                     8'h98: begin cpu_A <= cpu_Y;  retire_transfer(1, cpu_Y); end // TYA
 
                 // *** RMB/SMB ***
-                    8'h07, 8'h17, 8'h27, 8'h37, 8'h47, 8'h57, 8'h67, 8'h77,
-                    8'h87, 8'h97, 8'hA7, 8'hB7, 8'hC7, 8'hD7, 8'hE7, 8'hF7: begin retire_rmbsmb(); end
+//                    8'h07, 8'h17, 8'h27, 8'h37, 8'h47, 8'h57, 8'h67, 8'h77,
+//                    8'h87, 8'h97, 8'hA7, 8'hB7, 8'hC7, 8'hD7, 8'hE7, 8'hF7: begin retire_rmbsmb(); end
 
                 // *** TRB/TSB ***
                     8'h1C: begin rhs_abs16(); retire_trb(); end // TRB abs
