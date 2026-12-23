@@ -10,4 +10,5 @@ clean:
 	make -C basic clean
 	make -C galaguh clean
 	make -C controller_test clean
+	make -C echo_labyrinth clean
 	rm -f *.o
