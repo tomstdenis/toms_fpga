@@ -8,4 +8,6 @@ clean:
 	make -C qpi_sram clean
 	make -C breakout clean
 	make -C basic clean
+	make -C galaguh clean
+	make -C controller_test clean
 	rm -f *.o
