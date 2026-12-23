@@ -4,7 +4,7 @@ CL65     := cl65
 
 CPU      := 65c02
 CPPFLAGS := -I../inc
-CFLAGS   := -t none --cpu $(CPU) -O $(CPPFLAGS)
+CFLAGS   := -t none --cpu $(CPU) -Oirs $(CPPFLAGS)
 ASFLAGS  := -t none --cpu $(CPU) $(CPPFLAGS)
 
 SRCS_C   := $(wildcard *.c)
