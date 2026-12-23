@@ -4,6 +4,7 @@ Overview: 8x8 tile + 8x8/16x16 sprite render on a 256x224 surface with pixel dou
 to fill most of a 640x480 VGA scanout.
 
 Specs:
+    - vga_clk @25MHz, cpu_clk @ "other"
     - 33x29 tile scrollable background (1 byte per tile)
         - tile byte: [5:0] = index, [6] = X flip, [7] = Y flip
     - 32x28 tile fixed position foreground 
@@ -14,33 +15,40 @@ Specs:
             byte 1: [7:0] = X position (0..255)
             byte 2: [7:0] = Y position (0..223)
             byte 3: [0] = enable, [1] = 8x8 (0) / 16x16 (1), [7:2] = reserved
+    - 1 HW 16x16 cursor
     - 16 KB of VRAM
         - 0x0000..0x0FFF = fg tile art (64, 8x8 images row major linear scan)
         - 0x1000..0x1FFF = bg tile art (64, 8x8 images)
         - 0x2000..0x2FFF = sprite art (upto 64 8x8 sprites, min: 16, 16x16 sprites)
             - Sprite data is stored in 64 byte chunks where a 16x16 sprite consumes
               four contiugous chunks.  16x16 sprites can start at any 64 byte alignment
-        - 0x3000..0x3FFF = fg tile data (33*29 bytes), bg tile data (32*28 bytes), sprite OAMs (16*4 bytes)
-            - 0x3000..0x33BC - fg tile data in row major order
+        - 0x3000..0x3FFF = bg tile data (33*29 bytes), fg tile data (32*28 bytes), sprite OAMs (16*4 bytes)
+            - 0x3000..0x33BC - bg tile data in row major order
             - 0x33BD..0x33FF - [FREE]
-            - 0x3400..0x377F - bg tile data
+            - 0x3400..0x377F - fg tile data
             - 0x3780..0x37FF - [FREE]
             - 0x3800..0x383F - sprite OAM data (16 sprites x 4 bytes each)
             - 0x3840..0x38FF - [FREE]
-            - 0x3900         - tile control byte
+            - 0x3900         - layer control byte
                 - [0] - enable bg (1) / disable bg (0)
                 - [1] - enable sprites (1) / disable sprites (0)
                 - [2] - enable fg (1) / disable fg (0)
+                - [3] - enable cursor (1) / disable cursor (0)
             - 0x3901         - BG scroll
                 - [2:0] - X scroll
                 - [5:3] - Y scroll
                 - [7:6] - unused
-            - 0x3902..0x3FFF - [FREE] for other uses
+            - 0x3902         - BG default colour (drawn when BG tiles have the 0xE3 byte)
+            - 0x3903         - HW cursor X
+            - 0x3904         - HW cursor y
+            - 0x3905..0x39FF - [FREE]
+            - 0x3A00..0x3AFF - HW cursor sprite data (16x16)
+            - 0x3B00..0x3FFF - [FREE] for other uses
     - 2KB scanout buffer
         - 0x0000..0x00FF - buffer 0
         - 0x0100..0x01FF - buffer 1
         - 0x0200..0x07FF - [FREE] for use by renderer
-    - art data is in RGB332 format no palette
+    - art pixel data is in RGB332 format no palette
         - [7:5] - red
         - [4:2] - green
         - [1:0] - blue
@@ -51,6 +59,8 @@ Specs:
           16x16 sprites occupy "the next" 256 bytes.  The bits [5:0] of byte 0 of the OAM
           is used as the upper 6 bits of the address so sprites start at {oam_byte0[5:0], 6'd0}
           in the sprite region of VRAM
+        - Sprite indices 61,62, and 63 with 16x16 sprites will result in it wrapping back
+          to the start of the 12-bit span (back to 0x2000...)
     - CPU access provided by indirect ports
         - clocked on cpu_clk (rest is clocked on vga_clk)
         - [0]    cpu_wr_en
@@ -74,12 +84,15 @@ Theory of operation:
         - Only 512 pixels wide are drawn (rest are black) (256 source pixels)
         - Only 448 pixels tall are drawn (rest are black) (224 unique lines)
         - Render has 1600 dot clock cycles to produce the next line buffer
-    - Render always draws using painters algo the BG, sprites, then FG (all if enabled)
+    - On POR the render starts drawing logical line 1, on vblank it prepares line 0 like usual        
+    - Render always draws using painters algo the BG, sprites, FG, then HW cursor (all if enabled)
         - BG layer (if enabled):
             - Only 32x28 8x8 tiles are being drawn but because it allows scrolling
               the tilemap is in 33x29 format.
             - Drawn using X/Y scrolling from a 33x29 map
-            - Always draws (0xE3's are written)
+            - Transparent tile pixels (0xE3) use the BG default colour
+        - BG layer (if not enabled):
+            - Write the BG default colour to the scan buffer
         - Sprites (if enabled):
             - Drawn from sprite 0 to 15, higher numbered sprites will overwrite lower numbed
               sprites
@@ -87,6 +100,9 @@ Theory of operation:
             - 0xE3 valued pixels are transparent
         - FG layer (if enabled):
             - Draws a 32x28 8x8 tile map with no scrolling, over top of BG and sprites
+            - 0xE3 valued pixels are transparent
+        - HW cursor (if enabled):
+            - Draws a 16x16 sprite on top of all layers.
             - 0xE3 valued pixels are transparent
 
 Implementation:
@@ -97,6 +113,11 @@ Implementation:
         - For the love of all that is synchronous, recall you're drawing the NEXT
           line, e.g. (vga_y/2)+1 not (vga_y/2)
         - BG rendering (this is the logic for non-scrolling, update for scrolling later))
+            - 1 cycle, Address default layer control byte
+            - 1 cycle, address BG scroll byte
+            - 1 cycle, latch layer control byte, address default BG colour
+            - 1 cycle, latch BG scroll byte 
+            - 1 cycle, latch BG default colour
             - 32 times
                 - 1 cycle, set tile data address
                 - 1 cycle, wait
@@ -104,30 +125,53 @@ Implementation:
                 - 1 cycle, wait, increment art address
                 - 8 times
                     - 1 cycle, Read art data, increment art address, issue write to scanout buffer                    
-            - 32 * (1+1+1+1+8*(1))  = 384 cycles
+            - 5 + 32 * (1+1+1+1+8*(1))  = 389 cycles (5+256 if disabled to fill scan buffer)
             - To handle scrolling it's better to think of this as a "for 256 pixels" job
               where each tile art boundary you jump to reading the next art tile data
         - SPRITE rendering (this assumes they're all drawn for max cycle spend)
             - 16 times
-                - 1 cycle, set OAM byte 1 address
+                - 1 cycle, set OAM byte 0 address
                 - 1 cycle, wait and increment OAM address
                 - 1 cycle, read oam byte 0, increment OAM address
                 - 1 cycle, read oam byte 1, increment OAM address
-                - 1 cycle, read oam byte 2, set address of first art pixel
-                - 1 cycle, read oam byte 3, increment address to 2nd art pixel
+                - 1 cycle, read oam byte 2
+                - 1 cycle, read oam byte 3, set address of first sprite pixel
+                - 1 cycle, wait, increment sprite pixel address
                 - 8 or 16 times (depending on if this is 8x8 or 16x16)
                     - 1 cycle, read art pixel, write pixel (if not transparent), inc addresses
-            - 16 * (6+(8,16)*1) = 224 or 352 cycles (224 min, 352 max)
+                - Each sprite takes ~15 or ~23 cycles depending on 8x8 or 16x16 mode
+            - 16 * (7+(8,16)*1) = 240 or 368 cycles (240 min, 368 max)
         - FG rendering
-            - Similar to BG except no scrolling and we support transparent pixels
-            - Expect to take around 384 cycles
-        - Total expected cycle spend: around 384 + 352 + 384 = ~1120,
-          leaving about 480 cycles to spare
-        - Most likely I will implement this as three FSMs that hand off to each other
+            - Similar to BG except no scrolling
+            - 32 times
+                - 1 cycle, set tile address
+                - 1 cycle, wait
+                - 1 cycle, read tile data, address first pixel
+                - 1 cycle, wait, increment pixel address
+                - 8 times
+                    - 1 cycle, read pixel data, write pixel data, advance addresses
+            - Cycles: 32 * (4 + 8) = 384 cycles
+        - HW cursor rendering
+            - Should be roughly like SPRITE rendering
+            - Cycles:
+                - 1 cycle, to set HW cursor X address
+                - 1 cycle, wait, set address of Y
+                - 1 cycle, latch X
+                - 1 cycle, latch Y, address first pixel of cursor
+                - 1 cycle, wait, advance pixel address
+                - 16 times:
+                    - 1 cycle, write cursor to scanout, advance addresses
+            - Budget: 5 + 16 = 21 cycles
+        - Total expected cycle spend: around 389 + 368 + 384 + 21 = ~1162,
+          leaving about 438 cycles to spare
+        - Most likely I will implement this as four FSMs that hand off to each other
             - All in the same block since they will drive the same VRAM/scanout ports
+            - Each will drive their own vram_addr net which is then muxed into the BRAM
+              address port
             - FSM 0: BG tiles, waits for scanout to strobe it switched buffers
             - FSM 1: Sprite rendering
             - FSM 2: FG tiles
+            - FSM 3: HW cursor rendering
 */
 
 `timescale 1ns/1ps
@@ -176,8 +220,8 @@ module tilemode #(
 );
 
 // VGA signalling
-    reg  [$clog2(V_TOTAL):0] vga_x;								// Pixel X coordinate
-    reg  [$clog2(H_TOTAL):0] vga_y;								// Pixel Y coordinate
+    reg  [$clog2(H_TOTAL):0] vga_x;								// Pixel X coordinate
+    reg  [$clog2(V_TOTAL):0] vga_y;								// Pixel Y coordinate
 	
 // VGA timing generator    
     always @(*) begin
