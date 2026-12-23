@@ -1,15 +1,23 @@
 /*
  * TIMMY GALAGA - V-Sync Locked CP437 Arcade Shooter for timmy65 (65C02 / cc65)
  *
- * Controls (over UART):
- *   A / D  (or J / L)   Move left / right
- *   SPACE  (or W / K)   Fire
- *   P                   Pause
- *   Q                   Quit
+ * Controls (UART + NES/SNES pad simultaneously):
+ *   A / D (or J / L) / D-Pad L/R   Move left / right
+ *   SPACE (or W / K) / A or B      Fire
+ *   P                / START       Pause
+ *   Q                / SEL+START   Quit
  */
 
 #include <stdint.h>
 #include "timmy65.h"
+
+/* --- Controller configuration --- */
+#ifndef CONTROLLER_BANK
+#define CONTROLLER_BANK 3u
+#endif
+
+/* Columns moved per 30 FPS game tick when holding D-pad (1 = precise, 2 = fast) */
+#define PAD_MOVE_STEP   1
 
 /* --- CP437 Glyphs --- */
 #define CH_EMPTY      ' '
@@ -222,6 +230,42 @@ static void poll_input(void) {
     }
 }
 
+/* Poll NES/SNES pad once per game tick (or per V-sync while paused) */
+static void poll_controller(void) {
+    uint8_t cur, prev, edge;
+
+    controller_poll_update(CONTROLLER_BANK);
+
+    /* Mask to bits 0..7 so genuine NES 4021 shift-in 0s on bits 8..15 stay ignored */
+    cur  = (uint8_t)(pad1_state & 0x00FFu);
+    prev = (uint8_t)(pad1_prev  & 0x00FFu);
+
+    /* Ignore floating-low disconnected line (all 8 buttons simultaneously impossible) */
+    if (cur == 0xFFu) return;
+
+    if (cur != 0u) {
+        rng ^= (uint16_t)(cur + tick) << 3;
+        if (rng == 0u) rng = 0x5A3Cu;
+    }
+
+    edge = (uint8_t)(cur & (uint8_t)~prev);
+
+    if (edge & PAD_START) {
+        if (cur & PAD_SELECT) {
+            quit_flag = 1u;
+        } else {
+            pause_flag ^= 1u;
+        }
+    }
+
+    if (!pause_flag) {
+        if (cur & PAD_LEFT)  move_player(-PAD_MOVE_STEP);
+        if (cur & PAD_RIGHT) move_player(PAD_MOVE_STEP);
+        /* Bit 0 = NES A / SNES B, Bit 1 = NES B / SNES Y */
+        if (cur & (PAD_B | PAD_Y)) spawn_player_bullet();
+    }
+}
+
 /* Wait for one V-blank edge while keeping UART input responsive */
 static void wait_vsync(void) {
     while ((INT_PENDING & INT_VGA_VSYNC_MASK) == 0u) {
@@ -325,7 +369,7 @@ static void update_hud(void) {
     put_num(25u, 0u, high_score, 5u);
     put_num(36u, 0u, wave, 2u);
     put_num(45u, 0u, lives, 1u);
-    puts_at(10u, 1u, "A/D MOVE   SPACE FIRE   P PAUSE   Q QUIT");
+    puts_at(10u, 1u, "A/D:MOVE  SPC/AB:FIRE  P/ST:PAUSE  Q/SEL+ST:QUIT");
     hud_dirty = 0u;
 }
 
@@ -656,6 +700,7 @@ int main(void) {
     uint8_t div, back;
 
     init_row_table();
+    controller_init(CONTROLLER_BANK);
 
     high_score = 0u;
     quit_flag  = 0u;
@@ -666,6 +711,8 @@ int main(void) {
     new_game();
 
     while (!quit_flag) {
+        poll_controller();
+
         if (pause_flag != was_paused) {
             was_paused = pause_flag;
             wait_vsync();
