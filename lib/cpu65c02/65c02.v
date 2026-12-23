@@ -270,8 +270,7 @@ module cpu_65c02(
             cpu_X           <= 8'h00;             // X = 0
             cpu_Y           <= 8'h00;             // Y = 0
             cpu_A           <= 8'h00;             // A = 0
-            cpu_SR          <= 8'h00;             // clear flags (TODO real values!!!)
-            cpu_SR[FLAGS_D] <= 1'b1;              // Decimal mode is POR default
+            cpu_SR          <= 8'h00;             // clear flags
             cpu_PC          <= 16'hFFFC;          // we already "read" the JMP opcode
 
             bus_cycle       <= 1;                 // start on cycle 1 of the JMP

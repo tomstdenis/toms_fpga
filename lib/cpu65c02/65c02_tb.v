@@ -206,7 +206,7 @@ module cpu65c02_tb;
             8'h00,        // exp_a
             8'h00,        // exp_x
             8'h00,        // exp_y
-            8'b0000_1000, // exp_sr 
+            8'b0000_0000, // exp_sr 
             16'hxxxx,     // test addr
             8'hxx         // test_mem_val     
         );
