@@ -43,7 +43,7 @@
 #define UART_DATA           MMIO_REG(0x000u)
 #define UART_STATUS         MMIO_REG(0x001u)
 
-#define UART_STATUS_RX_READY 0x01u  /* bit 0: latched_uart[2] */
+#define UART_STATUS_RX_READY 0x01u  /* bit 0: Byte available to read from UART_DATA  */
 #define UART_STATUS_TX_FULL  0x40u  /* bit 6: uart_tx_fifo_full */
 #define UART_STATUS_TX_EMPTY 0x80u  /* bit 7: uart_tx_fifo_empty */
 
@@ -77,16 +77,16 @@
  *   INT_ENABLE  (R/W): Interrupt enable mask
  *   INT_PENDING (R/W1C): Write 1 to clear pending bit
  * ============================================================================ */
-#define INT_ENABLE_ADDR     (MMIO_BASE + 0x00Au)
-#define INT_PENDING_ADDR    (MMIO_BASE + 0x00Bu)
+#define INT_ENABLE_ADDR     (MMIO_BASE + 0x00Au)     /* Enable IRQ for a given source */
+#define INT_PENDING_ADDR    (MMIO_BASE + 0x00Bu)     /* Pending interrupts, write 1 to clear */
 
 #define INT_ENABLE          MMIO_REG(0x00Au)
 #define INT_PENDING         MMIO_REG(0x00Bu)
 
-#define INT_UART_RX_BIT     0
-#define INT_TIMER_BIT       1
-#define INT_VGA_VSYNC       2
-#define INT_VGA_HSYNC       3
+#define INT_UART_RX_BIT     0                        /* Byte available to read */
+#define INT_TIMER_BIT       1                        /* Timer has countede down to zero */
+#define INT_VGA_VSYNC       2                        /* Vertical blank started */
+#define INT_VGA_HSYNC       3                        /* Horizontal blank started */
 
 #define INT_UART_RX_MASK    (1u << INT_UART_RX_BIT)  /* 0x01 */
 #define INT_TIMER_MASK      (1u << INT_TIMER_BIT)    /* 0x02 */
@@ -97,6 +97,8 @@
  * Timer ($F00C - $F00D)
  *   TIMER_LO (R/W): Reload value low byte
  *   TIMER_HI (R/W): Reload value high byte; writing loads counter & clears INT_TIMER
+ * INT_TIMER_BIT fires when the timer counts down to zero.  It autoreloads when
+ * it hits zero OR when you write to TIMER_HI.
  * ============================================================================ */
 #define TIMER_LO_ADDR       (MMIO_BASE + 0x00Cu)
 #define TIMER_HI_ADDR       (MMIO_BASE + 0x00Du)
