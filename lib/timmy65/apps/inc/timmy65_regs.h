@@ -85,9 +85,13 @@
 
 #define INT_UART_RX_BIT     0
 #define INT_TIMER_BIT       1
+#define INT_VGA_VSYNC       2
+#define INT_VGA_HSYNC       3
 
 #define INT_UART_RX_MASK    (1u << INT_UART_RX_BIT)  /* 0x01 */
 #define INT_TIMER_MASK      (1u << INT_TIMER_BIT)    /* 0x02 */
+#define INT_VGA_VSYNC_MASK  (1u << INT_VGA_VSYNC)    /* 0x04 */
+#define INT_VGA_HSYNC_MASK  (1u << INT_VGA_HSYNC)    /* 0x08 */
 
 /* ============================================================================
  * Timer ($F00C - $F00D)

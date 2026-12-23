@@ -185,10 +185,14 @@ module timmy65_soc #(
     // Interrupt controller
     localparam
         INT_UART_RX_READY = 0,
-        INT_TIMER         = 1;
+        INT_TIMER         = 1,
+        INT_VGA_VSYNC     = 2,
+        INT_VGA_HSYNC     = 3;
 
     reg [7:0] int_enable;
     reg [7:0] int_pending;
+    reg [2:0] vga_vsync_l;
+    reg [2:0] vga_hsync_l;
 
     // MMIO offsets from $F000
     localparam
@@ -223,7 +227,6 @@ module timmy65_soc #(
         o_vga_g       <= text_vga_g;
         o_vga_b       <= text_vga_b;
     end
-
 
     // BUS
     always @(*) begin
@@ -274,6 +277,17 @@ module timmy65_soc #(
         // are we approaching a posedge of the latched uart?
         if (~latched_uart[2] & latched_uart[1]) begin
             int_pending[INT_UART_RX_READY] <= 1'b1;
+        end
+
+        // handle VGA V/H sync ints
+        vga_vsync_l <= {vga_vsync_l[1:0], o_vga_v_blank};
+        if (~vga_vsync_l[2] & vga_vsync_l[1]) begin
+            int_pending[INT_VGA_VSYNC] <= 1'b1;
+        end
+
+        vga_hsync_l <= {vga_hsync_l[1:0], o_vga_h_blank};
+        if (~vga_hsync_l[2] & vga_hsync_l[1]) begin
+            int_pending[INT_VGA_HSYNC] <= 1'b1;
         end
 
         if (cpu_phase) begin
