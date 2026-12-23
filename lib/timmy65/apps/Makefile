@@ -11,4 +11,5 @@ clean:
 	make -C galaguh clean
 	make -C controller_test clean
 	make -C echo_labyrinth clean
+	make -C voxel clean
 	rm -f *.o
