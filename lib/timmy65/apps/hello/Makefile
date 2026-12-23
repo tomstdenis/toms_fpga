@@ -6,7 +6,7 @@ CA65    := ca65
 CPU     := 65c02
 CFG     := ../timmy65.cfg
 
-CFLAGS  := -t none --cpu $(CPU) -O -I../inc/
+CFLAGS  := -t none --cpu $(CPU) -Oirs -I../inc/
 ASFLAGS := -t none --cpu $(CPU)
 LDFLAGS := -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
 

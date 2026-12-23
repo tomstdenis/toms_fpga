@@ -9,7 +9,7 @@ CFG     := ../timmy65.cfg
 INC     := ../inc
 LIB     := ../lib/timmy65.a
 
-CFLAGS  := -t none --cpu $(CPU) -O -I$(INC)
+CFLAGS  := -t none --cpu $(CPU) -Oirs -I$(INC)
 ASFLAGS := -t none --cpu $(CPU) -I$(INC)
 LDFLAGS := -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
 
