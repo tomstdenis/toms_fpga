@@ -7,4 +7,5 @@ clean:
 	make -C cylon_leds clean
 	make -C qpi_sram clean
 	make -C breakout clean
+	make -C basic clean
 	rm -f *.o
