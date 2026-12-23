@@ -12,4 +12,5 @@ clean:
 	make -C controller_test clean
 	make -C echo_labyrinth clean
 	make -C voxel clean
+	make -C plasma clean
 	rm -f *.o
