@@ -1,0 +1,8 @@
+my alie NES extension cord mapping
+
+red = VCC (chk)
+yellow = gnd (chk)
+blue = clock (chk) SIO[1] (avr.c2=12)
+black = latch (chk) SIO[0] (avr.c3=13)
+green = data (chk) SIO[2] (avr.c1=11)
+
