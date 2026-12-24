@@ -5,7 +5,7 @@ to fill most of a 640x480 VGA scanout.
 
 Specs:
     - vga_clk @25MHz, cpu_clk @ "other"
-    - 33x29 tile scrollable background (1 byte per tile)
+    - 33x29 tile scrollable + offsetable background (1 byte per tile)
         - tile byte: [5:0] = index, [6] = X flip, [7] = Y flip
     - 32x28 tile fixed position foreground 
         - tile byte: [5:0] = index, [6] = X flip, [7] = Y flip
@@ -192,8 +192,7 @@ module tilemode #(
     parameter H_TOTAL      = 800,
 
     // Vertical constants
-    parameter V_VISIBLE    = 400,
-    parameter V_VISIBLE_S  = 480,
+    parameter V_VISIBLE    = 480,
     parameter V_FRONT      = 7,
     parameter V_SYNC       = 2,
     parameter V_BACK       = 33,
@@ -228,15 +227,15 @@ module tilemode #(
 // VGA timing generator    
     always @(*) begin
         // Active video flag (high when inside the 640x480 area)
-        active_video = (vga_x < H_VISIBLE) && (vga_y < V_VISIBLE_S);
+        active_video = (vga_x < H_VISIBLE) && (vga_y < V_VISIBLE);
 
         // Horizontal Sync (Active Low for 640x480)
         h_sync       = ~((vga_x >= (H_VISIBLE + H_FRONT)) && (vga_x < (H_VISIBLE + H_FRONT + H_SYNC)));
         h_blank      = (vga_x >= H_VISIBLE) ? 1'b1 : 1'b0;
 
         // Vertical Sync (Active Low for 640x480)
-        v_sync       = ~((vga_y >= (V_VISIBLE_S + V_FRONT)) && (vga_y < (V_VISIBLE_S + V_FRONT + V_SYNC)));
-        v_blank      = (vga_y >= V_VISIBLE_S) ? 1'b1 : 1'b0;
+        v_sync       = ~((vga_y >= (V_VISIBLE + V_FRONT)) && (vga_y < (V_VISIBLE + V_FRONT + V_SYNC)));
+        v_blank      = (vga_y >= V_VISIBLE) ? 1'b1 : 1'b0;
     end
 
     always @(posedge vga_clk) begin
@@ -276,19 +275,67 @@ module tilemode #(
     end
 
 // SCANOUT buffer 2KB
-    reg [7:0] scanout[0:2047];
-    reg [11:0] rnd_scan_addr;           // render port (write)
+    reg [7:0]  scanout[0:2047];
+    reg [7:0]  rnd_scan_addr;           // render port (write)
     reg [7:0]  rnd_scan_data_in;
     reg        rnd_scan_wr_en;
-    reg [11:0] scan_scan_addr;          // SCANOUT port (read)
+    reg [7:0]  scan_scan_addr;          // SCANOUT port (read)
     reg [7:0]  scan_scan_data_out;
+    reg        scan_line_no;            // which line is being rendered
+    reg        scan_line_strobe;        // goes high for 1 cycle when line buffer swaps
 
     always @(posedge vga_clk) begin
         if (rnd_scan_wr_en) begin
-            scanout[rnd_scan_addr] <= rnd_scan_data_in;
+            scanout[{2'b00, ~scan_line_no, rnd_scan_addr}] <= rnd_scan_data_in;
         end
     end
     always @(posedge vga_clk) begin
-        scan_scan_data_out <= scanout[scan_scan_addr];
+        scan_scan_data_out <= scanout[{2'b00, scan_line_no, scan_scan_addr}];
+    end
+
+// SCANOUT driver (generates the 512x448 image from the scanout BRAM)
+    reg [7:0] scan_byte;
+    always @(posedge vga_clk) begin
+        scan_line_strobe <= 1'b0;
+        if (vga_x < 512 && vga_y < 448) begin
+            // draw the next pixel
+            scan_byte <= scan_scan_data_out;
+            if (~vga_x) begin
+                // change address on even columns so the data is ready for the next
+                // even column with BRAM registered latency
+                scan_scan_addr <= scan_scan_addr + 1'b1;
+            end
+        end else begin
+            // handle resetting
+            scan_byte <= 8'h00;         // output black
+            // we don't need to reset scan_scan_addr since it's 8 bits
+            // and we read out 256 bytes so it should be zero here already
+
+            if (vga_x == H_TOTAL-2) begin
+                if (vga_y[0]) begin
+                    // odd line so we need to flip pages
+                    scan_line_no     <= ~scan_line_no;
+                    scan_line_strobe <= 1'b1;
+                end
+            end
+        end
+
+        if (~rst_n) begin
+            scan_scan_addr   <= 0;
+            scan_line_no     <= 1'b0;
+            scan_line_strobe <= 1'b0;
+            scan_byte        <= 8'h00;
+        end
+    end
+    always @(*) begin
+        vga_r = 0;
+        vga_g = 0;
+        vga_b = 0;
+        if (active_video) begin
+            // scan_byte stores a rrrgggbb packed 332
+            vga_r = {scan_byte[7:5], &scan_byte[7:5]};
+            vga_g = {scan_byte[4:2], &scan_byte[4:2]};
+            vga_b = {scan_byte[1:0], &scan_byte[1:0], |scan_byte[1:0]};
+        end
     end
 endmodule
