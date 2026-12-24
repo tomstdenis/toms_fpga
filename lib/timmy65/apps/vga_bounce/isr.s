@@ -3,7 +3,7 @@
 .export _irq_ticks
 .export _irq_stub
 
-INT_PENDING = $F00B
+INT_PENDING = $F023
 INT_TIMER_M = $02
 
 .segment "BSS"
