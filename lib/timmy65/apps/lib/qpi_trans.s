@@ -7,6 +7,8 @@
 .importzp c_sp, ptr1, tmp1, tmp2, tmp3
 
 GPIO_DATA_BASE = $F002
+GPIO_W1C_BASE  = $F006
+GPIO_W1S_BASE  = $F00A
 QPI_SCK_BIT    = $01
 QPI_SIO_MASK   = $F0
 
@@ -93,14 +95,19 @@ _qpi_rx_byte:
 ; ---------------------------------------------------------------------------
 ; Burst transfers. Each loop is assembled once per bank (0..3), so the port
 ; is addressed absolutely (GPIO_DATA_BASE + bank) and X stays free.
-; The bank's shadow is updated once at the end, so nothing (e.g. an IRQ
-; handler) may change that GPIO byte during a burst.
+; Reads only touch SCK (through W1S/W1C), so other pins in the bank are left
+; alone. Writes store the whole port and update the shadow once at the end, so
+; nothing (e.g. an IRQ handler) may change that GPIO byte during a write burst.
 ; ---------------------------------------------------------------------------
 
 .rodata
 shl4:                           ; shl4[v] = (v << 4) & $FF
 .repeat 256, i
         .byte   (i << 4) & $FF
+.endrepeat
+shr4:                           ; shr4[v] = v >> 4
+.repeat 256, i
+        .byte   i >> 4
 .endrepeat
 
 .code
@@ -155,30 +162,23 @@ burst_exit:
         lda     _qpi_shadow_out+bank
         and     #<(~QPI_SCK_BIT)
         sta     _qpi_shadow_out+bank
-        sta     tmp2            ; SCK-low value
-        ora     #QPI_SCK_BIT
-        tax                     ; X = SCK-high value
+        ldx     #QPI_SCK_BIT
+        stx     GPIO_W1C_BASE+bank      ; start with SCK low
 loop:
         ; high nibble
-        stx     GPIO_DATA_BASE+bank        ; 4  SCK high
-        lda     GPIO_DATA_BASE+bank        ; 4
-        and     #$F0            ; 2
-        sta     tmp1            ; 3
-        lda     tmp2            ; 3
-        sta     GPIO_DATA_BASE+bank        ; 4  SCK low
+        stx     GPIO_W1S_BASE+bank      ; 4  SCK high
+        lda     GPIO_DATA_BASE+bank     ; 4
+        stx     GPIO_W1C_BASE+bank      ; 4  SCK low
+        and     #$F0                    ; 2
         ; low nibble
-        stx     GPIO_DATA_BASE+bank        ; 4  SCK high
-        lda     GPIO_DATA_BASE+bank        ; 4
-        lsr     a               ; 8
-        lsr     a
-        lsr     a
-        lsr     a
-        ora     tmp1            ; 3
-        sta     (ptr1),y        ; 6
-        lda     tmp2            ; 3
-        sta     GPIO_DATA_BASE+bank        ; 4  SCK low
-        iny                     ; 2
-        bne     loop           ; 3
+        stx     GPIO_W1S_BASE+bank      ; 4  SCK high
+        ldx     GPIO_DATA_BASE+bank     ; 4
+        ora     shr4,x                  ; 4  (+1 if page crossed)
+        sta     (ptr1),y                ; 6
+        ldx     #QPI_SCK_BIT            ; 2
+        stx     GPIO_W1C_BASE+bank      ; 4  SCK low
+        iny                             ; 2
+        bne     loop                    ; 3
         inc     ptr1+1
         dec     tmp3
         bne     loop
