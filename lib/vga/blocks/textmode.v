@@ -20,8 +20,8 @@ module textmode #(
     parameter V_BACK       = 33,
     parameter V_TOTAL      = 525,
 
-    // symbol size
-    parameter SYMBOL_BITS   = 8                                     // how many bits per text char
+    parameter CLK_REG      = 1'b1,                                  // 1 == 25MHz clock, 0 == 50MHz clock
+    parameter SYMBOL_BITS  = 8                                      // how many bits per text char
 )
 (
 	input wire		                 clk,							// Pixel clock
@@ -45,6 +45,7 @@ module textmode #(
     output reg [3:0]                 vga_b
 );	
     reg [11:0] row_start;
+    reg        phase;
 
 // VGA signalling
     reg  [$clog2(H_TOTAL):0]  x;								// Pixel X coordinate
@@ -68,23 +69,28 @@ module textmode #(
     end
 
     always @(posedge clk) begin
-        // X and Y Counter Logic
-        x <= x + 1'b1;
-        if (x == (H_TOTAL - 1)) begin
-            x <= 0;
-            y <= y + 1'b1;
-            if (y == (V_TOTAL - 1)) begin
-                y <= 0;
+        phase <= ~phase;
+        if (CLK_REG || ~phase) begin
+            // X and Y Counter Logic
+            x <= x + 1'b1;
+            if (x == (H_TOTAL - 1)) begin
+                x <= 0;
+                y <= y + 1'b1;
+                if (y == (V_TOTAL - 1)) begin
+                    y <= 0;
+                end
             end
         end
 
         if (~rst_n) begin
             x      <= 0;
             y      <= 0;
+            phase  <= 1'b0;
         end
     end
 
 // Symbol generator
+    
 	always @(posedge clk) begin
         if (y < V_VISIBLE && x < (H_VISIBLE - X_FETCH_DELAY)) begin
             // need to set next address
@@ -92,13 +98,15 @@ module textmode #(
             // 16px:  every 16 - 2 * X_FETCH_DELAY
             if ((~x_dbl && x[2:0] == (8-X_FETCH_DELAY-X_FETCH_DELAY)) ||
                 (x_dbl && x[3:0] == (16-X_FETCH_DELAY-X_FETCH_DELAY))) begin // set address before next 8px 
-                rd_addr <= rd_addr + 1'b1;
+                rd_addr <= rd_addr + (CLK_REG == 1'b1 ? 1'b1 : phase);
             end
             // Latch symbol at the last column of font
             // we do this X_FETCH_DELAY ahead of the next symbol
             if ((~x_dbl && x[2:0] == (8-X_FETCH_DELAY)) ||
                 (x_dbl && x[3:0] == (16-X_FETCH_DELAY))) begin
-                symbol <= rd_data;
+                if (CLK_REG == 1'b1 || ~phase) begin
+                    symbol <= rd_data;
+                end
             end
         end else begin
             // we're either just entering HBLANK or VBLANK
