@@ -311,7 +311,58 @@ uart_getc:
 
 ; Minimal IRQ/NMI stub
 irq_handler:
-        JMP ($7FFE)
+        PHA
+        PHX
+        PHY
+        TSX
+        LDA $0104,X         ; stacked P
+        AND #$10
+        BNE @brk
+        PLY
+        PLX
+        PLA
+        JMP ($7FFE)         ; user IRQ vector in RAM[cite: 6]
+
+@brk:
+        JSR print_crlf
+        LDY #$00
+@tag:
+        LDA brk_hdr,Y
+        BEQ @regs
+        JSR uart_putc
+        INY
+        BRA @tag
+
+@regs:
+        ; Stack offsets relative to SP+1 in X:
+        ;   +1: Y, +2: X, +3: A, +4: P, +5: PCL, +6: PCH
+        LDA $0103,X         ; A
+        JSR brk_byte
+        LDA $0102,X         ; X
+        JSR brk_byte
+        LDA $0101,X         ; Y
+        JSR brk_byte
+        LDA $0104,X         ; P
+        JSR brk_byte
+        LDA #' '
+        JSR uart_putc
+        LDA $0106,X         ; PCH
+        JSR print_hex
+        LDA $0105,X         ; PCL
+        JSR print_hex
+        JSR print_crlf
+        JMP escape          ; Wozmon cancel/prompt[cite: 6]
+
+brk_byte:
+        PHA
+        LDA #' '
+        JSR uart_putc
+        PLA
+        JMP print_hex
+
+brk_hdr:
+        .byte "BRK", $00
+
 nmi_handler:
         JMP ($7FFC)
 
