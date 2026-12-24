@@ -16,6 +16,10 @@
 ; --- Hardware MMIO ($F000-$F7FF) ---
 UART_DATA   = $F000
 UART_STATUS = $F001         ; bit 7: TX empty, bit 6: TX full, bit 0: RX ready
+GPIO_DATA   = $F002         ; 4 banks, $F002-$F005
+GPIO_DIR    = $F012         ; 4 banks, $F012-$F015 (1 = output)
+INT_ENABLE  = $F022
+INT_PENDING = $F023         ; write 1 to clear
 
 ; --- Zero-page workspace ---
 XAML        = $24           ; Last opened examine address (lo/hi)
@@ -41,13 +45,26 @@ reset:
         LDX #$FF
         TXS
 
-        ; RESET 
+        ; Quiet the hardware (matters after a warm reset)
+        STZ INT_ENABLE  ; disable all interrupt sources
+        LDX #$03
+@gpio:
+        STZ GPIO_DIR,X  ; inputs first, so clearing data can't glitch pins
+        STZ GPIO_DATA,X
+        DEX
+        BPL @gpio
+
+        ; Default user IRQ/NMI vectors to a bare RTI
         LDA #<stub_rti
         STA $7FFC       ; store lo byte of PC
         STA $7FFE
         LDA #>stub_rti
         STA $7FFD       ; store hi byte of PC
         STA $7FFF
+
+        LDA #$FF
+        STA INT_PENDING ; drop stale pending interrupts
+        LDA UART_DATA   ; discard any stale RX byte
 
         ; Print startup banner
         LDX #$00
@@ -64,6 +81,7 @@ escape:
         JSR uart_putc
 
 getline:
+        CLD                 ; user code may return with decimal mode set
         JSR print_crlf
         LDY #$00
 
@@ -321,8 +339,8 @@ banner_msg:
 ; ============================================================================
 ; Timmy65 65C02 Disassembler (ca65)
 ; Usage from Wozmon:
-;   F800 D      Examine $F800, then disassemble 16 instructions from $F800
-;   D           Continue disassembling the next 16 instructions
+;   F800L       Examine $F800, then disassemble 16 instructions from $F800
+;   L           Continue disassembling the next 16 instructions
 ; ============================================================================
 
 ; --- Zero-page scratch (continues after Wozmon's $24..$2B) ---
