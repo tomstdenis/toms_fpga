@@ -90,7 +90,6 @@ module textmode #(
     end
 
 // Symbol generator
-    
 	always @(posedge clk) begin
         if (y < V_VISIBLE && x < (H_VISIBLE - X_FETCH_DELAY)) begin
             // need to set next address

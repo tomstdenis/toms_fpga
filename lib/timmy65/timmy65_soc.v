@@ -4,7 +4,8 @@
 
 module timmy65_soc #(
     parameter CPU_FREQ_KHZ = 10_000,
-    parameter UART_BAUD    = 115_200
+    parameter UART_BAUD    = 115_200,
+    parameter TEXTMODE_CLK_REG = 1'b1
 ) (
     input wire vga_clk,
     input wire cpu_clk,
@@ -169,7 +170,7 @@ module timmy65_soc #(
         text_vga_rd_data  <= vga_ram[text_vga_rd_addr];
     end
 
-    textmode text(
+    textmode #(.CLK_REG(TEXTMODE_CLK_REG)) text(
         .clk(vga_clk), .rst_n(vrst_n),
         .x_dbl(1'b0), .y_dbl(1'b0),
         .rd_data(text_vga_rd_data), .rd_addr(text_vga_rd_addr),

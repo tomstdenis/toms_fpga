@@ -1,4 +1,3 @@
-`default_nettype wire
 module TimmyPLL(
     clkin,
     clkout0,

@@ -6,7 +6,7 @@
 //Part Number: GW5A-LV25MG121NC1/I0
 //Device: GW5A-25
 //Device Version: A
-//Created Time: Tue Dec 22 10:01:42 2026
+//Created Time: Thu Dec 24 16:50:26 2026
 
 //Change the instance name and port connections to the signal names
 //--------Copy here to design--------
