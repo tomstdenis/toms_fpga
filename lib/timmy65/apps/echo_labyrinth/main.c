@@ -31,8 +31,8 @@
 #define E_MAX      200u     /* rewind energy, in ticks */
 
 /* NES face buttons: A = bit 0, B = bit 1 */
-#define NES_A      PAD_B
-#define NES_B      PAD_Y
+#define NES_A      NES_BTN_A
+#define NES_B      NES_BTN_B
 
 static const uint16_t delta[257] = {
     256,256,256,256,256,256,256,256,256,256,256,257,257,257,257,257,
@@ -260,13 +260,13 @@ static void read_input(void) {
     if (cur == 0xFF) cur = 0;               /* unplugged */
     pad_edge = cur & (uint8_t)~prev;
     pad = cur;
-    if (key_fwd)   { --key_fwd;   pad |= PAD_UP; }
-    if (key_back)  { --key_back;  pad |= PAD_DOWN; }
-    if (key_left)  { --key_left;  pad |= PAD_LEFT; }
-    if (key_right) { --key_right; pad |= PAD_RIGHT; }
-    if (key_rew)   { --key_rew;   pad |= NES_B; }
-    if (pad_edge & PAD_START) {
-        if (cur & PAD_SELECT) quit_flag = 1; else pause_req = 1;
+    if (key_fwd)   { --key_fwd;   pad |= NES_BTN_UP; }
+    if (key_back)  { --key_back;  pad |= NES_BTN_DOWN; }
+    if (key_left)  { --key_left;  pad |= NES_BTN_LEFT; }
+    if (key_right) { --key_right; pad |= NES_BTN_RIGHT; }
+    if (key_rew)   { --key_rew;   pad |= NES_BTN_B; }
+    if (pad_edge & NES_BTN_START) {
+        if (cur & NES_BTN_SELECT) quit_flag = 1; else pause_req = 1;
         start_req = 1;
     }
 }
@@ -630,8 +630,8 @@ static uint8_t play_level(void) {
 
         /* turning is always allowed and does not advance time */
         if (!rewinding && !(pad & NES_A)) {
-            if (pad & PAD_LEFT)  pa = (pa - TURN) & 1023u;
-            if (pad & PAD_RIGHT) pa = (pa + TURN) & 1023u;
+            if (pad & NES_BTN_LEFT)  pa = (pa - TURN) & 1023u;
+            if (pad & NES_BTN_RIGHT) pa = (pa + TURN) & 1023u;
         }
         if (rewinding) {
             t = t > 2 ? t - 2 : 0;
@@ -645,12 +645,12 @@ static uint8_t play_level(void) {
             grace = 0;
         } else if (!grace) {
             was_x = px; was_y = py;
-            if (pad & NES_A) {
-                if (pad & PAD_LEFT)  try_move((pa - 256u) & 1023u);
-                if (pad & PAD_RIGHT) try_move((pa + 256u) & 1023u);
+            if (pad & NES_BTN_A) {
+                if (pad & NES_BTN_LEFT)  try_move((pa - 256u) & 1023u);
+                if (pad & NES_BTN_RIGHT) try_move((pa + 256u) & 1023u);
             }
-            if (pad & PAD_UP)   try_move(pa);
-            if (pad & PAD_DOWN) try_move((pa + 512u) & 1023u);
+            if (pad & NES_BTN_UP)   try_move(pa);
+            if (pad & NES_BTN_DOWN) try_move((pa + 512u) & 1023u);
             if (px != was_x || py != was_y) {   /* your steps are the clock */
                 ++t;
                 if (t > tmax) tmax = t;

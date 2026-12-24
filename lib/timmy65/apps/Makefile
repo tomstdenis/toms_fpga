@@ -13,4 +13,5 @@ clean:
 	make -C echo_labyrinth clean
 	make -C voxel clean
 	make -C plasma clean
+	make -C tetris clean
 	rm -f *.o

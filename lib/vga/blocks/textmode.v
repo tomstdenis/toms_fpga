@@ -47,8 +47,8 @@ module textmode #(
     reg [11:0] row_start;
 
 // VGA signalling
-    reg  [$clog2(V_TOTAL):0]  x;								// Pixel X coordinate
-    reg  [$clog2(H_TOTAL):0]  y;								// Pixel Y coordinate
+    reg  [$clog2(H_TOTAL):0]  x;								// Pixel X coordinate
+    reg  [$clog2(V_TOTAL):0]  y;								// Pixel Y coordinate
 	
 // symbol for font driver
 	reg  [SYMBOL_BITS-1:0]    symbol;							// symbol to feed font rom

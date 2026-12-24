@@ -39,9 +39,11 @@ Specs:
                 - [5:3] - Y scroll
                 - [7:6] - unused
             - 0x3902         - BG default colour (drawn when BG tiles have the 0xE3 byte)
-            - 0x3903         - HW cursor X
-            - 0x3904         - HW cursor y
-            - 0x3905..0x39FF - [FREE]
+            - 0x3903         - BG tile offset X, uses bits [4:0]
+            - 0x3904         - BG tile offset Y, uses bits [4:0]
+            - 0x3905         - HW cursor X
+            - 0x3906         - HW cursor y
+            - 0x3907..0x39FF - [FREE]
             - 0x3A00..0x3AFF - HW cursor sprite data (16x16)
             - 0x3B00..0x3FFF - [FREE] for other uses
     - 2KB scanout buffer
@@ -116,16 +118,18 @@ Implementation:
             - 1 cycle, Address default layer control byte
             - 1 cycle, address BG scroll byte
             - 1 cycle, latch layer control byte, address default BG colour
-            - 1 cycle, latch BG scroll byte 
-            - 1 cycle, latch BG default colour
+            - 1 cycle, latch BG scroll byte, address BG tile offset X
+            - 1 cycle, latch BG default colour, addres BG tile offset Y
+            - 1 cycle, latch BG tile offset X
+            - 1 cycle, latch BG tile offset Y (modulo 28)
             - 32 times
-                - 1 cycle, set tile data address
+                - 1 cycle, set tile data address (based on coarse scrolling and vga_x/vga_y)
                 - 1 cycle, wait
                 - 1 cycle, Read tile data (flip/index), address first pixel of art data
                 - 1 cycle, wait, increment art address
                 - 8 times
-                    - 1 cycle, Read art data, increment art address, issue write to scanout buffer                    
-            - 5 + 32 * (1+1+1+1+8*(1))  = 389 cycles (5+256 if disabled to fill scan buffer)
+                    - 1 cycle, Read art data, increment art address, issue write to scanout buffer
+            - 7 + 32 * (1+1+1+1+8*(1))  = 391 cycles (7+256 if disabled to fill scan buffer)
             - To handle scrolling it's better to think of this as a "for 256 pixels" job
               where each tile art boundary you jump to reading the next art tile data
         - SPRITE rendering (this assumes they're all drawn for max cycle spend)
@@ -162,8 +166,8 @@ Implementation:
                 - 16 times:
                     - 1 cycle, write cursor to scanout, advance addresses
             - Budget: 5 + 16 = 21 cycles
-        - Total expected cycle spend: around 389 + 368 + 384 + 21 = ~1162,
-          leaving about 438 cycles to spare
+        - Total expected cycle spend: around 391 + 368 + 384 + 21 = ~1164,
+          leaving about 436 cycles to spare
         - Most likely I will implement this as four FSMs that hand off to each other
             - All in the same block since they will drive the same VRAM/scanout ports
             - Each will drive their own vram_addr net which is then muxed into the BRAM

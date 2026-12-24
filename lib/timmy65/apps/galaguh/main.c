@@ -250,8 +250,8 @@ static void poll_controller(void) {
 
     edge = (uint8_t)(cur & (uint8_t)~prev);
 
-    if (edge & PAD_START) {
-        if (cur & PAD_SELECT) {
+    if (edge & NES_BTN_START) {
+        if (cur & NES_BTN_SELECT) {
             quit_flag = 1u;
         } else {
             pause_flag ^= 1u;
@@ -259,10 +259,9 @@ static void poll_controller(void) {
     }
 
     if (!pause_flag) {
-        if (cur & PAD_LEFT)  move_player(-PAD_MOVE_STEP);
-        if (cur & PAD_RIGHT) move_player(PAD_MOVE_STEP);
-        /* Bit 0 = NES A / SNES B, Bit 1 = NES B / SNES Y */
-        if (cur & (PAD_B | PAD_Y)) spawn_player_bullet();
+        if (cur & NES_BTN_LEFT)  move_player(-PAD_MOVE_STEP);
+        if (cur & NES_BTN_RIGHT) move_player(PAD_MOVE_STEP);
+        if (cur & (NES_BTN_B)) spawn_player_bullet();
     }
 }
 

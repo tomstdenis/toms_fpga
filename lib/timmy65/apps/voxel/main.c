@@ -27,10 +27,6 @@
 #define MAX_TGTS    6       /* simultaneous 3D drones */
 #define NSTEPS      24      /* raymarch steps (1 cell/step = 24 cell radius) */
 
-/* NES face buttons: A = bit 0 (PAD_B), B = bit 1 (PAD_Y) */
-#define NES_A       PAD_B
-#define NES_B       PAD_Y
-
 #ifndef VGA_PTR
 #define VGA_PTR     ((uint8_t *)VGA_MEM_BASE)
 #endif
@@ -214,14 +210,14 @@ static void read_input(void) {
     if (cur == 0xFF) cur = 0;
     pad_edge = cur & (uint8_t)~prev;
     pad = cur;
-    if (k_up)     { --k_up;     pad |= PAD_UP; }
-    if (k_dn)     { --k_dn;     pad |= PAD_DOWN; }
-    if (k_lt)     { --k_lt;     pad |= PAD_LEFT; }
-    if (k_rt)     { --k_rt;     pad |= PAD_RIGHT; }
-    if (k_thrust) { --k_thrust; pad |= NES_A; }
-    if (k_fire)   { --k_fire;   pad |= NES_B; }
-    if (pad_edge & PAD_START) {
-        if (cur & PAD_SELECT) quit_flag = 1; else pause_req = 1;
+    if (k_up)     { --k_up;     pad |= NES_BTN_UP; }
+    if (k_dn)     { --k_dn;     pad |= NES_BTN_DOWN; }
+    if (k_lt)     { --k_lt;     pad |= NES_BTN_LEFT; }
+    if (k_rt)     { --k_rt;     pad |= NES_BTN_RIGHT; }
+    if (k_thrust) { --k_thrust; pad |= NES_BTN_A; }
+    if (k_fire)   { --k_fire;   pad |= NES_BTN_B; }
+    if (pad_edge & NES_BTN_START) {
+        if (cur & NES_BTN_SELECT) quit_flag = 1; else pause_req = 1;
         start_req = 1;
     }
 }
@@ -604,13 +600,13 @@ int main(void) {
         }
 
         /* Hover-gunship controls: UP looks up, DOWN looks down, A thrusts */
-        if (pad & PAD_LEFT)  yaw -= 3;
-        if (pad & PAD_RIGHT) yaw += 3;
-        if (pad & PAD_UP)    { if (pitch <  16) ++pitch; }
-        if (pad & PAD_DOWN)  { if (pitch > -12) --pitch; }
+        if (pad & NES_BTN_LEFT)  yaw -= 3;
+        if (pad & NES_BTN_RIGHT) yaw += 3;
+        if (pad & NES_BTN_UP)    { if (pitch <  16) ++pitch; }
+        if (pad & NES_BTN_DOWN)  { if (pitch > -12) --pitch; }
 
-        speed = (pad & NES_A) ? 3u : 0u;
-        if ((pad & NES_B) && !fire_fx) fire_fx = 3;
+        speed = (pad & NES_BTN_A) ? 3u : 0u;
+        if ((pad & NES_BTN_B) && !fire_fx) fire_fx = 3;
 
         /* Move forward & climb/dive with pitch only while holding A */
         if (speed) {
