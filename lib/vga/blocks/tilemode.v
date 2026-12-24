@@ -4,49 +4,49 @@ Overview: 8x8 tile + 8x8/16x16 sprite render on a 256x224 surface with pixel dou
 to fill most of a 640x480 VGA scanout.
 
 Specs:
-    - vga_clk @25MHz, cpu_clk @ "other"
+    - vga_clk double pumped @50MHz, cpu_clk @ "other"
     - 33x29 tile scrollable + offsetable background (1 byte per tile)
         - tile byte: [5:0] = index, [6] = X flip, [7] = Y flip
     - 32x28 tile fixed position foreground 
         - tile byte: [5:0] = index, [6] = X flip, [7] = Y flip
-    - 16 HW sprite slots supporting both 8x8 and 16x16 tiles
+    - 32 HW sprite slots supporting both 8x8 and 16x16 tiles
         - sprite bytes
-            byte 0: [5:0] = index, [6] = X flip, [7] = Y flip
+            byte 0: [7] = enable, [6:0] = index
             byte 1: [7:0] = X position (0..255)
             byte 2: [7:0] = Y position (0..223)
-            byte 3: [0] = enable, [1] = 8x8 (0) / 16x16 (1), [7:2] = reserved
+            byte 3: [0] = 8x8(0)/16x16(1) switch, [1] = X flip, [2] = Y flip, [7:3] = unused
     - 1 HW 16x16 cursor
-    - 16 KB of VRAM
+    - 20 KB of VRAM
         - 0x0000..0x0FFF = fg tile art (64, 8x8 images row major linear scan)
         - 0x1000..0x1FFF = bg tile art (64, 8x8 images)
-        - 0x2000..0x2FFF = sprite art (upto 64 8x8 sprites, min: 16, 16x16 sprites)
-            - Sprite data is stored in 64 byte chunks where a 16x16 sprite consumes
-              four contiugous chunks.  16x16 sprites can start at any 64 byte alignment
-        - 0x3000..0x3FFF = bg tile data (33*29 bytes), fg tile data (32*28 bytes), sprite OAMs (16*4 bytes)
-            - 0x3000..0x33BC - bg tile data in row major order
-            - 0x33BD..0x33FF - [FREE]
-            - 0x3400..0x377F - fg tile data
-            - 0x3780..0x37FF - [FREE]
-            - 0x3800..0x383F - sprite OAM data (16 sprites x 4 bytes each)
-            - 0x3840..0x38FF - [FREE]
-            - 0x3900         - layer control byte
+        - 0x2000..0x2FFF = bg tile data (33*29 bytes), fg tile data (32*28 bytes), sprite OAMs (32*4 bytes)
+            - 0x2000..0x23BC - bg tile data in row major order
+            - 0x23BD..0x23FF - [FREE]
+            - 0x2400..0x277F - fg tile data
+            - 0x2780..0x27FF - [FREE]
+            - 0x2800..0x287F - sprite OAM data (32 sprites x 4 bytes each)
+            - 0x2880..0x28FF - [FREE]
+            - 0x2900         - layer control byte
                 - [0]   - enable bg (1) / disable bg (0)
                 - [1]   - enable sprites (1) / disable sprites (0)
                 - [2]   - enable fg (1) / disable fg (0)
                 - [3]   - enable cursor (1) / disable cursor (0)
-                - [5:4] - cursor sel (0x3A00,0x3B00,0x3C00,0x3D00)
-            - 0x3901         - BG scroll
+                - [5:4] - cursor sel (0x2A00,0x2B00,0x2C00,0x2D00)
+            - 0x2901         - BG scroll
                 - [2:0] - X pixel scroll
                 - [5:3] - Y pixel scroll
                 - [7:6] - unused
-            - 0x3902         - BG default colour (drawn when BG tiles have the 0xE3 byte)
-            - 0x3903         - BG tile offset X, uses bits [4:0]
-            - 0x3904         - BG tile offset Y, uses bits [4:0]
-            - 0x3905         - HW cursor X
-            - 0x3906         - HW cursor y
-            - 0x3907..0x39FF - [FREE]
-            - 0x3A00..0x3DFF - HW cursor sprite data (four 16x16)
-            - 0x3E00..0x3FFF - [FREE] for other uses
+            - 0x2902         - BG default colour (drawn when BG tiles have the 0xE3 byte)
+            - 0x2903         - BG tile offset X, uses bits [4:0]
+            - 0x2904         - BG tile offset Y, uses bits [4:0]
+            - 0x2905         - HW cursor X
+            - 0x2906         - HW cursor y
+            - 0x2907..0x29FF - [FREE]
+            - 0x2A00..0x2DFF - HW cursor sprite data (four 16x16)
+            - 0x2E00..0x2FFF - [FREE] for other uses
+        - 0x3000..0x4FFF = sprite art (upto 128 8x8 sprites, min: 32, 16x16 sprites)
+            - Sprite data is stored in 64 byte chunks where a 16x16 sprite consumes
+              four contiguous chunks.  16x16 sprites can start at any 64 byte alignment
     - 2KB scanout buffer
         - 0x0000..0x00FF - buffer 0
         - 0x0100..0x01FF - buffer 1
@@ -59,11 +59,11 @@ Specs:
         - e.g. for a 8x8 sprite bytes 0..7 are the first row, bytes 8..15 are the second row
         - same for tile maps, e.g. bytes 0..32 are the first fg row, bytes 33..65 are the second row
         - sprites can be mixed 8x8/16x16.  A 8x8 sprite occupies "the next" 64 bytes and
-          16x16 sprites occupy "the next" 256 bytes.  The bits [5:0] of byte 0 of the OAM
-          is used as the upper 6 bits of the address so sprites start at {oam_byte0[5:0], 6'd0}
+          16x16 sprites occupy "the next" 256 bytes.  The bits [6:0] of byte 0 of the OAM
+          is used as the upper 6 bits of the address so sprites start at {oam_byte0[6:0], 6'd0}
           in the sprite region of VRAM
-        - Sprite indices 61,62, and 63 with 16x16 sprites will result in it wrapping back
-          to the start of the 12-bit span (back to 0x2000...)
+        - Sprite indices 125, 126, and 127 with 16x16 sprites will result in it wrapping back
+          to the start of the 13-bit span (back to 0x3000...)
     - CPU access provided by indirect ports
         - clocked on cpu_clk (rest is clocked on vga_clk)
         - [0]    cpu_wr_en
@@ -97,7 +97,7 @@ Theory of operation:
         - BG layer (if not enabled):
             - Write the BG default colour to the scan buffer
         - Sprites (if enabled):
-            - Drawn from sprite 0 to 15, higher numbered sprites will overwrite lower numbed
+            - Drawn from sprite 0 to 31, higher numbered sprites will overwrite lower numbed
               sprites
             - OAM read before reading art data
             - 0xE3 valued pixels are transparent
@@ -134,7 +134,7 @@ Implementation:
             - To handle scrolling it's better to think of this as a "for 256 pixels" job
               where each tile art boundary you jump to reading the next art tile data
         - SPRITE rendering (this assumes they're all drawn for max cycle spend)
-            - 16 times
+            - 32 times
                 - 1 cycle, set OAM byte 0 address
                 - 1 cycle, wait and increment OAM address
                 - 1 cycle, read oam byte 0, increment OAM address
@@ -145,7 +145,7 @@ Implementation:
                 - 8 or 16 times (depending on if this is 8x8 or 16x16)
                     - 1 cycle, read art pixel, write pixel (if not transparent), inc addresses
                 - Each sprite takes ~15 or ~23 cycles depending on 8x8 or 16x16 mode
-            - 16 * (7+(8,16)*1) = 240 or 368 cycles (240 min, 368 max)
+            - 32 * (7+(8,16)*1) = 480 or 736 cycles
         - FG rendering
             - Similar to BG except no scrolling
             - 32 times
@@ -167,8 +167,8 @@ Implementation:
                 - 16 times:
                     - 1 cycle, write cursor to scanout, advance addresses
             - Budget: 5 + 16 = 21 cycles
-        - Total expected cycle spend: around 391 + 368 + 384 + 21 = ~1164,
-          leaving about 436 cycles to spare
+        - Total expected cycle spend: around 391 + 736 + 384 + 21 = ~1532, out of
+          3200 :)
         - Most likely I will implement this as four FSMs that hand off to each other
             - All in the same block since they will drive the same VRAM/scanout ports
             - Each will drive their own vram_addr net which is then muxed into the BRAM
@@ -223,6 +223,7 @@ module tilemode #(
 // VGA signalling
     reg  [$clog2(H_TOTAL):0] vga_x;								// Pixel X coordinate
     reg  [$clog2(V_TOTAL):0] vga_y;								// Pixel Y coordinate
+    reg                      vga_phase;
 	
 // VGA timing generator    
     always @(*) begin
@@ -239,24 +240,29 @@ module tilemode #(
     end
 
     always @(posedge vga_clk) begin
-        // X and Y Counter Logic
-        vga_x <= vga_x + 1'b1;
-        if (vga_x == (H_TOTAL - 1)) begin
-            vga_x <= 0;
-            vga_y <= vga_y + 1'b1;
-            if (vga_y == (V_TOTAL - 1)) begin
-                vga_y <= 0;
+        vga_phase <= ~vga_phase;
+
+        if (vga_phase) begin
+            // X and Y Counter Logic
+            vga_x <= vga_x + 1'b1;
+            if (vga_x == (H_TOTAL - 1)) begin
+                vga_x <= 0;
+                vga_y <= vga_y + 1'b1;
+                if (vga_y == (V_TOTAL - 1)) begin
+                    vga_y <= 0;
+                end
             end
         end
 
         if (~rst_n) begin
             vga_x      <= 0;
             vga_y      <= 0;
+            vga_phase  <= 1'b0;
         end
     end
 
-// VRAM 16KB
-    reg [7:0] vram[0:16383];
+// VRAM 20KB
+    reg [7:0] vram[0:20479];
     reg [15:0] rnd_addr;            // render addressing this is driven by a mux later on
     reg [7:0]  rnd_data_out;
 
@@ -300,7 +306,7 @@ module tilemode #(
         if (vga_x < 512 && vga_y < 448) begin
             // draw the next pixel
             scan_byte <= scan_scan_data_out;
-            if (~vga_x) begin
+            if (vga_x[0] & ~vga_phase) begin
                 // change address on even columns so the data is ready for the next
                 // even column with BRAM registered latency
                 scan_scan_addr <= scan_scan_addr + 1'b1;
@@ -311,12 +317,12 @@ module tilemode #(
             // we don't need to reset scan_scan_addr since it's 8 bits
             // and we read out 256 bytes so it should be zero here already
 
-            if (vga_x == H_TOTAL-2) begin
-                if (vga_y[0]) begin
-                    // odd line so we need to flip pages
-                    scan_line_no     <= ~scan_line_no;
-                    scan_line_strobe <= 1'b1;
-                end
+            // flip the buffer and strobe the render once per line as soon as we're
+            // done with the buffer
+            if (vga_y[0] && (vga_x == 512) && ~vga_phase) begin
+                // odd line so we need to flip pages
+                scan_line_no     <= ~scan_line_no;
+                scan_line_strobe <= 1'b1;
             end
         end
 
