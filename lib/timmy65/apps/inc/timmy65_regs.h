@@ -79,7 +79,7 @@
 #define TIMER_HI_ADDR        (MMIO_BASE + 0x025u)     // 16-bit timer HI (write this last)
 
 /* ============================================================================
- * UART ($F000 - $F001)
+ * UART
  *   UART_DATA   (R/W): Read pops/clears latched RX byte; write pushes TX FIFO
  *   UART_STATUS (R):   [7] TX empty, [6] TX full, [0] RX latched ready
  * ============================================================================ */
@@ -92,7 +92,7 @@
 #define UART_STATUS_TX_EMPTY 0x80u  /* bit 7: uart_tx_fifo_empty */
 
 /* ============================================================================
- * GPIO ($F002 - $F009)
+ * GPIO
  *   GPIO_DATA0..3 (R/W): Reads sample gpio_in[31:0]; writes drive gpio_out[31:0]
  *   GPIO_DIR0..3  (R/W): Reads/writes gpio_oe[31:0] (1 = output, 0 = input)
  * ============================================================================ */
@@ -131,7 +131,7 @@
 #define GPIO_DIR3_W1T       MMIO_REG(GPIO_DIR3_W1T_ADDR)
 
 /* ============================================================================
- * Interrupt Controller ($F00A - $F00B)
+ * Interrupt Controller
  *   INT_ENABLE  (R/W): Interrupt enable mask
  *   INT_PENDING (R/W1C): Write 1 to clear pending bit
  * ============================================================================ */
@@ -149,7 +149,7 @@
 #define INT_VGA_HSYNC_MASK  (1u << INT_VGA_HSYNC)    /* 0x08 */
 
 /* ============================================================================
- * Timer ($F00C - $F00D)
+ * Timer
  *   TIMER_LO (R/W): Reload value low byte
  *   TIMER_HI (R/W): Reload value high byte; writing loads counter & clears INT_TIMER
  * INT_TIMER_BIT fires when the timer counts down to zero.  It autoreloads when
