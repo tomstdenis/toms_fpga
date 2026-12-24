@@ -212,10 +212,17 @@ parse_hex:
         STA STH
         STA XAMH
 
+        LDA IN+1,Y          ; Skip byte dump if followed by '!', 'L', or 'R'
+        CMP #'!'
+        BEQ @skip_xam
+        CMP #'A'
+        BCS @skip_xam
+
         JSR print_addr
         JSR dis_space
         LDA (XAML)
         JSR print_hex
+@skip_xam:
         JMP nextitem
 
 ; --- Store byte (STOR) ---
@@ -311,57 +318,49 @@ uart_getc:
 
 ; Minimal IRQ/NMI stub
 irq_handler:
-        PHA
-        PHX
         PHY
+        PHX
+        PHA
         TSX
         LDA $0104,X         ; stacked P
         AND #$10
         BNE @brk
-        PLY
-        PLX
         PLA
-        JMP ($7FFE)         ; user IRQ vector in RAM[cite: 6]
+        PLX
+        PLY
+        JMP ($7FFE)         ; user IRQ vector in RAM
 
 @brk:
         JSR print_crlf
         LDY #$00
-@tag:
-        LDA brk_hdr,Y
-        BEQ @regs
+@reg_loop:
+        LDA brk_lbl,Y
         JSR uart_putc
-        INY
-        BRA @tag
-
-@regs:
-        ; Stack offsets relative to SP+1 in X:
-        ;   +1: Y, +2: X, +3: A, +4: P, +5: PCL, +6: PCH
-        LDA $0103,X         ; A
-        JSR brk_byte
-        LDA $0102,X         ; X
-        JSR brk_byte
-        LDA $0101,X         ; Y
-        JSR brk_byte
-        LDA $0104,X         ; P
-        JSR brk_byte
-        LDA #' '
+        LDA #':'
         JSR uart_putc
-        LDA $0106,X         ; PCH
+        LDA $0101,X         ; A, X, Y, P in order
         JSR print_hex
-        LDA $0105,X         ; PCL
+        JSR dis_space
+        INX
+        INY
+        CPY #$04
+        BNE @reg_loop
+        ; X advanced by 4: $0101,X = PCL, $0102,X = PCH
+        LDA #'P'
+        JSR uart_putc
+        LDA #'C'
+        JSR uart_putc
+        LDA #':'
+        JSR uart_putc
+        LDA $0102,X         ; PCH
+        JSR print_hex
+        LDA $0101,X         ; PCL
         JSR print_hex
         JSR print_crlf
-        JMP escape          ; Wozmon cancel/prompt[cite: 6]
+        JMP escape
 
-brk_byte:
-        PHA
-        LDA #' '
-        JSR uart_putc
-        PLA
-        JMP print_hex
-
-brk_hdr:
-        .byte "BRK", $00
+brk_lbl:
+        .byte "AXYP"
 
 nmi_handler:
         JMP ($7FFC)
