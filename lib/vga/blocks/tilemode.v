@@ -30,13 +30,14 @@ Specs:
             - 0x3800..0x383F - sprite OAM data (16 sprites x 4 bytes each)
             - 0x3840..0x38FF - [FREE]
             - 0x3900         - layer control byte
-                - [0] - enable bg (1) / disable bg (0)
-                - [1] - enable sprites (1) / disable sprites (0)
-                - [2] - enable fg (1) / disable fg (0)
-                - [3] - enable cursor (1) / disable cursor (0)
+                - [0]   - enable bg (1) / disable bg (0)
+                - [1]   - enable sprites (1) / disable sprites (0)
+                - [2]   - enable fg (1) / disable fg (0)
+                - [3]   - enable cursor (1) / disable cursor (0)
+                - [5:4] - cursor sel (0x3A00,0x3B00,0x3C00,0x3D00)
             - 0x3901         - BG scroll
-                - [2:0] - X scroll
-                - [5:3] - Y scroll
+                - [2:0] - X pixel scroll
+                - [5:3] - Y pixel scroll
                 - [7:6] - unused
             - 0x3902         - BG default colour (drawn when BG tiles have the 0xE3 byte)
             - 0x3903         - BG tile offset X, uses bits [4:0]
@@ -44,8 +45,8 @@ Specs:
             - 0x3905         - HW cursor X
             - 0x3906         - HW cursor y
             - 0x3907..0x39FF - [FREE]
-            - 0x3A00..0x3AFF - HW cursor sprite data (16x16)
-            - 0x3B00..0x3FFF - [FREE] for other uses
+            - 0x3A00..0x3DFF - HW cursor sprite data (four 16x16)
+            - 0x3E00..0x3FFF - [FREE] for other uses
     - 2KB scanout buffer
         - 0x0000..0x00FF - buffer 0
         - 0x0100..0x01FF - buffer 1
@@ -196,31 +197,28 @@ module tilemode #(
     parameter V_FRONT      = 7,
     parameter V_SYNC       = 2,
     parameter V_BACK       = 33,
-    parameter V_TOTAL      = 525,
-
-    // symbol size
-    parameter SYMBOL_BITS   = 8                                     // how many bits per text char
+    parameter V_TOTAL      = 525
 )
 (
-	input wire		                 clk,							// Pixel clock
-	input wire		                 rst_n,							// active low reset
+	input wire		   vga_clk,							// Pixel clock
+    input wire         cpu_clk,
+	input wire		   rst_n,							// active low reset
 
-    input wire                       x_dbl,							// 0 == 8 pixel wide font, 1 == 16 px wide
-    input wire                       y_dbl,                         // 0 == 8 px tall font, 1 == 16 px tall
-
-// Memory
-	output reg [11:0]                rd_addr,		                // read address, assumes data is available with 1 wait state
-	input wire [SYMBOL_BITS-1:0]     rd_data,						// read data
+// CPU interface
+    input wire         cpu_wr_en,
+    input wire [15:0]  cpu_addr,
+    input wire [7:0]   cpu_data_in,
+    output reg [7:0]   cpu_data_out,
 
 // VGA
-    output reg                       h_sync,
-    output reg                       h_blank,
-    output reg                       v_sync,
-    output reg                       v_blank,
-    output reg                       active_video,
-    output reg [3:0]                 vga_r,
-    output reg [3:0]                 vga_g,
-    output reg [3:0]                 vga_b
+    output reg         h_sync,
+    output reg         h_blank,
+    output reg         v_sync,
+    output reg         v_blank,
+    output reg         active_video,
+    output reg [3:0]   vga_r,
+    output reg [3:0]   vga_g,
+    output reg [3:0]   vga_b
 );
 
 // VGA signalling
@@ -239,5 +237,58 @@ module tilemode #(
         // Vertical Sync (Active Low for 640x480)
         v_sync       = ~((vga_y >= (V_VISIBLE_S + V_FRONT)) && (vga_y < (V_VISIBLE_S + V_FRONT + V_SYNC)));
         v_blank      = (vga_y >= V_VISIBLE_S) ? 1'b1 : 1'b0;
+    end
+
+    always @(posedge vga_clk) begin
+        // X and Y Counter Logic
+        vga_x <= vga_x + 1'b1;
+        if (vga_x == (H_TOTAL - 1)) begin
+            vga_x <= 0;
+            vga_y <= vga_y + 1'b1;
+            if (vga_y == (V_TOTAL - 1)) begin
+                vga_y <= 0;
+            end
+        end
+
+        if (~rst_n) begin
+            vga_x      <= 0;
+            vga_y      <= 0;
+        end
+    end
+
+// VRAM 16KB
+    reg [7:0] vram[0:16383];
+    reg [15:0] rnd_addr;            // render addressing this is driven by a mux later on
+    reg [7:0]  rnd_data_out;
+
+    // CPU interface
+    always @(posedge cpu_clk) begin
+        if (cpu_wr_en) begin
+            vram[cpu_addr] <= cpu_data_in;
+        end else begin
+            cpu_data_out   <= vram[cpu_addr];
+        end
+    end
+
+    // RND interface
+    always @(posedge vga_clk) begin
+        rnd_data_out <= vram[rnd_addr];
+    end
+
+// SCANOUT buffer 2KB
+    reg [7:0] scanout[0:2047];
+    reg [11:0] rnd_scan_addr;           // render port (write)
+    reg [7:0]  rnd_scan_data_in;
+    reg        rnd_scan_wr_en;
+    reg [11:0] scan_scan_addr;          // SCANOUT port (read)
+    reg [7:0]  scan_scan_data_out;
+
+    always @(posedge vga_clk) begin
+        if (rnd_scan_wr_en) begin
+            scanout[rnd_scan_addr] <= rnd_scan_data_in;
+        end
+    end
+    always @(posedge vga_clk) begin
+        scan_scan_data_out <= scanout[scan_scan_addr];
     end
 endmodule
