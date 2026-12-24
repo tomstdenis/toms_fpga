@@ -202,14 +202,38 @@ module timmy65_soc #(
         MMIO_GPIO_DATA1      = 11'h003,
         MMIO_GPIO_DATA2      = 11'h004,
         MMIO_GPIO_DATA3      = 11'h005,
-        MMIO_GPIO_DIR0       = 11'h006,
-        MMIO_GPIO_DIR1       = 11'h007,
-        MMIO_GPIO_DIR2       = 11'h008,
-        MMIO_GPIO_DIR3       = 11'h009,
-        MMIO_INT_ENABLE      = 11'h00A,
-        MMIO_INT_PENDING     = 11'h00B,
-        MMIO_TIMER_LO        = 11'h00C,
-        MMIO_TIMER_HI        = 11'h00D;
+        MMIO_GPIO_DATA0_W1C  = 11'h006,
+        MMIO_GPIO_DATA1_W1C  = 11'h007,
+        MMIO_GPIO_DATA2_W1C  = 11'h008,
+        MMIO_GPIO_DATA3_W1C  = 11'h009,
+        MMIO_GPIO_DATA0_W1S  = 11'h00A,
+        MMIO_GPIO_DATA1_W1S  = 11'h00B,
+        MMIO_GPIO_DATA2_W1S  = 11'h00C,
+        MMIO_GPIO_DATA3_W1S  = 11'h00D,
+        MMIO_GPIO_DATA0_W1T  = 11'h00E,
+        MMIO_GPIO_DATA1_W1T  = 11'h00F,
+        MMIO_GPIO_DATA2_W1T  = 11'h010,
+        MMIO_GPIO_DATA3_W1T  = 11'h011,
+        MMIO_GPIO_DIR0       = 11'h012,
+        MMIO_GPIO_DIR1       = 11'h013,
+        MMIO_GPIO_DIR2       = 11'h014,
+        MMIO_GPIO_DIR3       = 11'h015,
+        MMIO_GPIO_DIR0_W1C   = 11'h016,
+        MMIO_GPIO_DIR1_W1C   = 11'h017,
+        MMIO_GPIO_DIR2_W1C   = 11'h018,
+        MMIO_GPIO_DIR3_W1C   = 11'h019,
+        MMIO_GPIO_DIR0_W1S   = 11'h01A,
+        MMIO_GPIO_DIR1_W1S   = 11'h01B,
+        MMIO_GPIO_DIR2_W1S   = 11'h01C,
+        MMIO_GPIO_DIR3_W1S   = 11'h01D,
+        MMIO_GPIO_DIR0_W1T   = 11'h01E,
+        MMIO_GPIO_DIR1_W1T   = 11'h01F,
+        MMIO_GPIO_DIR2_W1T   = 11'h020,
+        MMIO_GPIO_DIR3_W1T   = 11'h021,
+        MMIO_INT_ENABLE      = 11'h022,
+        MMIO_INT_PENDING     = 11'h023,
+        MMIO_TIMER_LO        = 11'h024,
+        MMIO_TIMER_HI        = 11'h025;
 
     reg [10:0] mmio_addr;
     always @(*) begin
@@ -246,14 +270,14 @@ module timmy65_soc #(
         case (cpu_bus_addr[10:0])
             MMIO_UART_DATA:   mmio_out = uart_rx_byte;
             MMIO_UART_STATUS: mmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, latched_uart[2]};
-            MMIO_GPIO_DATA0:  mmio_out = gpio_in[7:0];
-            MMIO_GPIO_DATA1:  mmio_out = gpio_in[15:8];
-            MMIO_GPIO_DATA2:  mmio_out = gpio_in[23:16];
-            MMIO_GPIO_DATA3:  mmio_out = gpio_in[31:24];
-            MMIO_GPIO_DIR0:   mmio_out = gpio_oe[7:0];
-            MMIO_GPIO_DIR1:   mmio_out = gpio_oe[15:8];
-            MMIO_GPIO_DIR2:   mmio_out = gpio_oe[23:16];
-            MMIO_GPIO_DIR3:   mmio_out = gpio_oe[31:24];
+            MMIO_GPIO_DATA0, MMIO_GPIO_DATA0_W1T, MMIO_GPIO_DATA0_W1S, MMIO_GPIO_DATA0_W1T: mmio_out = gpio_in[7:0];
+            MMIO_GPIO_DATA1, MMIO_GPIO_DATA1_W1T, MMIO_GPIO_DATA1_W1S, MMIO_GPIO_DATA1_W1T: mmio_out = gpio_in[15:8];
+            MMIO_GPIO_DATA2, MMIO_GPIO_DATA2_W1T, MMIO_GPIO_DATA2_W1S, MMIO_GPIO_DATA2_W1T: mmio_out = gpio_in[23:16];
+            MMIO_GPIO_DATA3, MMIO_GPIO_DATA3_W1T, MMIO_GPIO_DATA3_W1S, MMIO_GPIO_DATA3_W1T: mmio_out = gpio_in[31:24];
+            MMIO_GPIO_DIR0,  MMIO_GPIO_DIR0_W1T,  MMIO_GPIO_DIR0_W1S,  MMIO_GPIO_DIR0_W1T:  mmio_out = gpio_oe[7:0];
+            MMIO_GPIO_DIR1,  MMIO_GPIO_DIR1_W1T,  MMIO_GPIO_DIR1_W1S,  MMIO_GPIO_DIR1_W1T:  mmio_out = gpio_oe[15:8];
+            MMIO_GPIO_DIR2,  MMIO_GPIO_DIR2_W1T,  MMIO_GPIO_DIR2_W1S,  MMIO_GPIO_DIR2_W1T:  mmio_out = gpio_oe[23:16];
+            MMIO_GPIO_DIR3,  MMIO_GPIO_DIR3_W1T,  MMIO_GPIO_DIR3_W1S,  MMIO_GPIO_DIR3_W1T:  mmio_out = gpio_oe[31:24];
             MMIO_INT_ENABLE:  mmio_out = int_enable;
             MMIO_INT_PENDING: mmio_out = int_pending;
             MMIO_TIMER_LO:    mmio_out = timer_reload[7:0];
@@ -300,53 +324,109 @@ module timmy65_soc #(
 
             // handle MMIO
             if (bus_mmio_sel) begin
-                if (mmio_addr == MMIO_UART_DATA) begin
-                    if (cpu_bus_wr_en) begin
+                if (cpu_bus_wr_en) begin // CPU writes
+                    // UART
+                    if (mmio_addr == MMIO_UART_DATA) begin
                         // writing to UART
                         if (~uart_tx_fifo_full) begin
                             uart_tx_start   <= 1'b1;
                             uart_tx_data_in <= cpu_bus_din;
                         end
-                    end else if (cpu_bus_oe) begin
-                        if (latched_uart[2]) begin
-                            latched_uart <= 3'b000;
-                        end
-                    end
-                end else if (mmio_addr == MMIO_UART_STATUS) begin
-                end else if (mmio_addr == MMIO_GPIO_DATA0) begin
-                    if (cpu_bus_wr_en) begin gpio_out[7:0] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_GPIO_DATA1) begin
-                    if (cpu_bus_wr_en) begin gpio_out[15:8] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_GPIO_DATA2) begin
-                    if (cpu_bus_wr_en) begin gpio_out[23:16] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_GPIO_DATA3) begin
-                    if (cpu_bus_wr_en) begin gpio_out[31:24] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_GPIO_DIR0) begin
-                    if (cpu_bus_wr_en) begin gpio_oe[7:0] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_GPIO_DIR1) begin
-                    if (cpu_bus_wr_en) begin gpio_oe[15:8] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_GPIO_DIR2) begin
-                    if (cpu_bus_wr_en) begin gpio_oe[23:16] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_GPIO_DIR3) begin
-                    if (cpu_bus_wr_en) begin gpio_oe[31:24] <= cpu_bus_din; end
-                end else if (mmio_addr == MMIO_INT_ENABLE) begin
-                    if (cpu_bus_wr_en) begin
+
+                    // GPIO DATA Write Literal
+                    end else if (mmio_addr == MMIO_GPIO_DATA0) begin
+                        gpio_out[7:0] <= cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA1) begin
+                        gpio_out[15:8] <= cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA2) begin
+                        gpio_out[23:16] <= cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA3) begin
+                        gpio_out[31:24] <= cpu_bus_din;
+                    // GPIO DATA Write (1) to Clear
+                    end else if (mmio_addr == MMIO_GPIO_DATA0_W1C) begin
+                        gpio_out[7:0] <= gpio_out[7:0] & ~cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA1_W1C) begin
+                        gpio_out[15:8] <= gpio_out[15:8] & ~cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA2_W1C) begin
+                        gpio_out[23:16] <= gpio_out[23:16] & ~cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA3_W1C) begin
+                        gpio_out[31:24] <= gpio_out[31:24] & ~cpu_bus_din;
+                    // GPIO DATA Write (1) to Set
+                    end else if (mmio_addr == MMIO_GPIO_DATA0_W1S) begin
+                        gpio_out[7:0] <= gpio_out[7:0] | cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA1_W1S) begin
+                        gpio_out[15:8] <= gpio_out[15:8] | cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA2_W1S) begin
+                        gpio_out[23:16] <= gpio_out[23:16] | cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA3_W1S) begin
+                        gpio_out[31:24] <= gpio_out[31:24] | cpu_bus_din;
+                    // GPIO DATA Write (1) to Toggle
+                    end else if (mmio_addr == MMIO_GPIO_DATA0_W1T) begin
+                        gpio_out[7:0] <= gpio_out[7:0] ^ cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA1_W1T) begin
+                        gpio_out[15:8] <= gpio_out[15:8] ^ cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA2_W1T) begin
+                        gpio_out[23:16] <= gpio_out[23:16] ^ cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DATA3_W1T) begin
+                        gpio_out[31:24] <= gpio_out[31:24] ^ cpu_bus_din;
+
+                    // GPIO DIR Write Literal
+                    end else if (mmio_addr == MMIO_GPIO_DIR0) begin
+                        gpio_oe[7:0] <= cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR1) begin
+                        gpio_oe[15:8] <= cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR2) begin
+                        gpio_oe[23:16] <= cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR3) begin
+                        gpio_oe[31:24] <= cpu_bus_din; 
+                    // GPIO DIR Write (1) to Clear
+                    end else if (mmio_addr == MMIO_GPIO_DIR0_W1C) begin
+                        gpio_oe[7:0] <= gpio_oe[7:0] & ~cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR1_W1C) begin
+                        gpio_oe[15:8] <= gpio_oe[15:8] & ~cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR2_W1C) begin
+                        gpio_oe[23:16] <= gpio_oe[23:16] & ~cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR3_W1C) begin
+                        gpio_oe[31:24] <= gpio_oe[31:24] & ~cpu_bus_din; 
+                    // GPIO DIR Write (1) to Set
+                    end else if (mmio_addr == MMIO_GPIO_DIR0_W1S) begin
+                        gpio_oe[7:0] <= gpio_oe[7:0] | cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR1_W1S) begin
+                        gpio_oe[15:8] <= gpio_oe[15:8] | cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR2_W1S) begin
+                        gpio_oe[23:16] <= gpio_oe[23:16] | cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR3_W1S) begin
+                        gpio_oe[31:24] <= gpio_oe[31:24] | cpu_bus_din; 
+                    // GPIO DIR Write (1) to Toggle
+                    end else if (mmio_addr == MMIO_GPIO_DIR0_W1S) begin
+                        gpio_oe[7:0] <= gpio_oe[7:0] ^ cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR1_W1S) begin
+                        gpio_oe[15:8] <= gpio_oe[15:8] ^ cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR2_W1S) begin
+                        gpio_oe[23:16] <= gpio_oe[23:16] ^ cpu_bus_din;
+                    end else if (mmio_addr == MMIO_GPIO_DIR3_W1S) begin
+                        gpio_oe[31:24] <= gpio_oe[31:24] ^ cpu_bus_din; 
+
+                    // INT Controller
+                    end else if (mmio_addr == MMIO_INT_ENABLE) begin
                         int_enable  <= cpu_bus_din;
-                    end
-                end else if (mmio_addr == MMIO_INT_PENDING) begin
-                    if (cpu_bus_wr_en) begin
+                    end else if (mmio_addr == MMIO_INT_PENDING) begin
                         // W1C
                         int_pending <= int_pending & ~cpu_bus_din;
-                    end
-                end else if (mmio_addr == MMIO_TIMER_LO) begin
-                    if (cpu_bus_wr_en) begin
+
+                    // TIMER
+                    end else if (mmio_addr == MMIO_TIMER_LO) begin
                         timer_reload[7:0]  <= cpu_bus_din;
-                    end
-                end else if (mmio_addr == MMIO_TIMER_HI) begin
-                    if (cpu_bus_wr_en) begin
+                    end else if (mmio_addr == MMIO_TIMER_HI) begin
                         timer_reload[15:8]     <= cpu_bus_din;
                         timer_counter          <= {cpu_bus_din, timer_reload[7:0]};
                         int_pending[INT_TIMER] <= 1'b0;
+                    end
+                end else if (cpu_bus_oe) begin // CPU reads
+                    if (mmio_addr == MMIO_UART_DATA) begin
+                        if (latched_uart[2]) begin
+                            latched_uart <= 3'b000;
+                        end
                     end
                 end
             end

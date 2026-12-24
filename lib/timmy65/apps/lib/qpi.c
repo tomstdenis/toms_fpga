@@ -1,8 +1,8 @@
 #include "timmy65.h"
 
-/* Adjust MMIO addresses to match your timmy65 register header */
-#define GPIO_DATA_BASE  ((volatile uint8_t *)0xF002u)
-#define GPIO_DIR_BASE   ((volatile uint8_t *)0xF006u)
+/* Bank 0 addresses from timmy65_regs.h; banks 1..3 follow consecutively */
+#define GPIO_DATA_BASE  ((volatile uint8_t *)GPIO_DATA0_ADDR)
+#define GPIO_DIR_BASE   ((volatile uint8_t *)GPIO_DIR0_ADDR)
 
 /* Shadow of gpio_out per bank so RX/RMW never latches live gpio_in bits */
 uint8_t qpi_shadow_out[4] = {
