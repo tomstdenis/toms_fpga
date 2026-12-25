@@ -1,0 +1,156 @@
+`timescale 1ns/1ps
+`default_nettype none
+
+module tilemode_tb;
+    reg         clk;
+    reg         rst_n;
+
+    initial begin
+        rst_n = 1'b0;
+        clk   = 1'b0;
+        forever #50 clk = ~clk;
+    end
+
+    reg        cpu_wr_en;
+    reg [15:0] cpu_addr;
+    reg [7:0]  cpu_data_in;
+    wire [7:0] cpu_data_out;
+    wire       vga_h_sync;
+    wire       vga_h_blank;
+    wire       vga_v_sync;
+    wire       vga_v_blank;
+    wire       vga_active_video;
+    wire [3:0] vga_r;
+    wire [3:0] vga_g;
+    wire [3:0] vga_b;
+    tilemode #(.RGB_PASS_THRU(1)) dut(
+        .vga_clk(clk), .cpu_clk(clk), .rst_n(rst_n),
+        .cpu_wr_en(cpu_wr_en), .cpu_addr(cpu_addr), .cpu_data_in(cpu_data_in), .cpu_data_out(cpu_data_out),
+        .h_sync(vga_h_sync), .h_blank(vga_h_blank), .v_sync(vga_v_sync), .v_blank(vga_v_blank),
+        .active_video(vga_active_video), .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b));
+
+    // captured frame
+    reg [7:0] frame_data[0:447][0:511];
+    integer i, j;
+
+    initial begin
+        cpu_wr_en   = 0;
+        cpu_addr    = 0;
+        cpu_data_in = 0;
+
+        // bring up test...
+        clear_mem();
+        reset_core();
+        dut.vram[16'h2900] = 8'h01; //enable bg layer
+        pattern_mem(16'h2000, 32);  //set first row of tiles to tiles 0..31
+        for (i = 0; i < (32*64); i = i + 64) begin
+            memset(16'h1000 + i, 64, (i / 64) + 1); // fill with solid colur
+        end
+        capture_frame();
+        save_frame_ppm("reset.ppm");
+        $finish;
+    end
+
+    // clear the video mem to zero
+    task clear_mem;
+    integer i;
+    begin
+        for (i = 0; i < 20480; i++) dut.vram[i] = 0;
+        for (i = 0; i < 2048; i++)  dut.scanout[i] = 0;
+    end
+    endtask
+
+    // fill a region with incrmenting bytes to compare on
+    task pattern_mem;
+    input [15:0] start_addr;
+    input [8:0]  length;
+    integer i;
+    begin
+        for (i = 0; i < length; i++) begin
+            dut.vram[i + start_addr] = i[7:0];
+        end
+    end
+    endtask
+
+    // fill a region with incrmenting bytes to compare on
+    task memset;
+    input [15:0] start_addr;
+    input [8:0]  length;
+    input [7:0]  val;
+    integer i;
+    begin
+        for (i = 0; i < length; i++) begin
+            dut.vram[i + start_addr] = val;
+        end
+    end
+    endtask
+
+    // capture a frame
+    task capture_frame;
+    integer x, y;
+    begin
+        // out of reset we need to wait 1 frame ...
+        while (dut.vga_y != 448) @(posedge clk);
+
+        // now start capturing at the start of the next frame
+        x = 0;
+        y = 0;
+        while (y < 447) begin
+            // wait for target pixel
+            while (!(dut.vga_x == x && dut.vga_y == y)) @(posedge clk);
+            frame_data[y][x] = {dut.vga_r[2:0], dut.vga_g[2:0], dut.vga_b[1:0]};
+            x = x + 1;
+            if (x == 512) begin
+                x = 0;
+                y = y + 1;
+            end
+        end
+    end
+    endtask
+
+    // reset core
+    task reset_core;
+    begin
+        @(negedge clk);
+        rst_n = 1'b0;
+        repeat(2) @(posedge clk);
+        @(negedge clk);
+        rst_n = 1'b1;
+    end
+    endtask
+
+    // save a ppm image
+    task save_frame_ppm;
+    input [8*128-1:0] filename;
+    integer fd;
+    integer x, y;
+    reg [7:0] pix;
+    reg [7:0] r8, g8, b8;
+    begin
+        fd = $fopen(filename, "wb");
+        if (fd == 0) begin
+            $display("ERROR: failed to open PPM file");
+            disable save_frame_ppm;
+        end
+
+        // P6 binary PPM header: 512x448, 8-bit channels
+        $fwrite(fd, "P6\n512 448\n255\n");
+
+        for (y = 0; y < 448; y = y + 1) begin
+            for (x = 0; x < 512; x = x + 1) begin
+                pix = frame_data[y][x];
+                // Expand RGB332 -> 8-bit per channel with MSB replication
+                r8 = {pix[7:5], pix[7:5], pix[7:6]};
+                g8 = {pix[4:2], pix[4:2], pix[4:3]};
+                b8 = {pix[1:0], pix[1:0], pix[1:0], pix[1:0]};
+                $fwrite(fd, "%c%c%c", r8, g8, b8);
+            end
+        end
+        $fclose(fd);
+        $display("Saved PPM frame");
+    end
+    endtask
+
+
+endmodule
+`include "tilemode.v"

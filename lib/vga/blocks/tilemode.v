@@ -313,7 +313,7 @@ module tilemode #(
         if (vga_x < 512 && vga_y < 448) begin
             // draw the next pixel
             scan_byte <= scan_scan_data_out;
-            if (vga_x[0] & ~vga_phase) begin
+            if (~vga_x[0] & vga_phase) begin
                 // change address on even columns so the data is ready for the next
                 // even column with BRAM registered latency
                 scan_scan_addr <= scan_scan_addr + 1'b1;
@@ -332,6 +332,9 @@ module tilemode #(
                 // odd line so we need to flip pages
                 scan_line_no     <= ~scan_line_no;
                 scan_line_strobe <= 1'b1;
+            end
+            if (vga_x == H_TOTAL-1) begin
+                scan_byte <= scan_scan_data_out;
             end
         end
 
@@ -514,7 +517,6 @@ module tilemode #(
                     6: begin // latch tile off y (nodulo 28)
                         rnd_bg_tile_off_y    <= rnd_data_out;
                         rnd_bg_cnt           <= 0;
-                        // TODO: don't jump to FSM_RETIRE but FSM_FILL where we fill default color
                         if (rnd_in_fg) begin
                             rnd_bg_fsm_state <= bit_bg_layer_fg_enable ? FSM_TILE_TOP : FSM_RETIRE;
                         end else begin
@@ -547,14 +549,14 @@ module tilemode #(
                             // we draw 8 - bit_bg_fine_scroll_x pixels in the first pass
                             rnd_bg_addr <= ((rnd_in_fg) ? VRAM_ADDR_FG_TILE_ART : VRAM_ADDR_BG_TILE_ART) +
                                            {rnd_data_out[5:0], 6'd0} + // we're at the base of the 64 bytes
-                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 7 - rnd_target_y[2:0] : rnd_target_y[2:0]), 3'd0} + // row
-                                           (rnd_data_out[TILE_DATA_X_FLIP] ? 7 - bit_bg_fine_scroll_x : bit_bg_fine_scroll_x);    // col
+                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 3'd7 - rnd_target_y[2:0] : rnd_target_y[2:0]), 3'd0} + // row
+                                           (rnd_data_out[TILE_DATA_X_FLIP] ? 3'd7 - bit_bg_fine_scroll_x : bit_bg_fine_scroll_x);    // col
                         end else begin
                             // for the rest we draw full 8 pixels until we finish the line
                             rnd_bg_addr <= ((rnd_in_fg) ? VRAM_ADDR_FG_TILE_ART : VRAM_ADDR_BG_TILE_ART) +
                                            {rnd_data_out[5:0], 6'd0} + // we're at the base of the 64 bytes
-                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 7 - rnd_target_y[2:0] : rnd_target_y[2:0]), 3'd0} + // row
-                                           (rnd_data_out[TILE_DATA_X_FLIP] ? 7 : 0);    // col
+                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 3'd7 - rnd_target_y[2:0] : rnd_target_y[2:0]), 3'd0} + // row
+                                           (rnd_data_out[TILE_DATA_X_FLIP] ? 3'd7 : 0);    // col
                         end
                     end
                     3: begin // wait, increment pixel address
@@ -572,17 +574,17 @@ module tilemode #(
                                     ((rnd_data_out != TRANSPARENT_PIXEL) ? 1'b1 : 1'b0) : // FG only write non-transparent
                                     1'b1;                                                 // BG always write
                 if (rnd_scan_addr == 8'hFE) begin
-                    // we're drawinng the last pixel (we're writing to byte 255 next)
+                    // we're drawing the last pixel (we're writing to byte 255 next)
                     rnd_bg_fsm_state <= FSM_RETIRE;
                 end else if (rnd_bg_cnt == 7) begin
-                    // we've drawn the 8'th pixel of the tile either hop to fsm_tile_top or fsm_retire
+                    // we've drawn the 8'th pixel of the tile hop to fsm_tile_top
                     rnd_bg_cnt       <= 0;
                     // drawing the next adjacent tile
                     rnd_bg_tile_x    <= rnd_bg_tile_x + 1'b1;
                     rnd_bg_fsm_state <= FSM_TILE_TOP;
                 end
             end
-            FSM_CLEAR: begin
+            FSM_CLEAR: begin  // BG is disabled so just fill the scanline with default color
                 rnd_scan_wr_en   <= 1'b1;
                 rnd_scan_data_in <= rnd_bg_def_color;
                 rnd_scan_addr    <= rnd_scan_addr + 1'b1;
