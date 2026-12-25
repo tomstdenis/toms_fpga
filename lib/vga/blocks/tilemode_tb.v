@@ -5,10 +5,28 @@ module tilemode_tb;
     reg         clk;
     reg         rst_n;
 
+    // register addresses in VRAM
+    localparam
+        VRAM_ADDR_LAYER_CONTROL   = 16'h2900,
+
+        VRAM_ADDR_BG_FINE_SCROLL  = 16'h2901,
+        VRAM_ADDR_BG_DEF_COLOR    = 16'h2902,
+        VRAM_ADDR_BG_TILE_OFF_X   = 16'h2903,
+        VRAM_ADDR_BG_TILE_OFF_Y   = 16'h2904,
+        VRAM_ADDR_BG_TILE_DATA    = 16'h2000,       // base of BG tile map 33x29 bytes long
+        VRAM_ADDR_BG_TILE_ART     = 16'h1000,
+
+        VRAM_ADDR_FG_FINE_SCROLL  = 16'h2905,
+        VRAM_ADDR_FG_DEF_COLOR    = 16'h2906,
+        VRAM_ADDR_FG_TILE_OFF_X   = 16'h2907,
+        VRAM_ADDR_FG_TILE_OFF_Y   = 16'h2908,
+        VRAM_ADDR_FG_TILE_DATA    = 16'h2400,       // base of FG tile map 33x29 bytes long
+        VRAM_ADDR_FG_TILE_ART     = 16'h0000;
+
     initial begin
         rst_n = 1'b0;
         clk   = 1'b0;
-        forever #50 clk = ~clk;
+        forever #10 clk = ~clk;
     end
 
     reg        cpu_wr_en;
@@ -41,15 +59,15 @@ module tilemode_tb;
         // bring up test...
         clear_mem();
         reset_core();
-        dut.vram[16'h2900] = 8'h01; //enable bg layer
-        pattern_mem(16'h2000, 32);  //set first row of tiles to tiles 0..31
+        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h01; //enable bg layer
+        pattern_mem(VRAM_ADDR_BG_TILE_DATA, 32);  //set first row of tiles to tiles 0..31
         for (i = 0; i < (32*64); i = i + 64) begin
-            memset(16'h1000 + i, 64, (i / 64) + 1); // fill with solid colur
+            memset(VRAM_ADDR_BG_TILE_ART + i, 64, (i / 64) + 1); // fill with solid colur
         end
-        memset(16'h1000 + 33 * 64, 64, 8'b111_000_00); // fill tile #33 solid bright red
-        memset(16'h1000 + 34 * 64, 64, 8'b000_111_00); // fill tile #33 solid bright red
-        dut.vram[16'h2000 + 27 * 33] = 33; // set first tile in last row to #33
-        dut.vram[16'h2000 + 27 * 33 + 31] = 34; // set first tile in last row to #34
+        memset(VRAM_ADDR_BG_TILE_ART + 33 * 64, 64, 8'b111_000_00); // fill tile #33 solid bright red
+        memset(VRAM_ADDR_BG_TILE_ART + 34 * 64, 64, 8'b000_111_00); // fill tile #33 solid bright red
+        dut.vram[VRAM_ADDR_BG_TILE_DATA + 27 * 33] = 33; // set first tile in last row to #33
+        dut.vram[VRAM_ADDR_BG_TILE_DATA + 27 * 33 + 31] = 34; // set first tile in last row to #34
         capture_frame();
         save_frame_ppm("reset.ppm");
         $finish;
