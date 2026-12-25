@@ -474,7 +474,11 @@ module tilemode #(
                         rnd_bg_addr          <= VRAM_ADDR_LAYER_CONTROL;
                         // we're always drawing the next scanline modulo 224
                         // we latch this here because vga_y can change mid render
-                        rnd_target_y         <= ((vga_y[9:1] + 1'b1) > 9'd223) ? 8'd0 : (vga_y[9:1] + 1'b1);
+                        // note: vga_y is still on the line where a strobe happened about to start drawing
+                        //     : the next line, meaning the next line has to already be completed
+                        //     : so we're actually rendering y+2
+                        rnd_target_y         <= ((vga_y[9:1] + 8'd2) > 8'd223) ? 
+                                                    ((vga_y[9:1] + 8'd2) - 8'd224) : (vga_y[9:1] + 8'd2);
                     end
                     1: begin // address BG scroll byte
                         rnd_bg_addr          <= VRAM_ADDR_BG_FINE_SCROLL;
@@ -549,7 +553,7 @@ module tilemode #(
                     // we've drawn the 8'th pixel of the tile either hop to fsm_tile_top or fsm_retire
                     rnd_bg_cnt           <= 0;
                     if (rnd_scan_addr == 8'hFE) begin
-                        // we're drawinng the last pixel
+                        // we're drawinng the last pixel (we're writing to byte 255 next)
                         rnd_bg_fsm_state <= FSM_RETIRE;
                     end else begin 
                         // drawing the next adjacent tile
