@@ -513,13 +513,13 @@ module tilemode #(
                     0: begin // fetch tile byte
                         // only need coarse scrolling 
                         rnd_bg_addr <= VRAM_ADDR_BG_TILE_DATA + 
-                            ((rnd_bg_tile_y + rnd_bg_tile_off_y) > 28 ?
-                             (rnd_bg_tile_y + rnd_bg_tile_off_y - 28) :
-                             (rnd_bg_tile_y + rnd_bg_tile_off_y)) * 16'd33 + 
+                            ((rnd_bg_tile_y + bit_bg_tile_off_y) > 28 ?
+                             (rnd_bg_tile_y + bit_bg_tile_off_y - 29) :
+                             (rnd_bg_tile_y + bit_bg_tile_off_y)) * 16'd33 + 
 
-                            ((rnd_bg_tile_x + rnd_bg_tile_off_x) > 32 ?
-                             (rnd_bg_tile_x + rnd_bg_tile_off_x - 32) :
-                             (rnd_bg_tile_x + rnd_bg_tile_off_x));
+                            ((rnd_bg_tile_x + bit_bg_tile_off_x) > 32 ?
+                             (rnd_bg_tile_x + bit_bg_tile_off_x - 33) :
+                             (rnd_bg_tile_x + bit_bg_tile_off_x));
                     end
                     1: begin end // wait
                     2: begin //read tile data and address first art pixel
