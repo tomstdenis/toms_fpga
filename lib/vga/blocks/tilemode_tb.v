@@ -59,7 +59,7 @@ module tilemode_tb;
         // bring up test...
         clear_mem();
         reset_core();
-        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h01; //enable bg layer
+        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h05; //enable fg/bg layer
         pattern_mem(VRAM_ADDR_BG_TILE_DATA, 32);  //set first row of tiles to tiles 0..31
         for (i = 0; i < (32*64); i = i + 64) begin
             memset(VRAM_ADDR_BG_TILE_ART + i, 64, (i / 64) + 1); // fill with solid colur
@@ -75,8 +75,20 @@ module tilemode_tb;
         plot(0, 31, 27, 34);  // BG(31,27) = 34  // bottom right
         plot(0, 32, 27, 33);  // BG(31,28) = 33  // bottom right off screen
         plot(0, 0, 28, 34);  // BG(31,27) = 34  // bottom left off screen
-        tile_fine_scroll(  0, 1, 1); // BG fine scroll X=1,Y=1
-        tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
+//        tile_fine_scroll(  0, 1, 1); // BG fine scroll X=1,Y=1
+//        tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
+
+        // setup FG, create tile #1 which is a checker board of white and E3
+        solid_tile(1, 0, 8'hE3);
+        checker_tile(1, 1);
+
+        // plot it (3,3) in the FG
+        plot(1, 3, 3, 1);
+
+        tile_fine_scroll(  1, 1, 1); // FG fine scroll X=1,Y=1
+        tile_coarse_scroll(1, 1, 1); // FG coarse scroll X=1, Y=1
+
+
         capture_frame();
         save_frame_ppm("reset.ppm");
         $finish;
@@ -112,6 +124,39 @@ module tilemode_tb;
         for (x = 0; x < 8; x = x + 1) begin
             for (y = 0; y < 8; y = y + 1) begin
                 dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = {x[2:0], y[2:0], 2'b0};
+            end
+        end
+    end
+    endtask
+
+    // fill a tile with a checkerboard of transparency
+    task checker_tile;
+    input layer;
+    input [5:0] tileno;
+    integer x, y;
+    begin
+        for (x = 0; x < 8; x = x + 1) begin
+            for (y = 0; y < 8; y = y + 1) begin
+                if (((x|y)&1) == 1)  begin
+                    dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = 8'hE3;
+                end else begin
+                    dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = 8'hFF;
+                end
+            end
+        end
+    end
+    endtask
+
+    // fill a tile with a solid color
+    task solid_tile;
+    input layer;
+    input [5:0] tileno;
+    input [7:0] val;
+    integer x, y;
+    begin
+        for (x = 0; x < 8; x = x + 1) begin
+            for (y = 0; y < 8; y = y + 1) begin
+                dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = val;
             end
         end
     end
