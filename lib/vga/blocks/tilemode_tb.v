@@ -67,6 +67,7 @@ module tilemode_tb;
         memset(VRAM_ADDR_BG_TILE_ART + 33 * 64, 64, 8'b111_000_00); // fill tile #33 solid bright red
         memset(VRAM_ADDR_BG_TILE_ART + 34 * 64, 64, 8'b000_111_00); // fill tile #33 solid bright red
         gradient_tile(0, 35);
+        gradient_tile(0, 5);  // change one of the first row tiles into a gradient
         plot(0, 5, 5, 35);    // BG(5,5) = 35   // gradient
         plot(0, 6, 5, 35 + 64);    // BG(6,5) = 35   // gradient + x flip
         plot(0, 7, 5, 35 + 128);    // BG(7,5) = 35   // gradient + y flip
@@ -75,8 +76,8 @@ module tilemode_tb;
         plot(0, 31, 27, 34);  // BG(31,27) = 34  // bottom right
         plot(0, 32, 27, 33);  // BG(31,28) = 33  // bottom right off screen
         plot(0, 0, 28, 34);  // BG(31,27) = 34  // bottom left off screen
-//        tile_fine_scroll(  0, 1, 1); // BG fine scroll X=1,Y=1
-//        tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
+        tile_fine_scroll(  0, 1, 1); // BG fine scroll X=1,Y=1
+        tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
 
         // setup FG, create tile #1 which is a checker board of white and E3
         solid_tile(1, 0, 8'hE3);
@@ -88,11 +89,53 @@ module tilemode_tb;
         tile_fine_scroll(  1, 1, 1); // FG fine scroll X=1,Y=1
         tile_coarse_scroll(1, 1, 1); // FG coarse scroll X=1, Y=1
 
-
         capture_frame();
         save_frame_ppm("reset.ppm");
         $finish;
     end
+
+    integer line_cycles;
+    reg     strobe_armed;
+    reg     seen_cur_this_line;
+
+    initial begin
+        line_cycles        = 0;
+        strobe_armed       = 1'b0;
+        seen_cur_this_line = 1'b0;
+    end
+
+    always @(posedge dut.vga_clk) begin
+        if (!dut.rst_n) begin
+            line_cycles        <= 0;
+            strobe_armed       <= 1'b0;
+            seen_cur_this_line <= 1'b0;
+        end else begin
+            // 1. Arm on strobe (flag overrun if previous line never hit 4'b1000)
+            if (dut.scan_line_strobe) begin
+                if (strobe_armed && !seen_cur_this_line) begin
+                    $display("[%0t] WARN: next scan_line_strobe before rnd_active_fsm==4'b1000 (cycles=%0d)",
+                            $time, line_cycles);
+                end
+                strobe_armed       <= 1'b1;
+                seen_cur_this_line <= 1'b0;
+                line_cycles        <= 0;
+            end else if (strobe_armed) begin
+                // 2. Count vga_clk cycles after the strobe edge
+                line_cycles <= line_cycles + 1;
+
+                // 3. Latch only the FIRST 4'b1000 in this line window
+                if (!seen_cur_this_line && (dut.rnd_active_fsm === 4'b1000)) begin
+                    seen_cur_this_line <= 1'b1;
+                    $display("[%0t] strobe -> rnd_active_fsm==4'b1000: %0d vga_clk cycles",
+                            $time, line_cycles + 1);
+                    if ((line_cycles + 1) > 2880) begin
+                        $display("FAILED: Exceed 90% of max cycle spend!!!");
+                        $fatal;
+                    end
+                end
+            end
+        end
+    end    
 
     // clear the video mem to zero
     task clear_mem;
