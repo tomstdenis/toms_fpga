@@ -308,9 +308,11 @@ module tilemode #(
 
 // SCANOUT driver (generates the 512x448 image from the scanout BRAM)
     reg [7:0] scan_byte;
+    reg scan_sig;
     always @(posedge vga_clk) begin
         scan_line_strobe <= 1'b0;
         if (vga_x < 512 && vga_y < 448) begin
+            scan_sig <= 1'b0;
             // draw the next pixel
             scan_byte <= scan_scan_data_out;
             if (~vga_x[0] & vga_phase) begin
@@ -326,9 +328,8 @@ module tilemode #(
 
             // flip the buffer and strobe the render once per line as soon as we're
             // done with the buffer
-            // <= 447 because we actually want to trip this one last time at the start of VSYNC
-            // to draw line 0
-            if (vga_y <= 447 && vga_y[0] && (vga_x == 512) && ~vga_phase) begin
+            if (~scan_sig && vga_y[0]) begin
+                scan_sig <= 1'b1;
                 // odd line so we need to flip pages
                 scan_line_no     <= ~scan_line_no;
                 scan_line_strobe <= 1'b1;
@@ -343,6 +344,7 @@ module tilemode #(
             scan_line_no     <= 1'b0;
             scan_line_strobe <= 1'b0;
             scan_byte        <= 8'h00;
+            scan_sig         <= 1'b0;
         end
     end
     always @(*) begin
@@ -484,13 +486,12 @@ module tilemode #(
                 case (rnd_bg_cnt)
                     0: begin // address layer control byte
                         rnd_bg_addr          <= VRAM_ADDR_LAYER_CONTROL;
-                        // we're always drawing the next scanline modulo 224
-                        // we latch this here because vga_y can change mid render
-                        // note: vga_y is still on the line where a strobe happened about to start drawing
-                        //     : the next line, meaning the next line has to already be completed
-                        //     : so we're actually rendering y+2
-                        rnd_target_y         <= ((vga_y[9:1] + 8'd2) > 8'd223) ? 
-                                                    ((vga_y[9:1] + 8'd2) - 8'd224) : (vga_y[9:1] + 8'd2);
+                        if (~rnd_in_fg) begin
+                            rnd_target_y <= rnd_target_y + 1'b1;
+                            if (rnd_target_y == 223) begin
+                                rnd_target_y <= 0;
+                            end
+                        end
                     end
                     1: begin // address BG scroll byte
                         rnd_bg_addr          <= (rnd_in_fg) ?
@@ -621,6 +622,7 @@ module tilemode #(
             rnd_bg_def_color     <= 8'h00;
             rnd_bg_tile_off_x    <= 8'h00;
             rnd_bg_tile_off_y    <= 8'h00;
+            rnd_target_y         <= 0;
         end
     end
     endtask

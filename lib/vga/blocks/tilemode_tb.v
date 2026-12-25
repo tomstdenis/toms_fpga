@@ -46,6 +46,10 @@ module tilemode_tb;
         for (i = 0; i < (32*64); i = i + 64) begin
             memset(16'h1000 + i, 64, (i / 64) + 1); // fill with solid colur
         end
+        memset(16'h1000 + 33 * 64, 64, 8'b111_000_00); // fill tile #33 solid bright red
+        memset(16'h1000 + 34 * 64, 64, 8'b000_111_00); // fill tile #33 solid bright red
+        dut.vram[16'h2000 + 27 * 33] = 33; // set first tile in last row to #33
+        dut.vram[16'h2000 + 27 * 33 + 31] = 34; // set first tile in last row to #34
         capture_frame();
         save_frame_ppm("reset.ppm");
         $finish;
@@ -95,7 +99,7 @@ module tilemode_tb;
         // now start capturing at the start of the next frame
         x = 0;
         y = 0;
-        while (y < 447) begin
+        while (y < 448) begin
             // wait for target pixel
             while (!(dut.vga_x == x && dut.vga_y == y)) @(posedge clk);
             frame_data[y][x] = {dut.vga_r[2:0], dut.vga_g[2:0], dut.vga_b[1:0]};
