@@ -367,6 +367,7 @@ module tilemode #(
 // RENDER engine
     reg [3:0] rnd_active_fsm;               // one-hot encoding the FSM's 
     reg [7:0] rnd_target_y;                 // which Y line are we drawing at start
+    reg [7:0] rnd_scrolled_y;
     reg       rnd_in_fg;                    // are we rendering the FG layer?
 
     localparam 
@@ -508,6 +509,12 @@ module tilemode #(
                                                 VRAM_ADDR_FG_TILE_OFF_X : VRAM_ADDR_BG_TILE_OFF_X;
                     end
                     4: begin // latch BG color, address tile off y
+                        // compute scrolled y
+                        rnd_scrolled_y <= (rnd_target_y + bit_bg_fine_scroll_y);
+                        if ((rnd_target_y + bit_bg_fine_scroll_y) > 231) begin
+                            rnd_scrolled_y <= (rnd_target_y + bit_bg_fine_scroll_y) - 232;
+                        end
+
                         rnd_bg_def_color     <= rnd_data_out;
                         rnd_bg_addr          <= (rnd_in_fg) ?
                                                 VRAM_ADDR_FG_TILE_OFF_Y : VRAM_ADDR_BG_TILE_OFF_Y;
@@ -524,7 +531,7 @@ module tilemode #(
                             rnd_bg_fsm_state <= bit_bg_layer_bg_enable ? FSM_TILE_TOP : FSM_CLEAR;
                         end
                         rnd_scan_addr        <= 8'hFF; // since we pre-increment in the write phase
-                        rnd_bg_tile_y        <= ((rnd_target_y + bit_bg_fine_scroll_y) >> 3); // tile_y based on scan row + fine scroll
+                        rnd_bg_tile_y        <= ((rnd_scrolled_y) >> 3); // tile_y based on scan row + fine scroll
                         rnd_bg_tile_x        <= 0;
                     end
                 endcase
@@ -550,13 +557,13 @@ module tilemode #(
                             // we draw 8 - bit_bg_fine_scroll_x pixels in the first pass
                             rnd_bg_addr <= ((rnd_in_fg) ? VRAM_ADDR_FG_TILE_ART : VRAM_ADDR_BG_TILE_ART) +
                                            {rnd_data_out[5:0], 6'd0} + // we're at the base of the 64 bytes
-                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 3'd7 - rnd_target_y[2:0] : rnd_target_y[2:0]), 3'd0} + // row
+                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 3'd7 - rnd_scrolled_y[2:0] : rnd_scrolled_y[2:0]), 3'd0} + // row
                                            (rnd_data_out[TILE_DATA_X_FLIP] ? 3'd7 - bit_bg_fine_scroll_x : bit_bg_fine_scroll_x);    // col
                         end else begin
                             // for the rest we draw full 8 pixels until we finish the line
                             rnd_bg_addr <= ((rnd_in_fg) ? VRAM_ADDR_FG_TILE_ART : VRAM_ADDR_BG_TILE_ART) +
                                            {rnd_data_out[5:0], 6'd0} + // we're at the base of the 64 bytes
-                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 3'd7 - rnd_target_y[2:0] : rnd_target_y[2:0]), 3'd0} + // row
+                                           {(rnd_data_out[TILE_DATA_Y_FLIP] ? 3'd7 - rnd_scrolled_y[2:0] : rnd_scrolled_y[2:0]), 3'd0} + // row
                                            (rnd_data_out[TILE_DATA_X_FLIP] ? 3'd7 : 0);    // col
                         end
                     end
@@ -623,6 +630,7 @@ module tilemode #(
             rnd_bg_tile_off_x    <= 8'h00;
             rnd_bg_tile_off_y    <= 8'h00;
             rnd_target_y         <= 0;
+            rnd_scrolled_y       <= 0;
         end
     end
     endtask

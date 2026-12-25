@@ -66,8 +66,17 @@ module tilemode_tb;
         end
         memset(VRAM_ADDR_BG_TILE_ART + 33 * 64, 64, 8'b111_000_00); // fill tile #33 solid bright red
         memset(VRAM_ADDR_BG_TILE_ART + 34 * 64, 64, 8'b000_111_00); // fill tile #33 solid bright red
-        dut.vram[VRAM_ADDR_BG_TILE_DATA + 27 * 33] = 33; // set first tile in last row to #33
-        dut.vram[VRAM_ADDR_BG_TILE_DATA + 27 * 33 + 31] = 34; // set first tile in last row to #34
+        gradient_tile(0, 35);
+        plot(0, 5, 5, 35);    // BG(5,5) = 35   // gradient
+        plot(0, 6, 5, 35 + 64);    // BG(6,5) = 35   // gradient + x flip
+        plot(0, 7, 5, 35 + 128);    // BG(7,5) = 35   // gradient + y flip
+        plot(0, 8, 5, 35 + 64 + 128);    // BG(7,5) = 35   // gradient + x and y flip
+        plot(0, 0, 27, 33);   // BG(0,27) = 33   // bottom left
+        plot(0, 31, 27, 34);  // BG(31,27) = 34  // bottom right
+        plot(0, 32, 27, 33);  // BG(31,28) = 33  // bottom right off screen
+        plot(0, 0, 28, 34);  // BG(31,27) = 34  // bottom left off screen
+        tile_fine_scroll(0, 2, 2); // BG fine scroll X=2,Y=2
+//        tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
         capture_frame();
         save_frame_ppm("reset.ppm");
         $finish;
@@ -94,6 +103,20 @@ module tilemode_tb;
     end
     endtask
 
+    // fill a tile with a gradient
+    task gradient_tile;
+    input layer;
+    input [5:0] tileno;
+    integer x, y;
+    begin
+        for (x = 0; x < 8; x = x + 1) begin
+            for (y = 0; y < 8; y = y + 1) begin
+                dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = {x[2:0], y[2:0], 2'b0};
+            end
+        end
+    end
+    endtask
+
     // fill a region with incrmenting bytes to compare on
     task memset;
     input [15:0] start_addr;
@@ -106,6 +129,39 @@ module tilemode_tb;
         end
     end
     endtask
+
+    // plot a tile 
+    task plot;
+    input layer; // 0 == bg
+    input [5:0] x;
+    input [5:0] y;
+    input [7:0] tile;
+    begin
+        dut.vram[(layer?VRAM_ADDR_FG_TILE_DATA:VRAM_ADDR_BG_TILE_DATA) + y * 33 + x] = tile;
+    end
+    endtask
+
+    // tile fine scroll
+    task tile_fine_scroll;
+    input layer;
+    input [2:0] x;
+    input [2:0] y;
+    begin
+        dut.vram[(layer?VRAM_ADDR_FG_FINE_SCROLL:VRAM_ADDR_BG_FINE_SCROLL)] = {2'b0, y, x};
+    end
+    endtask
+
+    // tile coarse scroll
+    task tile_coarse_scroll;
+    input layer;
+    input [4:0] x;
+    input [4:0] y;
+    begin
+        dut.vram[(layer?VRAM_ADDR_FG_TILE_OFF_X:VRAM_ADDR_BG_TILE_OFF_X)] = {3'b0, x};
+        dut.vram[(layer?VRAM_ADDR_FG_TILE_OFF_Y:VRAM_ADDR_BG_TILE_OFF_Y)] = {3'b0, y};
+    end
+    endtask
+
 
     // capture a frame
     task capture_frame;
