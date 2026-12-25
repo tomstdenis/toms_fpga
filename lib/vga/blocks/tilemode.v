@@ -196,7 +196,10 @@ module tilemode #(
     parameter V_FRONT      = 7,
     parameter V_SYNC       = 2,
     parameter V_BACK       = 33,
-    parameter V_TOTAL      = 525
+    parameter V_TOTAL      = 525,
+
+    // DUT Testing mode
+    parameter RGB_PASS_THRU=0
 )
 (
 	input wire		   vga_clk,							// Pixel clock
@@ -221,9 +224,9 @@ module tilemode #(
 );
 
 // VGA signalling
-    reg  [$clog2(H_TOTAL):0] vga_x;								// Pixel X coordinate
-    reg  [$clog2(V_TOTAL):0] vga_y;								// Pixel Y coordinate
-    reg                      vga_phase;
+    reg  [9:0] vga_x;								// Pixel X coordinate
+    reg  [9:0] vga_y;								// Pixel Y coordinate
+    reg        vga_phase;
 	
 // VGA timing generator    
     always @(*) begin
@@ -262,7 +265,7 @@ module tilemode #(
     end
 
 // VRAM 20KB
-    reg [7:0] vram[0:20479];
+    reg [7:0]  vram[0:20479];
     reg [15:0] rnd_addr;            // render addressing this is driven by a mux later on
     reg [7:0]  rnd_data_out;
 
@@ -319,7 +322,9 @@ module tilemode #(
 
             // flip the buffer and strobe the render once per line as soon as we're
             // done with the buffer
-            if (vga_y[0] && (vga_x == 512) && ~vga_phase) begin
+            // <= 447 because we actually want to trip this one last time at the start of VSYNC
+            // to draw line 0
+            if (vga_y <= 447 && vga_y[0] && (vga_x == 512) && ~vga_phase) begin
                 // odd line so we need to flip pages
                 scan_line_no     <= ~scan_line_no;
                 scan_line_strobe <= 1'b1;
@@ -339,9 +344,208 @@ module tilemode #(
         vga_b = 0;
         if (active_video) begin
             // scan_byte stores a rrrgggbb packed 332
-            vga_r = {scan_byte[7:5], &scan_byte[7:5]};
-            vga_g = {scan_byte[4:2], &scan_byte[4:2]};
-            vga_b = {scan_byte[1:0], &scan_byte[1:0], |scan_byte[1:0]};
+            if (RGB_PASS_THRU == 0) begin
+                vga_r = {scan_byte[7:5], &scan_byte[7:5]};
+                vga_g = {scan_byte[4:2], &scan_byte[4:2]};
+                vga_b = {scan_byte[1:0], &scan_byte[1:0], |scan_byte[1:0]};
+            end else begin
+                vga_r = {1'b0, scan_byte[7:5]};
+                vga_g = {1'b0, scan_byte[4:2]};
+                vga_b = {2'b00, scan_byte[1:0]};
+            end
         end
     end
+// RENDER engine
+    reg [3:0] rnd_active_fsm;               // one-hot encoding the FSM's 
+    reg [7:0] rnd_target_y;                 // which Y line are we drawing?
+    reg [4:0] rnd_tile_line;                // which 8-tall tile are we on?
+
+    localparam 
+        ACTIVE_FSM_BG  = 0,
+        ACTIVE_FSM_SPR = 1,
+        ACTIVE_FSM_FG  = 2,
+        ACTIVE_FSM_CUR = 3;
+
+    // register addresses in VRAM
+    localparam
+        VRAM_ADDR_LAYER_CONTROL   = 16'h2900,
+        VRAM_ADDR_BG_FINE_SCROLL  = 16'h2901,
+        VRAM_ADDR_BG_DEF_COLOR    = 16'h2902,
+        VRAM_ADDR_BG_TILE_OFF_X   = 16'h2903,
+        VRAM_ADDR_BG_TILE_OFF_Y   = 16'h2904;
+
+    // BG FSM regs
+    reg [15:0] rnd_bg_addr;                 // VRAM address register for the BG FSM
+    reg [7:0]  rnd_bg_layer_control;
+    reg [7:0]  rnd_bg_fine_scroll;
+    reg [7:0]  rnd_bg_def_color;
+    reg [7:0]  rnd_bg_tile_off_x;
+    reg [7:0]  rnd_bg_tile_off_y;
+
+    // BG bitfields
+    reg bit_bg_layer_bg_enable;
+    reg bit_bg_layer_spr_enable;
+    reg bit_bg_layer_fg_enable;
+    reg bit_bg_layer_cur_enable;
+    reg [1:0] bit_bg_layer_cursor_sel;
+    reg [2:0] bit_bg_fine_scroll_x;
+    reg [2:0] bit_bg_fine_scroll_y;
+    reg [4:0] bit_bg_tile_off_x;
+    reg [4:0] bit_bg_tile_off_y;
+
+    // drive bitfields
+    always @(*) begin
+        bit_bg_layer_bg_enable  = rnd_bg_layer_control[0];
+        bit_bg_layer_spr_enable = rnd_bg_layer_control[1];
+        bit_bg_layer_fg_enable  = rnd_bg_layer_control[2];
+        bit_bg_layer_cur_enable = rnd_bg_layer_control[3];
+        bit_bg_layer_cursor_sel = rnd_bg_layer_control[5:4];
+
+        bit_bg_fine_scroll_x    = rnd_bg_fine_scroll[2:0];
+        bit_bg_fine_scroll_y    = rnd_bg_fine_scroll[5:3];
+
+        bit_bg_tile_off_x       = rnd_bg_tile_off_x[4:0];
+        bit_bg_tile_off_y       = rnd_bg_tile_off_y[4:0];
+    end
+
+    // SPR FSM regs
+    reg [15:0] rnd_spr_addr;                // VRAM address register for the SPR FSM
+
+    // FG FSM regs
+    reg [15:0] rnd_fg_addr;                 // VRAM address register for the FG FSM
+
+    // CUR FSM regs
+    reg [15:0] rnd_cur_addr;                // VRAM address register for the CUR FSM
+
+    // Render comb
+    always @(*) begin
+        rnd_addr = 16'h0000;
+        if (rnd_active_fsm[ACTIVE_FSM_BG])  rnd_addr = rnd_bg_addr;
+        if (rnd_active_fsm[ACTIVE_FSM_SPR]) rnd_addr = rnd_spr_addr;
+        if (rnd_active_fsm[ACTIVE_FSM_FG])  rnd_addr = rnd_fg_addr;
+        if (rnd_active_fsm[ACTIVE_FSM_CUR]) rnd_addr = rnd_cur_addr;
+
+        // we're always drawing the next scanline modulo 224
+        rnd_target_y  = ((vga_y[9:1] + 1'b1) > 223) ? 8'd0 : (vga_y[9:1] + 1'b1);
+        rnd_tile_line = rnd_target_y[9:3]; // target_y >> 3
+    end
+
+    // Render ff
+    always @(posedge vga_clk) begin
+        rnd_scan_wr_en <= 1'b0;
+
+        rnd_bg_fsm();
+        rnd_spr_fsm();
+        rnd_fg_fsm();
+        rnd_cur_fsm();
+
+        if (~rst_n) begin
+            rnd_active_fsm   <= 4'b0001 << ACTIVE_FSM_BG;
+            rnd_scan_wr_en   <= 1'b0;
+            rnd_scan_data_in <= 8'h00;
+        end
+    end
+
+// Render Tasks
+    task rnd_bg_fsm;
+    // local BG task reg's here
+    reg [3:0] fsm_state;
+    reg [5:0] tile_x;
+    reg [5:0] tile_y;
+    reg [3:0] cnt;
+
+    localparam
+        fsm_init      = 0,                      // load BG bytes
+        fsm_tile_top  = 1,                      // fetch the next tile data modulo 33/29
+        fsm_tile_draw = 2,
+        fsm_retire    = 3;
+    begin
+        if (rnd_active_fsm[ACTIVE_FSM_BG]) begin
+            cnt <= cnt + 1'b1;                  // multi cycle counter for FSM steps
+            case (fsm_state)
+            fsm_init: begin
+                case (cnt)
+                    0: begin // address layer control byte
+                        rnd_bg_addr <= VRAM_ADDR_LAYER_CONTROL;
+                    end
+                    1: begin // address BG scroll byte
+                        rnd_bg_addr <= VRAM_ADDR_BG_FINE_SCROLL;
+                    end
+                    2: begin // latch control address BG color
+                        rnd_bg_layer_control <= rnd_data_out;
+                        rnd_bg_addr          <= VRAM_ADDR_BG_DEF_COLOR;
+                    end
+                    3: begin // latch BG scroll byte, address tile off x
+                        rnd_bg_fine_scroll   <= rnd_data_out;
+                        rnd_bg_addr          <= VRAM_ADDR_BG_TILE_OFF_X;
+                    end
+                    4: begin // latch BG color, address tile off y
+                        rnd_bg_def_color     <= rnd_data_out;
+                        rnd_bg_addr          <= VRAM_ADDR_BG_TILE_OFF_Y;
+                    end
+                    5: begin // latch tile off x
+                        rnd_bg_tile_off_x    <= rnd_data_out[4:0];
+                    end
+                    6: begin // latch tile off y (nodulo 28)
+                        rnd_bg_tile_off_y    <= rnd_data_out[4:0];
+                        cnt                  <= 0;
+                        fsm_state            <= bit_bg_layer_bg_enable ? fsm_tile_top : fsm_retire;
+                        rnd_scan_addr        <= 0;
+                    end
+                endcase
+            end
+            fsm_tile_top: begin
+            end
+            fsm_tile_draw: begin
+            end
+            fsm_retire: begin
+                // move to the next FSM state
+                rnd_active_fsm <= {rnd_active_fsm[2:0], rnd_active_fsm[3]};
+                fsm_state      <= fsm_init;
+                cnt            <= 0;
+                tile_x         <= 0;
+                tile_y         <= 0;
+            end
+            endcase
+        end
+        if (~rst_n) begin
+            rnd_bg_addr <= 16'h0000;
+            fsm_state   <= fsm_init;
+            cnt         <= 0;
+            tile_x      <= 0;
+            tile_y      <= 0;
+        end
+    end
+    endtask
+
+
+    task rnd_spr_fsm;
+    begin
+        if (rnd_active_fsm[ACTIVE_FSM_SPR]) begin
+        end
+        if (~rst_n) begin
+            rnd_spr_addr <= 16'h0000;
+        end
+    end
+    endtask
+
+    task rnd_fg_fsm;
+    begin
+        if (rnd_active_fsm[ACTIVE_FSM_FG]) begin
+        end
+        if (~rst_n) begin
+            rnd_fg_addr <= 16'h0000;
+        end
+    end
+    endtask
+
+    task rnd_cur_fsm;
+    begin
+        if (rnd_active_fsm[ACTIVE_FSM_CUR]) begin
+        end
+        if (~rst_n) begin
+            rnd_cur_addr <= 16'h0000;
+        end
+    end
+    endtask
 endmodule
