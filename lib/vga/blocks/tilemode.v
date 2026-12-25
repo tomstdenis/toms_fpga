@@ -496,10 +496,10 @@ module tilemode #(
                         rnd_bg_addr          <= VRAM_ADDR_BG_TILE_OFF_Y;
                     end
                     5: begin // latch tile off x
-                        rnd_bg_tile_off_x    <= rnd_data_out[4:0];
+                        rnd_bg_tile_off_x    <= rnd_data_out;
                     end
                     6: begin // latch tile off y (nodulo 28)
-                        rnd_bg_tile_off_y    <= rnd_data_out[4:0];
+                        rnd_bg_tile_off_y    <= rnd_data_out;
                         rnd_bg_cnt           <= 0;
                         rnd_bg_fsm_state     <= bit_bg_layer_bg_enable ? FSM_TILE_TOP : FSM_RETIRE;
                         rnd_scan_addr        <= 8'hFF; // since we pre-increment in the write phase
@@ -549,38 +549,46 @@ module tilemode #(
                 rnd_scan_addr    <= rnd_scan_addr + 1'b1; // advance to next scanout byte
                 rnd_scan_data_in <= (rnd_data_out == TRANSPARENT_PIXEL) ? rnd_bg_def_color : rnd_data_out;
                 rnd_scan_wr_en   <= 1'b1;
-                if (rnd_bg_cnt == 7) begin
+                if (rnd_scan_addr == 8'hFE) begin
+                    // we're drawinng the last pixel (we're writing to byte 255 next)
+                    rnd_bg_fsm_state <= FSM_RETIRE;
+                end else if (rnd_bg_cnt == 7) begin
                     // we've drawn the 8'th pixel of the tile either hop to fsm_tile_top or fsm_retire
-                    rnd_bg_cnt           <= 0;
-                    if (rnd_scan_addr == 8'hFE) begin
-                        // we're drawinng the last pixel (we're writing to byte 255 next)
-                        rnd_bg_fsm_state <= FSM_RETIRE;
-                    end else begin 
-                        // drawing the next adjacent tile
-                        rnd_bg_tile_x    <= rnd_bg_tile_x + 1'b1;
-                        rnd_bg_fsm_state <= FSM_TILE_TOP;
-                    end
+                    rnd_bg_cnt       <= 0;
+                    // drawing the next adjacent tile
+                    rnd_bg_tile_x    <= rnd_bg_tile_x + 1'b1;
+                    rnd_bg_fsm_state <= FSM_TILE_TOP;
                 end
             end
             FSM_RETIRE: begin
                 // move to the next FSM state
-                rnd_active_fsm <= {rnd_active_fsm[2:0], rnd_active_fsm[3]};
-                rnd_bg_addr <= 16'h0000;
-                rnd_bg_fsm_state   <= FSM_INIT;
-                rnd_bg_cnt         <= 0;
-                rnd_bg_tile_x      <= 0;
-                rnd_bg_tile_y      <= 0;
-                rnd_bg_tile_data   <= 8'h00;
+                rnd_active_fsm       <= {rnd_active_fsm[2:0], rnd_active_fsm[3]};
+                rnd_bg_addr          <= 16'h0000;
+                rnd_bg_fsm_state     <= FSM_INIT;
+                rnd_bg_cnt           <= 0;
+                rnd_bg_tile_x        <= 0;
+                rnd_bg_tile_y        <= 0;
+                rnd_bg_tile_data     <= 8'h00;
+                rnd_bg_layer_control <= 8'h00;
+                rnd_bg_fine_scroll   <= 8'h00;
+                rnd_bg_def_color     <= 8'h00;
+                rnd_bg_tile_off_x    <= 8'h00;
+                rnd_bg_tile_off_y    <= 8'h00;
             end
             endcase
         end
         if (~rst_n) begin
-            rnd_bg_addr        <= 16'h0000;
-            rnd_bg_fsm_state   <= FSM_INIT;
-            rnd_bg_cnt         <= 0;
-            rnd_bg_tile_x      <= 0;
-            rnd_bg_tile_y      <= 0;
-            rnd_bg_tile_data   <= 8'h00;
+            rnd_bg_addr          <= 16'h0000;
+            rnd_bg_fsm_state     <= FSM_INIT;
+            rnd_bg_cnt           <= 0;
+            rnd_bg_tile_x        <= 0;
+            rnd_bg_tile_y        <= 0;
+            rnd_bg_tile_data     <= 8'h00;
+            rnd_bg_layer_control <= 8'h00;
+            rnd_bg_fine_scroll   <= 8'h00;
+            rnd_bg_def_color     <= 8'h00;
+            rnd_bg_tile_off_x    <= 8'h00;
+            rnd_bg_tile_off_y    <= 8'h00;
         end
     end
     endtask
