@@ -75,8 +75,8 @@ module tilemode_tb;
         plot(0, 31, 27, 34);  // BG(31,27) = 34  // bottom right
         plot(0, 32, 27, 33);  // BG(31,28) = 33  // bottom right off screen
         plot(0, 0, 28, 34);  // BG(31,27) = 34  // bottom left off screen
-        tile_fine_scroll(0, 2, 2); // BG fine scroll X=2,Y=2
-//        tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
+        tile_fine_scroll(  0, 1, 1); // BG fine scroll X=1,Y=1
+        tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
         capture_frame();
         save_frame_ppm("reset.ppm");
         $finish;

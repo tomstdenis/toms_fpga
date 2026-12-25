@@ -531,7 +531,7 @@ module tilemode #(
                             rnd_bg_fsm_state <= bit_bg_layer_bg_enable ? FSM_TILE_TOP : FSM_CLEAR;
                         end
                         rnd_scan_addr        <= 8'hFF; // since we pre-increment in the write phase
-                        rnd_bg_tile_y        <= ((rnd_scrolled_y) >> 3); // tile_y based on scan row + fine scroll
+                        rnd_bg_tile_y        <= rnd_scrolled_y >> 3; // tile_y based on scan row + fine scroll
                         rnd_bg_tile_x        <= 0;
                     end
                 endcase
