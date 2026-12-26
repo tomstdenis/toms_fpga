@@ -9,7 +9,7 @@ Specs:
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
     - 33x29 tile scrollable + offsetable foreground (1 byte per tile)
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
-    - 32 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
+    - upto 64 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
         - sprite OAM bytes (4 bytes per sprite):
             byte 0: [7] = enable, [6:0] = art index (0..127)
             byte 1: [7:0] = X position (0..255, right-edge clamped at 255)
@@ -27,8 +27,7 @@ Specs:
         - 0x23BD..0x23FF - [FREE]
         - 0x2400..0x27BC - FG tile map (33 x 29 = 957 bytes, row-major)
         - 0x27BD..0x27FF - [FREE]
-        - 0x2800..0x287F - Sprite OAM data (32 sprites x 4 bytes each)
-        - 0x2880..0x28FF - [FREE]
+        - 0x2800..0x28FF - Sprite OAM data (64 sprites x 4 bytes each)
         - 0x2900         - Layer control byte:
                              [0]   = enable BG tiles
                              [1]   = enable sprites layer 1
@@ -113,7 +112,7 @@ module tilemode #(
 
     // Transparent pixel color
     parameter TRANSPARENT_PIXEL = 8'hE3,
-    parameter MAX_SPRITES  = 32,
+    parameter MAX_SPRITES       = 64,
 
     // DUT Testing mode
     parameter RGB_PASS_THRU=0

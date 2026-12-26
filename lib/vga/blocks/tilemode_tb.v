@@ -92,7 +92,15 @@ module tilemode_tb;
         tile_fine_scroll(  1, 1, 1); // FG fine scroll X=1,Y=1
         tile_coarse_scroll(1, 1, 1); // FG coarse scroll X=1, Y=1
 
-        // setup a sprite
+        // setup sprites
+//`define WORSE_CASE
+`ifdef WORSE_CASE        
+        //             enable, entry, sprno,   X,     Y, size, Xf, Yf
+        for (i = 0; i < 64; i = i + 1) begin
+            //             enable, entry,      sprno,   X,        Y, size, Xf, Yf
+            sprite_set_oam(     1,     i[5:0],     1,   i[7:0], 100,    1,  0,  0);
+        end
+`else
         //             enable, entry, sprno,   X,     Y, size, Xf, Yf
         sprite_set_oam(     1,     0,     0,   100, 100,    0,  0,  0);
         sprite_set_oam(     1,     1,     0,   108, 100,    0,  1,  0);
@@ -104,6 +112,8 @@ module tilemode_tb;
         sprite_set_oam(     1,     6,     1,   116, 120,    1,  1,  0);
         sprite_set_oam(     1,     7,     1,   132, 120,    1,  0,  1);
         sprite_set_oam(     1,     8,     1,   148, 120,    1,  1,  1);
+`endif
+
         //              entry, size
         gradient_sprite(    0,    0); // 8x8 gradient 0..63
         gradient_sprite(    1,    1); // 16x16 gradient in bytes 64..319
@@ -272,7 +282,7 @@ module tilemode_tb;
     // set an OAM
     task sprite_set_oam;
     input enable;
-    input [4:0] entry;
+    input [5:0] entry;
     input [6:0] index;
     input [7:0] X;
     input [7:0] Y;
