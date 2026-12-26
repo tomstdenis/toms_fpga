@@ -1,4 +1,4 @@
-/* main.c - PacDude (Pac-Man clone) for timmy65 tilemode + NES pad
+/* main.c - PacDude (Pac-Man clone, 8x8 sprites) for timmy65 tilemode + NES pad
  *
  * Build with cc65. Override controller bank with -DPAD_BANK=0..3 (default: 3).
  * Controls:
@@ -38,19 +38,19 @@
 /* FG tile indices */
 #define TILE_LIFE               37u
 
-/* 16x16 sprite art indices (each 16x16 sprite uses 4 slots) */
+/* 8x8 sprite art indices (1 slot = 64 bytes each) */
 #define SPR_PAC_CLOSED          0u
-#define SPR_PAC_H1              4u
-#define SPR_PAC_H2              8u
-#define SPR_PAC_V1              12u
-#define SPR_PAC_V2              16u
-#define SPR_PAC_DIE0            20u
-#define SPR_PAC_DIE1            24u
-#define SPR_PAC_DIE2            28u
-#define SPR_GHOST_BASE          32u  /* 4 ghosts x 2 frames = 32..60 */
-#define SPR_GHOST_FRIGHT        64u  /* 2 frames: 64, 68 */
-#define SPR_GHOST_FLASH         72u  /* 2 frames: 72, 76 */
-#define SPR_GHOST_EYES          80u
+#define SPR_PAC_H1              1u
+#define SPR_PAC_H2              2u
+#define SPR_PAC_V1              3u
+#define SPR_PAC_V2              4u
+#define SPR_PAC_DIE0            5u
+#define SPR_PAC_DIE1            6u
+#define SPR_PAC_DIE2            7u
+#define SPR_GHOST_BASE          8u   /* 4 ghosts x 2 frames = 8..15 */
+#define SPR_GHOST_FRIGHT        16u  /* 2 frames: 16, 17 */
+#define SPR_GHOST_FLASH         18u  /* 2 frames: 18, 19 */
+#define SPR_GHOST_EYES          20u
 
 /* Directions */
 #define DIR_RIGHT               0u
@@ -174,242 +174,138 @@ static const uint8_t hud_font[36][8] = {
     {0x7E,0x06,0x0C,0x18,0x30,0x60,0x7E,0x00}  /* Z */
 };
 
-/* 16x16 PacDude sprites (full 16-char rows) */
-static const char * const art_pac_closed[16] = {
-    "................",
-    ".....YYYYYY.....",
-    "...YYYYYYYYYY...",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    "...YYYYYYYYYY...",
-    ".....YYYYYY.....",
-    "................"
+/* 8x8 PacDude sprites */
+static const char * const art_pac_closed[8] = {
+    "..YYYY..",
+    ".YYYYYY.",
+    "YYYYYYYY",
+    "YYYYYYYY",
+    "YYYYYYYY",
+    "YYYYYYYY",
+    ".YYYYYY.",
+    "..YYYY.."
 };
-static const char * const art_pac_h1[16] = {
-    "................",
-    ".....YYYYYY.....",
-    "...YYYYYYYYYY...",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    ".YYYYYYYYYYYY...",
-    ".YYYYYYYYY......",
-    ".YYYYYYY........",
-    ".YYYYYYY........",
-    ".YYYYYYYYY......",
-    ".YYYYYYYYYYYY...",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    "...YYYYYYYYYY...",
-    ".....YYYYYY.....",
-    "................"
+static const char * const art_pac_h1[8] = {
+    "..YYYY..",
+    ".YYYYYY.",
+    "YYYYYY..",
+    "YYYY....",
+    "YYYY....",
+    "YYYYYY..",
+    ".YYYYYY.",
+    "..YYYY.."
 };
-static const char * const art_pac_h2[16] = {
-    "................",
-    ".....YYYYYY.....",
-    "...YYYYYYYYYY...",
-    "..YYYYYYYYYY....",
-    "..YYYYYYYY......",
-    ".YYYYYYY........",
-    ".YYYYYY.........",
-    ".YYYYY..........",
-    ".YYYYY..........",
-    ".YYYYYY.........",
-    ".YYYYYYY........",
-    "..YYYYYYYY......",
-    "..YYYYYYYYYY....",
-    "...YYYYYYYYYY...",
-    ".....YYYYYY.....",
-    "................"
+static const char * const art_pac_h2[8] = {
+    "..YYYY..",
+    ".YYYY...",
+    "YYY.....",
+    "YY......",
+    "YY......",
+    "YYY.....",
+    ".YYYY...",
+    "..YYYY.."
 };
-static const char * const art_pac_v1[16] = {
-    "................",
-    ".....YYYYYY.....",
-    "...YYYYYYYYYY...",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYY..YYYYYY.",
-    ".YYYYYY..YYYYYY.",
-    ".YYYYY....YYYYY.",
-    ".YYYYY....YYYYY.",
-    "..YYYY....YYYY..",
-    "..YYY......YYY..",
-    "...YY......YY...",
-    "................",
-    "................"
+static const char * const art_pac_v1[8] = {
+    "..YYYY..",
+    ".YYYYYY.",
+    "YYYYYYYY",
+    "YYYYYYYY",
+    "YYY..YYY",
+    "YY....YY",
+    ".Y....Y.",
+    "........"
 };
-static const char * const art_pac_v2[16] = {
-    "................",
-    ".....YYYYYY.....",
-    "...YYYYYYYYYY...",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    ".YYYYYY..YYYYYY.",
-    ".YYYYY....YYYYY.",
-    ".YYYY......YYYY.",
-    ".YYYY......YYYY.",
-    ".YYY........YYY.",
-    ".YY..........YY.",
-    "..Y..........Y..",
-    "................",
-    "................",
-    "................",
-    "................"
+static const char * const art_pac_v2[8] = {
+    "..YYYY..",
+    ".YYYYYY.",
+    "YYYYYYYY",
+    "YY....YY",
+    "Y......Y",
+    "........",
+    "........",
+    "........"
 };
-static const char * const art_pac_die0[16] = {
-    "................",
-    "................",
-    "..Y..........Y..",
-    "..YY........YY..",
-    ".YYYY......YYYY.",
-    ".YYYYY....YYYYY.",
-    ".YYYYYY..YYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    ".YYYYYYYYYYYYYY.",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    "...YYYYYYYYYY...",
-    ".....YYYYYY.....",
-    "................",
-    "................"
+static const char * const art_pac_die0[8] = {
+    "........",
+    ".Y....Y.",
+    "YYY..YYY",
+    "YYYYYYYY",
+    "YYYYYYYY",
+    "YYYYYYYY",
+    ".YYYYYY.",
+    "..YYYY.."
 };
-static const char * const art_pac_die1[16] = {
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    ".Y............Y.",
-    ".YYY........YYY.",
-    ".YYYYY....YYYYY.",
-    "..YYYYYYYYYYYY..",
-    "..YYYYYYYYYYYY..",
-    "...YYYYYYYYYY...",
-    "....YYYYYYYY....",
-    "......YYYY......",
-    "................",
-    "................"
+static const char * const art_pac_die1[8] = {
+    "........",
+    "........",
+    "........",
+    "Y......Y",
+    "YYY..YYY",
+    ".YYYYYY.",
+    "..YYYY..",
+    "........"
 };
-static const char * const art_pac_die2[16] = {
-    "................",
-    ".......Y........",
-    "..Y....Y....Y...",
-    "...Y.......Y....",
-    "................",
-    "................",
-    ".YY..........YY.",
-    "................",
-    "................",
-    "...Y.......Y....",
-    "..Y....Y....Y...",
-    ".......Y........",
-    "................",
-    "................",
-    "................",
-    "................"
+static const char * const art_pac_die2[8] = {
+    "........",
+    ".Y....Y.",
+    "...YY...",
+    "........",
+    "...YY...",
+    ".Y....Y.",
+    "........",
+    "........"
 };
 
-/* 16x16 Ghost templates: 'B'=body, 'W'=eye white, 'P'=pupil */
-static const char * const art_ghost0[16] = {
-    "................",
-    ".....BBBBBB.....",
-    "...BBBBBBBBBB...",
-    "..BBBBBBBBBBBB..",
-    "..BBWWBBBBWWBB..",
-    ".BBWWWWBBWWWWBB.",
-    ".BBWWPPBBWWPPBB.",
-    ".BBWWPPBBWWPPBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBB.BBBBBB.BBB.",
-    ".BB...BBBB...BB.",
-    "................"
+/* 8x8 Ghost templates: 'B'=body, 'W'=eye white, 'P'=pupil */
+static const char * const art_ghost0[8] = {
+    "..BBBB..",
+    ".BBBBBB.",
+    "BWPBBWPB",
+    "BBBBBBBB",
+    "BBBBBBBB",
+    "BBBBBBBB",
+    "BBBBBBBB",
+    "B..BB..B"
 };
-static const char * const art_ghost1[16] = {
-    "................",
-    ".....BBBBBB.....",
-    "...BBBBBBBBBB...",
-    "..BBBBBBBBBBBB..",
-    "..BBWWBBBBWWBB..",
-    ".BBWWWWBBWWWWBB.",
-    ".BBWWPPBBWWPPBB.",
-    ".BBWWPPBBWWPPBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBB.BBBB.BBBB.",
-    "..BB...BB...BB..",
-    "................"
+static const char * const art_ghost1[8] = {
+    "..BBBB..",
+    ".BBBBBB.",
+    "BWPBBWPB",
+    "BBBBBBBB",
+    "BBBBBBBB",
+    "BBBBBBBB",
+    ".BBBBBB.",
+    ".B.BB.B."
 };
-static const char * const art_fright0[16] = {
-    "................",
-    ".....BBBBBB.....",
-    "...BBBBBBBBBB...",
-    "..BBBBBBBBBBBB..",
-    "..BBBBBBBBBBBB..",
-    ".BBBBWWBBWWBBBB.",
-    ".BBBBWWBBWWBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBW..W..W..WBB.",
-    ".B..WW.WW.WW..B.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBB.BBBBBB.BBB.",
-    ".BB...BBBB...BB.",
-    "................"
+static const char * const art_fright0[8] = {
+    "..BBBB..",
+    ".BBBBBB.",
+    "BBWBBWBB",
+    "BBBBBBBB",
+    "BW.BW.BW",
+    "BBBBBBBB",
+    "BB.BB.BB",
+    "B..BB..B"
 };
-static const char * const art_fright1[16] = {
-    "................",
-    ".....BBBBBB.....",
-    "...BBBBBBBBBB...",
-    "..BBBBBBBBBBBB..",
-    "..BBBBBBBBBBBB..",
-    ".BBBBWWBBWWBBBB.",
-    ".BBBBWWBBWWBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBW..W..W..WBB.",
-    ".B..WW.WW.WW..B.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBB.",
-    ".BBBB.BBBB.BBBB.",
-    "..BB...BB...BB..",
-    "................"
+static const char * const art_fright1[8] = {
+    "..BBBB..",
+    ".BBBBBB.",
+    "BBWBBWBB",
+    "BBBBBBBB",
+    "B.WB.WB.",
+    "BBBBBBBB",
+    ".BBBBBB.",
+    ".B.BB.B."
 };
-static const char * const art_eyes[16] = {
-    "................",
-    "................",
-    "................",
-    "................",
-    "....WW....WW....",
-    "...WWWW..WWWW...",
-    "...WWPP..WWPP...",
-    "...WWPP..WWPP...",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................"
+static const char * const art_eyes[8] = {
+    "........",
+    "........",
+    "WP...WP.",
+    "........",
+    "........",
+    "........",
+    "........",
+    "........"
 };
 
 static uint8_t rng_next(void)
@@ -491,16 +387,16 @@ static void add_score(uint8_t tens)
     hud_dirty = 1u;
 }
 
-static void upload_spr16(uint8_t idx, const char * const *art,
-                         uint8_t c_body, uint8_t c_white, uint8_t c_pupil)
+static void upload_spr8(uint8_t idx, const char * const *art,
+                        uint8_t c_body, uint8_t c_white, uint8_t c_pupil)
 {
     uint8_t y, x;
     char ch;
 
     TILE_ADDR_STRIDE = 1;
     vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)idx << 6)));
-    for (y = 0u; y < 16u; ++y) {
-        for (x = 0u; x < 16u; ++x) {
+    for (y = 0u; y < 8u; ++y) {
+        for (x = 0u; x < 8u; ++x) {
             ch = art[y][x];
             if (ch == 'Y' || ch == 'B')      TILE_DATA = c_body;
             else if (ch == 'W')              TILE_DATA = c_white;
@@ -585,25 +481,25 @@ static void load_assets(void)
             TILE_DATA = (icon[y][x] == 'Y') ? 0xFCu : TRANSPARENT_PIXEL;
     }
 
-    /* Upload 16x16 sprites */
-    upload_spr16(SPR_PAC_CLOSED, art_pac_closed, 0xFCu, 0xFFu, 0x03u);
-    upload_spr16(SPR_PAC_H1,     art_pac_h1,     0xFCu, 0xFFu, 0x03u);
-    upload_spr16(SPR_PAC_H2,     art_pac_h2,     0xFCu, 0xFFu, 0x03u);
-    upload_spr16(SPR_PAC_V1,     art_pac_v1,     0xFCu, 0xFFu, 0x03u);
-    upload_spr16(SPR_PAC_V2,     art_pac_v2,     0xFCu, 0xFFu, 0x03u);
-    upload_spr16(SPR_PAC_DIE0,   art_pac_die0,   0xFCu, 0xFFu, 0x03u);
-    upload_spr16(SPR_PAC_DIE1,   art_pac_die1,   0xFCu, 0xFFu, 0x03u);
-    upload_spr16(SPR_PAC_DIE2,   art_pac_die2,   0xFCu, 0xFFu, 0x03u);
+    /* Upload 8x8 sprites */
+    upload_spr8(SPR_PAC_CLOSED, art_pac_closed, 0xFCu, 0xFFu, 0x03u);
+    upload_spr8(SPR_PAC_H1,     art_pac_h1,     0xFCu, 0xFFu, 0x03u);
+    upload_spr8(SPR_PAC_H2,     art_pac_h2,     0xFCu, 0xFFu, 0x03u);
+    upload_spr8(SPR_PAC_V1,     art_pac_v1,     0xFCu, 0xFFu, 0x03u);
+    upload_spr8(SPR_PAC_V2,     art_pac_v2,     0xFCu, 0xFFu, 0x03u);
+    upload_spr8(SPR_PAC_DIE0,   art_pac_die0,   0xFCu, 0xFFu, 0x03u);
+    upload_spr8(SPR_PAC_DIE1,   art_pac_die1,   0xFCu, 0xFFu, 0x03u);
+    upload_spr8(SPR_PAC_DIE2,   art_pac_die2,   0xFCu, 0xFFu, 0x03u);
 
     for (t = 0u; t < NUM_GHOSTS; ++t) {
-        upload_spr16((uint8_t)(SPR_GHOST_BASE + t * 8u),      art_ghost0, ghost_col[t], 0xFFu, 0x03u);
-        upload_spr16((uint8_t)(SPR_GHOST_BASE + t * 8u + 4u), art_ghost1, ghost_col[t], 0xFFu, 0x03u);
+        upload_spr8((uint8_t)(SPR_GHOST_BASE + t * 2u),      art_ghost0, ghost_col[t], 0xFFu, 0x03u);
+        upload_spr8((uint8_t)(SPR_GHOST_BASE + t * 2u + 1u), art_ghost1, ghost_col[t], 0xFFu, 0x03u);
     }
-    upload_spr16(SPR_GHOST_FRIGHT,      art_fright0, 0x03u, 0xFEu, 0x03u);
-    upload_spr16(SPR_GHOST_FRIGHT + 4u, art_fright1, 0x03u, 0xFEu, 0x03u);
-    upload_spr16(SPR_GHOST_FLASH,       art_fright0, 0xFFu, 0xE0u, 0x03u);
-    upload_spr16(SPR_GHOST_FLASH + 4u,  art_fright1, 0xFFu, 0xE0u, 0x03u);
-    upload_spr16(SPR_GHOST_EYES,        art_eyes,    0x00u, 0xFFu, 0x03u);
+    upload_spr8(SPR_GHOST_FRIGHT,      art_fright0, 0x03u, 0xFEu, 0x03u);
+    upload_spr8(SPR_GHOST_FRIGHT + 1u, art_fright1, 0x03u, 0xFEu, 0x03u);
+    upload_spr8(SPR_GHOST_FLASH,       art_fright0, 0xFFu, 0xE0u, 0x03u);
+    upload_spr8(SPR_GHOST_FLASH + 1u,  art_fright1, 0xFFu, 0xE0u, 0x03u);
+    upload_spr8(SPR_GHOST_EYES,        art_eyes,    0x00u, 0xFFu, 0x03u);
 
     vram_poke(VRAM_BG_DEF_COLOR, 0x00u);
     vram_poke(VRAM_FG_DEF_COLOR, 0x00u);
@@ -976,10 +872,10 @@ static void flush_oam(uint8_t frame)
     TILE_ADDR_STRIDE = 1;
     vram_set_addr(VRAM_SPR_OAM);
 
-    /* Slot 0: PacDude */
+    /* Slot 0: PacDude (8x8) */
     if (!game_over) {
-        sx = (uint8_t)(MAZE_X0 * 8u + pac_x - 4u);
-        sy = (uint8_t)(MAZE_Y0 * 8u + pac_y - 4u);
+        sx = (uint8_t)(MAZE_X0 * 8u + pac_x);
+        sy = (uint8_t)(MAZE_Y0 * 8u + pac_y);
         fx = 0u;
         fy = 0u;
 
@@ -1002,36 +898,36 @@ static void flush_oam(uint8_t frame)
         TILE_DATA = OAM0_PACK(1u, art);
         TILE_DATA = sx;
         TILE_DATA = sy;
-        TILE_DATA = OAM3_PACK(1u, fx, fy, 0u);
+        TILE_DATA = OAM3_PACK(0u, fx, fy, 1u);
     } else {
         TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
     }
 
-    /* Slots 1..4: Ghosts */
+    /* Slots 1..4: Ghosts (8x8) */
     cel = (uint8_t)((frame >> 3) & 1u);
     for (i = 0u; i < NUM_GHOSTS; ++i) {
         if (!game_over && die_timer == 0u) {
-            sx = (uint8_t)(MAZE_X0 * 8u + gh_x[i] - 4u);
-            sy = (uint8_t)(MAZE_Y0 * 8u + gh_y[i] - 4u);
+            sx = (uint8_t)(MAZE_X0 * 8u + gh_x[i]);
+            sy = (uint8_t)(MAZE_Y0 * 8u + gh_y[i]);
             fx = (gh_dir[i] == DIR_LEFT) ? 1u : 0u;
 
             if (gh_state[i] == G_EATEN) {
                 art = SPR_GHOST_EYES;
             } else if (gh_state[i] == G_FRIGHT) {
                 if (fright_timer < 60u && (frame & 8u)) {
-                    art = (uint8_t)(SPR_GHOST_FLASH + (cel ? 4u : 0u));
+                    art = (uint8_t)(SPR_GHOST_FLASH + cel);
                 } else {
-                    art = (uint8_t)(SPR_GHOST_FRIGHT + (cel ? 4u : 0u));
+                    art = (uint8_t)(SPR_GHOST_FRIGHT + cel);
                 }
                 fx = 0u;
             } else {
-                art = (uint8_t)(SPR_GHOST_BASE + i * 8u + (cel ? 4u : 0u));
+                art = (uint8_t)(SPR_GHOST_BASE + i * 2u + cel);
             }
 
             TILE_DATA = OAM0_PACK(1u, art);
             TILE_DATA = sx;
             TILE_DATA = sy;
-            TILE_DATA = OAM3_PACK(1u, fx, 0u, 0u);
+            TILE_DATA = OAM3_PACK(0u, fx, 0u, 1u);
         } else {
             TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
         }
