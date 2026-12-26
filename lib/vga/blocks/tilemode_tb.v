@@ -95,14 +95,15 @@ module tilemode_tb;
         // setup a sprite
         //             enable, entry, sprno,   X,     Y, size, Xf, Yf
         sprite_set_oam(     1,     0,     0,   100, 100,    0,  0,  0);
-        sprite_set_oam(     1,     1,     0,   108, 100,    0,  1,  0); 
-        sprite_set_oam(     1,     2,     0,   116, 100,    0,  0,  1); 
-        sprite_set_oam(     1,     3,     0,   124, 100,    0,  1,  1); 
+        sprite_set_oam(     1,     1,     0,   108, 100,    0,  1,  0);
+        sprite_set_oam(     1,     2,     0,   116, 100,    0,  0,  1);
+        sprite_set_oam(     1,     3,     0,   124, 100,    0,  1,  1);
+        sprite_set_oam(     1,     4,     0,   508, 100,    0,  0,  0);
 
-        sprite_set_oam(     1,     4,     1,   100, 120,    1,  0,  0); 
-        sprite_set_oam(     1,     5,     1,   116, 120,    1,  1,  0); 
-        sprite_set_oam(     1,     6,     1,   132, 120,    1,  0,  1); 
-        sprite_set_oam(     1,     7,     1,   148, 120,    1,  1,  1);
+        sprite_set_oam(     1,     5,     1,   100, 120,    1,  0,  0);
+        sprite_set_oam(     1,     6,     1,   116, 120,    1,  1,  0);
+        sprite_set_oam(     1,     7,     1,   132, 120,    1,  0,  1);
+        sprite_set_oam(     1,     8,     1,   148, 120,    1,  1,  1);
         //              entry, size
         gradient_sprite(    0,    0); // 8x8 gradient 0..63
         gradient_sprite(    1,    1); // 16x16 gradient in bytes 64..319
@@ -141,10 +142,10 @@ module tilemode_tb;
                 // 2. Count vga_clk cycles after the strobe edge
                 line_cycles <= line_cycles + 1;
 
-                // 3. Latch only the FIRST 4'b1000 in this line window
-                if (!seen_cur_this_line && (dut.rnd_active_fsm === 4'b1000)) begin
+                // 3. Latch only the end of render condition
+                if (!seen_cur_this_line && (dut.rnd_in_layer2 == 1 && dut.rnd_active_fsm === 2'b10 && dut.rnd_spr_fsm_state == 3)) begin
                     seen_cur_this_line <= 1'b1;
-                    $display("[%0t] strobe -> rnd_active_fsm==4'b1000: %0d vga_clk cycles",
+                    $display("[%0t] strobe -> idle: %0d vga_clk cycles",
                             $time, line_cycles + 1);
                     if ((line_cycles + 1) > 2880) begin
                         $display("FAILED: Exceed 90% of max cycle spend!!!");

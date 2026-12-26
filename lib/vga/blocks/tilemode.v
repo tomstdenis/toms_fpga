@@ -1,188 +1,95 @@
 /* Tilemode Engine
 
-Overview: 8x8 tile + 8x8/16x16 sprite render on a 256x224 surface with pixel doubling
-to fill most of a 640x480 VGA scanout.
+Overview: 8x8 tile + 8x8/16x16 sprite render on a 256x224 surface with 2x pixel doubling
+to fill a 512x448 region of a 640x480 VGA scanout.
 
 Specs:
-    - vga_clk double pumped @50MHz, cpu_clk @ "other"
+    - vga_clk double-pumped @ 50 MHz (25 MHz dot clock via vga_phase), cpu_clk @ "other"
     - 33x29 tile scrollable + offsetable background (1 byte per tile)
-        - tile byte: [5:0] = index, [6] = X flip, [7] = Y flip
+        - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
     - 33x29 tile scrollable + offsetable foreground (1 byte per tile)
-        - tile byte: [5:0] = index, [6] = X flip, [7] = Y flip
-    - 32 HW sprite slots supporting both 8x8 and 16x16 tiles
-        - sprite bytes
-            byte 0: [7] = enable, [6:0] = index
-            byte 1: [7:0] = X[7:0] position (0..255)
-            byte 2: [7:0] = Y[7:0] position (0..223)
-            byte 3: [0] = 8x8(0)/16x16(1) switch, [1] = X flip, [2] = Y flip,
-                    [3] = bit X_sel, [4] = bit Y_sel, [7:5] = unused
-        - sprite on screen X/Y
-            - depends on X_sel and Y_sel
-            - when X_sel==0 then X[7:0] is the position on the screen
-            - when X_sel==1 then the x-coord is 0 and we skip the first X[3:0] pixels
-            - (same idea for Y/Y_sel)
-    - 1 HW 16x16 cursor
-    - 20 KB of VRAM
-        - 0x0000..0x0FFF = fg tile art (64, 8x8 images row major linear scan)
-        - 0x1000..0x1FFF = bg tile art (64, 8x8 images)
-        - 0x2000..0x2FFF = bg tile data (33*29 bytes), fg tile data (32*28 bytes), sprite OAMs (32*4 bytes)
-            - 0x2000..0x23BC - bg tile data in row major order
-            - 0x23BD..0x23FF - [FREE]
-            - 0x2400..0x27BC - fg tile data
-            - 0x27BD..0x27FF - [FREE]
-            - 0x2800..0x287F - sprite OAM data (32 sprites x 4 bytes each)
-            - 0x2880..0x28FF - [FREE]
-            - 0x2900         - layer control byte
-                - [0]   - enable bg (1) / disable bg (0)
-                - [1]   - enable sprites (1) / disable sprites (0)
-                - [2]   - enable fg (1) / disable fg (0)
-                - [3]   - enable cursor (1) / disable cursor (0)
-                - [5:4] - cursor sel (0x2A00,0x2B00,0x2C00,0x2D00)
-            - 0x2901         - BG scroll
-                - [2:0] - X pixel scroll
-                - [5:3] - Y pixel scroll
-                - [7:6] - unused
-            - 0x2902         - BG default colour (drawn when BG tiles have the 0xE3 byte)
-            - 0x2903         - BG tile offset X, uses bits [4:0]
-            - 0x2904         - BG tile offset Y, uses bits [4:0]
-            - 0x2905         - FG scroll
-                - [2:0] - X pixel scroll
-                - [5:3] - Y pixel scroll
-                - [7:6] - unused
-            - 0x2906         - FG default color (when the tile pixel is 0xE3)
-            - 0x2907         - FG tile offset X, uses bits [4:0]
-            - 0x2908         - FG tile offset Y, uses bits [4:0]
-            - 0x2909         - HW cursor X
-            - 0x290A         - HW cursor y
-            - 0x290B..0x29FF - [FREE]
-            - 0x2A00..0x2DFF - HW cursor sprite data (four 16x16)
-            - 0x2E00..0x2FFF - [FREE] for other uses
-        - 0x3000..0x4FFF = sprite art (upto 128 8x8 sprites, min: 32, 16x16 sprites)
-            - Sprite data is stored in 64 byte chunks where a 16x16 sprite consumes
-              four contiguous chunks.  16x16 sprites can start at any 64 byte alignment
-    - 2KB scanout buffer
-        - 0x0000..0x00FF - buffer 0
-        - 0x0100..0x01FF - buffer 1
-        - 0x0200..0x07FF - [FREE] for use by renderer
-    - art pixel data is in RGB332 format no palette
-        - [7:5] - red
-        - [4:2] - green
-        - [1:0] - blue
-    - "row major" order means the first row, then the next
-        - e.g. for a 8x8 sprite bytes 0..7 are the first row, bytes 8..15 are the second row
-        - same for tile maps, e.g. bytes 0..32 are the first fg row, bytes 33..65 are the second row
-        - sprites can be mixed 8x8/16x16.  A 8x8 sprite occupies "the next" 64 bytes and
-          16x16 sprites occupy "the next" 256 bytes.  The bits [6:0] of byte 0 of the OAM
-          is used as the upper 6 bits of the address so sprites start at {oam_byte0[6:0], 6'd0}
-          in the sprite region of VRAM
-        - Sprite indices 125, 126, and 127 with 16x16 sprites will result in it wrapping back
-          to the start of the 13-bit span (back to 0x3000...)
-    - CPU access provided by indirect ports
-        - clocked on cpu_clk (rest is clocked on vga_clk)
+        - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
+    - 32 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
+        - sprite OAM bytes (4 bytes per sprite):
+            byte 0: [7] = enable, [6:0] = art index (0..127)
+            byte 1: [7:0] = X position (0..255, right-edge clamped at 255)
+            byte 2: [7:0] = Y position (0..223, bottom-edge clipped at 223)
+            byte 3: [0]   = size: 0 = 8x8, 1 = 16x16
+                    [1]   = X flip
+                    [2]   = Y flip
+                    [4:3] = reserved (future left/top clipping)
+                    [5]   = layer select: 0 = sprite layer 1 (behind FG), 1 = sprite layer 2 (in front of FG)
+                    [7:6] = unused
+    - 20 KB of VRAM (0x0000..0x4FFF):
+        - 0x0000..0x0FFF - FG tile art (64 x 8x8 images, 64 bytes each, row-major)
+        - 0x1000..0x1FFF - BG tile art (64 x 8x8 images, 64 bytes each, row-major)
+        - 0x2000..0x23BC - BG tile map (33 x 29 = 957 bytes, row-major)
+        - 0x23BD..0x23FF - [FREE]
+        - 0x2400..0x27BC - FG tile map (33 x 29 = 957 bytes, row-major)
+        - 0x27BD..0x27FF - [FREE]
+        - 0x2800..0x287F - Sprite OAM data (32 sprites x 4 bytes each)
+        - 0x2880..0x28FF - [FREE]
+        - 0x2900         - Layer control byte:
+                             [0]   = enable BG tiles
+                             [1]   = enable sprites layer 1
+                             [2]   = enable FG tiles
+                             [3]   = enable sprites layer 2
+                             [7:4] = unused
+        - 0x2901         - BG fine scroll: [2:0] = X scroll (0..7), [5:3] = Y scroll (0..7), [7:6] = unused
+        - 0x2902         - BG default color (drawn for transparent BG pixels or when BG is disabled)
+        - 0x2903         - BG coarse tile offset X: [4:0] (0..32)
+        - 0x2904         - BG coarse tile offset Y: [4:0] (0..28)
+        - 0x2905         - FG fine scroll: [2:0] = X scroll (0..7), [5:3] = Y scroll (0..7), [7:6] = unused
+        - 0x2906         - FG default color (fetched by FSM, unused on write since FG transparent pixels are skipped)
+        - 0x2907         - FG coarse tile offset X: [4:0] (0..32)
+        - 0x2908         - FG coarse tile offset Y: [4:0] (0..28)
+        - 0x2909..0x2FFF - [FREE]
+        - 0x3000..0x4FFF - Sprite art (8 KB: up to 128 x 8x8 sprites, or 32 x 16x16 sprites)
+            - Art is addressed at 0x3000 + {oam0[6:0], 6'd0} (any 64-byte alignment)
+            - 8x8 sprites occupy 64 contiguous bytes (8 rows x 8 bytes, row-major)
+            - 16x16 sprites occupy 256 contiguous bytes (16 rows x 16 bytes, row-major)
+            - Note: 16x16 indices 125..127 are not currently wrap-masked and will overrun 0x4FFF
+    - 2 KB scanout buffer (only 512 bytes currently used):
+        - 0x0000..0x00FF - Line buffer 0
+        - 0x0100..0x01FF - Line buffer 1
+        - 0x0200..0x07FF - [FREE]
+    - Pixel format: RGB332 (no palette), TRANSPARENT_PIXEL parameter defaults to 8'hE3
+        - [7:5] = red, [4:2] = green, [1:0] = blue
+        - RGB_PASS_THRU == 0 expands RGB332 to 4-bit DAC channels; == 1 zero-extends raw bits for sim capture
+    - CPU access provided by indirect ports (clocked on cpu_clk; render/scanout clocked on vga_clk):
         - [0]    cpu_wr_en
         - [15:0] cpu_addr
-        - [7:0]  cpu_data_out (output to CPU)
-        - [7:0]  cpu_data_in (input from CPU)
-        - Recommended 8-bit MMIO:
+        - [7:0]  cpu_data_out (registered read from VRAM)
+        - [7:0]  cpu_data_in  (write to VRAM)
+        - Recommended 8-bit MMIO wrapper:
             - 0x00: cpu_addr[7:0]
             - 0x01: cpu_addr[15:8]
-            - 0x02: data (read cpu_data_out, write cpu_data_in + cpu_wr_en=1 for one cpu cycle)
-                - read/writes will auto increment the 16-bit latched address that is mapped
-                  to the cpu_addr port.  Allowing streaming data in/out without having to program
-                  new addresses all the time
-                - Will rely on the fact that CPU takes multiple cycles so by time a write to
-                  0x01 happens multiple cycles will happen before the cpu can read 0x02 meaning
-                  the tilemode has plenty of time to provide the data via registered BRAMs
+            - 0x02: data (auto-increments latched 16-bit address on read/write)
 
 Theory of operation:
-    - The scanout is read from the scanout buffer, ping ponging between buffer 0 and 1
-        - Uses pixel doubling in X and Y.
-        - Only 512 pixels wide are drawn (rest are black) (256 source pixels)
-        - Only 448 pixels tall are drawn (rest are black) (224 unique lines)
-        - Render has 1600 dot clock cycles to produce the next line buffer
-    - On POR the render starts drawing logical line 1, on vblank it prepares line 0 like usual        
-    - Render always draws using painters algo the BG, sprites, FG, then HW cursor (all if enabled)
-        - BG layer (if enabled):
-            - Only 32x28 8x8 tiles are being drawn but because it allows scrolling
-              the tilemap is in 33x29 format.
-            - Drawn using X/Y scrolling from a 33x29 map
-            - Transparent tile pixels (0xE3) use the BG default colour
-        - BG layer (if not enabled):
-            - Write the BG default colour to the scan buffer
-        - Sprites (if enabled):
-            - Drawn from sprite 0 to 31, higher numbered sprites will overwrite lower numbed
-              sprites
-            - OAM read before reading art data
-            - 0xE3 valued pixels are transparent
-        - FG layer (if enabled):
-            - Draws like BG layer (except no fill if disabled)
-        - HW cursor (if enabled):
-            - Draws a 16x16 sprite on top of all layers.
-            - 0xE3 valued pixels are transparent
+    - Scanout reads from the active line buffer, ping-ponging between buffers 0 and 1
+        - 2x pixel doubling in X and Y: 512x448 active area (256x224 logical), black border outside
+        - At the end of each odd VGA scanline (vga_x >= 512), scanout flips scan_line_no and pulses
+          scan_line_strobe for 1 vga_clk cycle
+        - Renderer has 3,200 vga_clk cycles (1,600 dot clocks across 2 VGA lines) to build the next line
+    - On reset, rnd_target_y starts at 0 and increments to 1 on the first BG pass, wrapping 223 -> 0
+    - Painter's-order pipeline (2 reusable FSMs alternating across 4 passes per scanline):
+        1. BG tiles      (rnd_bg_fsm,  rnd_in_fg == 0)     : draws 33x29 scrolled map, or fills BG default color if disabled
+        2. Sprite layer1 (rnd_spr_fsm, rnd_in_layer2 == 0) : draws layer-0 sprites (0..31, higher index overwrites lower)
+        3. FG tiles      (rnd_bg_fsm,  rnd_in_fg == 1)     : draws 33x29 scrolled map, skips 0xE3 transparent pixels (no-op if disabled)
+        4. Sprite layer2 (rnd_spr_fsm, rnd_in_layer2 == 1) : draws layer-1 sprites, then waits in FSM_RETIRE for scan_line_strobe
 
-Implementation:
-    - VRAM is DP but one port is used by the CPU side so we can only read OR write from VRAM
-    - scanout buffer is DP but one port is used by the VGA scanout so same deal
-    - For timing closure we'll use registered BRAMs (1 cycle added latency)
-    - We have 1600 cycles to prepare the next buffer (rough notes for cycle budgeting)
-        - For the love of all that is synchronous, recall you're drawing the NEXT
-          line, e.g. (vga_y/2)+1 not (vga_y/2)
-        - BG rendering (this is the logic for non-scrolling, update for scrolling later))
-            - 1 cycle, Address default layer control byte
-TODO: comment on that this pass handles FG too so we're addressing FG or BG bytes shouldn't impact scheduling            
-            - 1 cycle, address BG/FG scroll byte
-            - 1 cycle, latch layer control byte, address default BG colour
-            - 1 cycle, latch BG/FG scroll byte, address BG/FG tile offset X
-            - 1 cycle, latch BG/FG default colour, addres BG/FG tile offset Y
-            - 1 cycle, latch BG/FG tile offset X
-            - 1 cycle, latch BG/FG tile offset Y (modulo 28)
-            - 32 times
-                - 1 cycle, set tile data address (based on coarse scrolling and vga_x/vga_y)
-                - 1 cycle, wait
-                - 1 cycle, Read tile data (flip/index), address first pixel of art data
-                - 1 cycle, wait, increment art address
-                - 8 times
-                    - 1 cycle, Read art data, increment art address, issue write to scanout buffer
-            - 7 + 32 * (1+1+1+1+8*(1))  = 391 cycles (7+256 if disabled to fill scan buffer)
-            - To handle scrolling it's better to think of this as a "for 256 pixels" job
-              where each tile art boundary you jump to reading the next art tile data
-        - SPRITE rendering (this assumes they're all drawn for max cycle spend)
-            - 32 times
-                - 1 cycle, set OAM byte 0 address
-                - 1 cycle, wait and increment OAM address
-                - 1 cycle, read oam byte 0, increment OAM address
-                - 1 cycle, read oam byte 1, increment OAM address
-                - 1 cycle, read oam byte 2
-                - 1 cycle, read oam byte 3, set address of first sprite pixel
-                - 1 cycle, wait, increment sprite pixel address
-                - 8 or 16 times (depending on if this is 8x8 or 16x16)
-                    - 1 cycle, read art pixel, write pixel (if not transparent), inc addresses
-                - Each sprite takes ~15 or ~23 cycles depending on 8x8 or 16x16 mode
-            - 32 * (7+(8,16)*1) = 480 or 736 cycles
-        - FG rendering
-            - Similar to BG 
-            - Cycles: ~391
-        - HW cursor rendering
-            - Should be roughly like SPRITE rendering
-            - Cycles:
-                - 1 cycle, to set HW cursor X address
-                - 1 cycle, wait, set address of Y
-                - 1 cycle, latch X
-                - 1 cycle, latch Y, address first pixel of cursor
-                - 1 cycle, wait, advance pixel address
-                - 16 times:
-                    - 1 cycle, write cursor to scanout, advance addresses
-            - Budget: 5 + 16 = 21 cycles
-        - Total expected cycle spend: around 391 + 736 + 391 + 21 = ~1539, out of
-          3200 :)
-        - Most likely I will implement this as four FSMs that hand off to each other
-            - All in the same block since they will drive the same VRAM/scanout ports
-            - Each will drive their own vram_addr net which is then muxed into the BRAM
-              address port
-            - FSM 0: BG tiles, waits for scanout to strobe it switched buffers
-            - FSM 1: Sprite rendering
-            - FSM 2: FG tiles
-            - FSM 3: HW cursor rendering
+Implementation notes:
+    - Both VRAM and scanout buffer use registered BRAM reads (1 vga_clk cycle latency)
+    - Single render VRAM port (rnd_addr) is muxed between rnd_bg_addr and rnd_spr_addr via one-hot rnd_active_fsm
+    - Cycle budget (out of 3,200 vga_clk cycles/line):
+        - Tile pass (BG or FG): 7-cycle init + ~12 cycles/tile across 32 tiles (~391 cycles; 263 cycles for BG clear)
+        - Sprite pass (layer 1 or 2):
+            - Layer disabled: 1 cycle (immediate jump to FSM_RETIRE)
+            - Disabled OAM slot (oam0[7] == 0): early-bail on cycle 2 (~4 cycles/slot)
+            - Enabled slot, wrong layer or Y miss: ~8 cycles/slot
+            - Active drawn sprite: ~17 cycles (8x8) or ~25 cycles (16x16)
+        - Typical total sits well under half the 3,200-cycle line budget
 */
 
 `timescale 1ns/1ps
@@ -371,16 +278,15 @@ module tilemode #(
         end
     end
 // RENDER engine
-    reg [3:0] rnd_active_fsm;               // one-hot encoding the FSM's 
+    reg [1:0] rnd_active_fsm;               // one-hot encoding the FSM's 
     reg [7:0] rnd_target_y;                 // which Y line are we drawing at start
     reg [7:0] rnd_scrolled_y;
     reg       rnd_in_fg;                    // are we rendering the FG layer?
+    reg       rnd_in_layer2;                // are we rendering the 2nd sprite layer?
 
     localparam 
-        ACTIVE_FSM_BG  = 0,
-        ACTIVE_FSM_SPR = 1,
-        ACTIVE_FSM_FG  = 2,
-        ACTIVE_FSM_CUR = 3;
+        ACTIVE_FSM_TILE = 0,
+        ACTIVE_FSM_SPR  = 1;
 
     // register addresses in VRAM
     localparam
@@ -418,10 +324,9 @@ module tilemode #(
 
     // BG bitfields
     reg        bit_bg_layer_bg_enable;
-    reg        bit_bg_layer_spr_enable;
+    reg        bit_bg_layer_spr1_enable;
     reg        bit_bg_layer_fg_enable;
-    reg        bit_bg_layer_cur_enable;
-    reg [1:0]  bit_bg_layer_cursor_sel;
+    reg        bit_bg_layer_spr2_enable;
     reg [2:0]  bit_bg_fine_scroll_x;
     reg [2:0]  bit_bg_fine_scroll_y;
     reg [4:0]  bit_bg_tile_off_x;
@@ -429,17 +334,15 @@ module tilemode #(
 
     // drive bitfields
     always @(*) begin
-        bit_bg_layer_bg_enable  = rnd_bg_layer_control[0];
-        bit_bg_layer_spr_enable = rnd_bg_layer_control[1];
-        bit_bg_layer_fg_enable  = rnd_bg_layer_control[2];
-        bit_bg_layer_cur_enable = rnd_bg_layer_control[3];
-        bit_bg_layer_cursor_sel = rnd_bg_layer_control[5:4];
+        bit_bg_layer_bg_enable   = rnd_bg_layer_control[0];
+        bit_bg_layer_spr1_enable = rnd_bg_layer_control[1];
+        bit_bg_layer_fg_enable   = rnd_bg_layer_control[2];
+        bit_bg_layer_spr2_enable = rnd_bg_layer_control[3];
 
-        bit_bg_fine_scroll_x    = rnd_bg_fine_scroll[2:0];
-        bit_bg_fine_scroll_y    = rnd_bg_fine_scroll[5:3];
-
-        bit_bg_tile_off_x       = rnd_bg_tile_off_x[4:0];
-        bit_bg_tile_off_y       = rnd_bg_tile_off_y[4:0];
+        bit_bg_fine_scroll_x     = rnd_bg_fine_scroll[2:0];
+        bit_bg_fine_scroll_y     = rnd_bg_fine_scroll[5:3];
+        bit_bg_tile_off_x        = rnd_bg_tile_off_x[4:0];
+        bit_bg_tile_off_y        = rnd_bg_tile_off_y[4:0];
     end
 
     // SPR FSM regs
@@ -461,6 +364,7 @@ module tilemode #(
     reg        bit_spr_flip_y;
     reg        bit_spr_x8;
     reg        bit_spr_y8;
+    reg        bit_spr_layer;
 
     // drive bits
     always @(*) begin
@@ -472,6 +376,7 @@ module tilemode #(
         bit_spr_flip_y = rnd_spr_oam3[2];
         bit_spr_x8     = rnd_spr_oam3[3];
         bit_spr_y8     = rnd_spr_oam3[4];
+        bit_spr_layer  = rnd_spr_oam3[5];
     end
 
     // CUR FSM regs
@@ -480,25 +385,24 @@ module tilemode #(
     // Render comb
     always @(*) begin
         rnd_addr = 16'h0000;
-        if (rnd_active_fsm[ACTIVE_FSM_BG] | rnd_active_fsm[ACTIVE_FSM_FG]) rnd_addr = rnd_bg_addr;
-        if (rnd_active_fsm[ACTIVE_FSM_SPR])                                rnd_addr = rnd_spr_addr;
-        if (rnd_active_fsm[ACTIVE_FSM_CUR])                                rnd_addr = rnd_cur_addr;
+        if (rnd_active_fsm[ACTIVE_FSM_TILE]) rnd_addr = rnd_bg_addr;
+        if (rnd_active_fsm[ACTIVE_FSM_SPR])  rnd_addr = rnd_spr_addr;
     end
 
     // Render ff
     always @(posedge vga_clk) begin
         rnd_scan_wr_en <= 1'b0;
 
-        rnd_bg_fsm(rnd_active_fsm[ACTIVE_FSM_BG] | rnd_active_fsm[ACTIVE_FSM_FG]);
+        rnd_bg_fsm(rnd_active_fsm[ACTIVE_FSM_TILE]);
         rnd_spr_fsm(rnd_active_fsm[ACTIVE_FSM_SPR]);
-        rnd_cur_fsm(rnd_active_fsm[ACTIVE_FSM_CUR]);
 
         if (~rst_n) begin
-            rnd_active_fsm   <= 4'b0001 << ACTIVE_FSM_BG;
+            rnd_active_fsm   <= 2'b01 << ACTIVE_FSM_TILE;
             rnd_scan_wr_en   <= 1'b0;
             rnd_scan_data_in <= 8'h00;
             rnd_scan_addr    <= 0;
             rnd_in_fg        <= 1'b0;
+            rnd_in_layer2    <= 1'b0;
         end
     end
 
@@ -637,7 +541,7 @@ module tilemode #(
             end
             FSM_RETIRE: begin
                 // move to the next FSM state
-                rnd_active_fsm       <= {rnd_active_fsm[2:0], rnd_active_fsm[3]};
+                rnd_active_fsm       <= {rnd_active_fsm[0], rnd_active_fsm[1]};
                 rnd_bg_addr          <= 16'h0000;
                 rnd_bg_fsm_state     <= FSM_INIT;
                 rnd_bg_cnt           <= 0;
@@ -684,7 +588,8 @@ module tilemode #(
             FSM_INIT: begin // fetch next OAM
                 case (rnd_spr_cnt)
                 0: begin // address first byte of OAM
-                    if (~bit_bg_layer_spr_enable) begin
+                    if ((rnd_in_layer2 & ~bit_bg_layer_spr2_enable) ||
+                        (~rnd_in_layer2 & ~bit_bg_layer_spr1_enable)) begin
                         // SPRITE layer disabled
                         rnd_spr_fsm_state <= FSM_RETIRE;
                     end
@@ -720,6 +625,11 @@ module tilemode #(
                 // TODO: for now we're dropping the X[8]/Y[8] functionality...
                 case (rnd_spr_cnt)
                 0: begin // sort out does rnd_target_y intersect the sprite bounding box
+                    // drop sprites not for this layer
+                    if (rnd_in_layer2 != bit_spr_layer) begin
+                        rnd_spr_fsm_state <= FSM_NEXT_SPRITE;
+                    end
+
                     if (rnd_target_y >= rnd_spr_oam2 && rnd_target_y < ({1'b0, rnd_spr_oam2} + bit_spr_dim)) begin
                         // inside the bounding box
                         rnd_spr_start_line <= bit_spr_flip_y ? 
@@ -746,6 +656,7 @@ module tilemode #(
                     rnd_spr_addr     <= bit_spr_flip_x ? (rnd_spr_addr - 1'b1) : (rnd_spr_addr + 1'b1);
                     rnd_scan_addr    <= rnd_scan_addr + 1'b1;
                     rnd_scan_data_in <= rnd_data_out;
+                    // mask transparent pixels and only draw pixels for this layer
                     rnd_scan_wr_en   <= (rnd_data_out == TRANSPARENT_PIXEL) ? 1'b0 : 1'b1;
                     if (rnd_scan_addr == 8'hFE || rnd_spr_draw_cnt == (bit_spr_dim - 1'b1)) begin
                         // last pixel
@@ -768,15 +679,20 @@ module tilemode #(
                 end                    
             end
             FSM_RETIRE: begin
-                rnd_active_fsm <= {rnd_active_fsm[2:0], rnd_active_fsm[3]};
-                rnd_spr_addr       <= 16'h0000;
-                rnd_spr_cur_sprite <= 0;
-                rnd_spr_cnt        <= 0;
-                rnd_spr_fsm_state  <= FSM_INIT;
-                rnd_spr_oam0       <= 8'h00;
-                rnd_spr_oam1       <= 8'h00;
-                rnd_spr_oam2       <= 8'h00;
-                rnd_spr_oam3       <= 8'h00;
+                // jump to next render FSM if we're in sprite layer 1 OR
+                // we're in sprite layer2 and received the line strobe
+                if (~rnd_in_layer2 | (rnd_in_layer2 & scan_line_strobe)) begin
+                    rnd_active_fsm     <= {rnd_active_fsm[0], rnd_active_fsm[1]};
+                    rnd_spr_addr       <= 16'h0000;
+                    rnd_spr_cur_sprite <= 0;
+                    rnd_spr_cnt        <= 0;
+                    rnd_spr_fsm_state  <= FSM_INIT;
+                    rnd_spr_oam0       <= 8'h00;
+                    rnd_spr_oam1       <= 8'h00;
+                    rnd_spr_oam2       <= 8'h00;
+                    rnd_spr_oam3       <= 8'h00;
+                    rnd_in_layer2      <= ~rnd_in_layer2;
+                end
             end
             endcase
         end
@@ -789,20 +705,6 @@ module tilemode #(
             rnd_spr_oam1       <= 8'h00;
             rnd_spr_oam2       <= 8'h00;
             rnd_spr_oam3       <= 8'h00;
-        end
-    end
-    endtask
-
-    task rnd_cur_fsm;
-    input active;
-    begin
-        if (active) begin
-            if (scan_line_strobe) begin
-                rnd_active_fsm <= {rnd_active_fsm[2:0], rnd_active_fsm[3]};
-            end
-        end
-        if (~rst_n) begin
-            rnd_cur_addr <= 16'h0000;
         end
     end
     endtask
