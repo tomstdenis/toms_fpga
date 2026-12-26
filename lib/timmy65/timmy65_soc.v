@@ -271,8 +271,10 @@ module timmy65_soc #(
     end
 
     // latch VGA signals
+    reg [2:0] vga_video_ctrl;
     always @(posedge vga_clk) begin
-        if (video_ctrl[0]) begin
+        vga_video_ctrl <= {vga_video_ctrl[1:0], video_ctrl[0]};     // 2FF in the CPU video_ctrl lower bit
+        if (vga_video_ctrl[2]) begin
             o_vga_active  <= tile_vga_active_video;
             o_vga_h_pulse <= tile_vga_h_sync;
             o_vga_h_blank <= tile_vga_h_blank;
@@ -290,6 +292,9 @@ module timmy65_soc #(
             o_vga_r       <= text_vga_r;
             o_vga_g       <= text_vga_g;
             o_vga_b       <= text_vga_b;
+        end
+        if (~vrst_n) begin
+            vga_video_ctrl <= 0;
         end
     end
 

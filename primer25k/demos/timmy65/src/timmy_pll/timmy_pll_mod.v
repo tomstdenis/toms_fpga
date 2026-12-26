@@ -6,7 +6,7 @@
 //Part Number: GW5A-LV25MG121NC1/I0
 //Device: GW5A-25
 //Device Version: A
-//Created Time: Thu Dec 24 16:50:26 2026
+//Created Time: Sat Dec 26 17:54:04 2026
 
 module TimmyPLL_MOD (lock, clkout0, clkout1, clkout2, mdrdo, clkin, reset, mdclk, mdopc, mdainc, mdwdi);
 
@@ -64,14 +64,14 @@ PLLA PLLA_inst (
 defparam PLLA_inst.FCLKIN = "50";
 defparam PLLA_inst.IDIV_SEL = 1;
 defparam PLLA_inst.FBDIV_SEL = 1;
-defparam PLLA_inst.ODIV0_SEL = 35;
-defparam PLLA_inst.ODIV1_SEL = 14;
-defparam PLLA_inst.ODIV2_SEL = 70;
+defparam PLLA_inst.ODIV0_SEL = 25;
+defparam PLLA_inst.ODIV1_SEL = 15;
+defparam PLLA_inst.ODIV2_SEL = 75;
 defparam PLLA_inst.ODIV3_SEL = 8;
 defparam PLLA_inst.ODIV4_SEL = 8;
 defparam PLLA_inst.ODIV5_SEL = 8;
 defparam PLLA_inst.ODIV6_SEL = 8;
-defparam PLLA_inst.MDIV_SEL = 14;
+defparam PLLA_inst.MDIV_SEL = 15;
 defparam PLLA_inst.MDIV_FRAC_SEL = 0;
 defparam PLLA_inst.ODIV0_FRAC_SEL = 0;
 defparam PLLA_inst.CLKOUT0_EN = "TRUE";

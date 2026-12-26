@@ -69,7 +69,8 @@ module timmy65
     assign gpio_in = gpio[31:0];
 
     timmy65_soc #(
-        .TEXTMODE_CLK_REG(1'b0)
+        .TEXTMODE_CLK_REG(1'b0),
+        .CPU_FREQ_KHZ(15_000)
     ) eightbit (
         .vga_clk(vga_clk), .cpu_clk(cpu_clk), .rst_n(rst_n), .vrst_n(vrst_n),
         .uart_tx(uart_tx), .uart_rx(uart_rx),
