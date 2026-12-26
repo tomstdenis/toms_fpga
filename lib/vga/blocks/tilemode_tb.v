@@ -21,7 +21,10 @@ module tilemode_tb;
         VRAM_ADDR_FG_TILE_OFF_X   = 16'h2907,
         VRAM_ADDR_FG_TILE_OFF_Y   = 16'h2908,
         VRAM_ADDR_FG_TILE_DATA    = 16'h2400,       // base of FG tile map 33x29 bytes long
-        VRAM_ADDR_FG_TILE_ART     = 16'h0000;
+        VRAM_ADDR_FG_TILE_ART     = 16'h0000,
+
+        VRAM_ADDR_SPR_OAM         = 16'h2800,
+        VRAM_ADDR_SPR_ART         = 16'h3000;
 
     initial begin
         rst_n = 1'b0;
@@ -59,13 +62,13 @@ module tilemode_tb;
         // bring up test...
         clear_mem();
         reset_core();
-        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h05; //enable fg/bg layer
+        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h07; //enable fg/bg layer
         pattern_mem(VRAM_ADDR_BG_TILE_DATA, 32);  //set first row of tiles to tiles 0..31
         for (i = 0; i < (32*64); i = i + 64) begin
             memset(VRAM_ADDR_BG_TILE_ART + i, 64, (i / 64) + 1); // fill with solid colur
         end
-        memset(VRAM_ADDR_BG_TILE_ART + 33 * 64, 64, 8'b111_000_00); // fill tile #33 solid bright red
-        memset(VRAM_ADDR_BG_TILE_ART + 34 * 64, 64, 8'b000_111_00); // fill tile #33 solid bright red
+        solid_tile(0, 33, 8'b111_000_00); // fill tile #33 solid bright red
+        solid_tile(0, 34, 8'b000_111_00); // fill tile #33 solid bright red
         gradient_tile(0, 35);
         gradient_tile(0, 5);  // change one of the first row tiles into a gradient
         plot(0, 5, 5, 35);    // BG(5,5) = 35   // gradient
@@ -76,7 +79,7 @@ module tilemode_tb;
         plot(0, 31, 27, 34);  // BG(31,27) = 34  // bottom right
         plot(0, 32, 27, 33);  // BG(31,28) = 33  // bottom right off screen
         plot(0, 0, 28, 34);  // BG(31,27) = 34  // bottom left off screen
-        tile_fine_scroll(  0, 1, 1); // BG fine scroll X=1,Y=1
+        tile_fine_scroll(  0, 1, 4); // BG fine scroll X=1,Y=1
         tile_coarse_scroll(0, 1, 1); // BG coarse scroll X=1, Y=1
 
         // setup FG, create tile #1 which is a checker board of white and E3
@@ -84,7 +87,7 @@ module tilemode_tb;
         checker_tile(1, 1);
 
         // plot it (3,3) in the FG
-        plot(1, 3, 3, 1);
+        plot(1, 5, 5, 1);
 
         tile_fine_scroll(  1, 1, 1); // FG fine scroll X=1,Y=1
         tile_coarse_scroll(1, 1, 1); // FG coarse scroll X=1, Y=1
@@ -250,6 +253,24 @@ module tilemode_tb;
     end
     endtask
 
+    // set an OAM
+    task sprite_set_oam;
+    input enable;
+    input [6:0] index;
+    input [7:0] X;
+    input [7:0] Y;
+    input size;
+    input X_flip;
+    input Y_flip;
+    reg [15:0] addr;
+    begin
+        addr = VRAM_ADDR_SPR_OAM + (4 * index);
+        dut.vram[addr + 0] = {enable, index};
+        dut.vram[addr + 1] = X;
+        dut.vram[addr + 2] = Y;
+        dut.vram[addr + 3] = {5'b0, Y_flip, X_flip, size};
+    end
+    endtask
 
     // capture a frame
     task capture_frame;
