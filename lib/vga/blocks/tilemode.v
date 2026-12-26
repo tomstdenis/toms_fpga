@@ -126,7 +126,7 @@ module tilemode #(
     input wire         cpu_wr_en,
     input wire [15:0]  cpu_addr,
     input wire [7:0]   cpu_data_in,
-    output wire [7:0]  cpu_data_out,
+    output reg [7:0]   cpu_data_out,
 
 // VGA
     output reg         h_sync,
@@ -184,7 +184,7 @@ module tilemode #(
     reg [7:0]  vram_lo[0:16383];   // 0x0000..0x3FFF (8 BSRAMs)
     reg [7:0]  vram_hi[0:4095];    // 0x4000..0x4FFF (2 BSRAMs)
     reg [15:0] rnd_addr;
-    wire [7:0] rnd_data_out;
+    reg [7:0] rnd_data_out;
 
     reg [14:0] cpu_addr_r;
     reg [14:0] rnd_addr_r;
@@ -197,13 +197,17 @@ module tilemode #(
         end
         cpu_addr_r <= cpu_addr[14:0];
     end
-    assign cpu_data_out = cpu_addr_r[14] ? vram_hi[cpu_addr_r[11:0]] : vram_lo[cpu_addr_r[13:0]];
+    always @(*) begin
+        cpu_data_out = cpu_addr_r[14] ? vram_hi[cpu_addr_r[11:0]] : vram_lo[cpu_addr_r[13:0]];
+    end
 
     // RND interface
     always @(posedge vga_clk) begin
         rnd_addr_r <= rnd_addr[14:0];
     end
-    assign rnd_data_out = rnd_addr_r[14] ? vram_hi[rnd_addr_r[11:0]] : vram_lo[rnd_addr_r[13:0]];
+    always @(*) begin
+        rnd_data_out = rnd_addr_r[14] ? vram_hi[rnd_addr_r[11:0]] : vram_lo[rnd_addr_r[13:0]];
+    end
 
 // SCANOUT buffer 2KB
     reg [7:0]  scanout[0:2047];
