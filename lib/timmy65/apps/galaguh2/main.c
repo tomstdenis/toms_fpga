@@ -32,6 +32,10 @@
     ((uint8_t)((((s16) ? 1u : 0u) << 0) | (((fx) ? 1u : 0u) << 1) | \
                (((fy)  ? 1u : 0u) << 2) | (((l2) ? 1u : 0u) << 5)))
 #endif
+#ifndef TILE_PACK
+#define TILE_PACK(idx, fx, fy) \
+    ((uint8_t)(((uint8_t)(idx) & 0x3Fu) | (((fx) ? 1u : 0u) << 6) | (((fy) ? 1u : 0u) << 7)))
+#endif
 #ifndef FINE_SCROLL_PACK
 #define FINE_SCROLL_PACK(x, y)  ((uint8_t)((((uint8_t)(y) & 0x07u) << 3) | ((uint8_t)(x) & 0x07u)))
 #endif
@@ -52,6 +56,7 @@
 
 #define TILE_LIFE               37u  /* FG tile */
 #define BG_NEBULA               8u   /* BG tiles 8..11 */
+#define BG_BLOBS                3u
 
 /* Game limits (39 of 64 OAM slots used) */
 #define MAX_PBULLETS            4u
@@ -64,10 +69,6 @@
 #define EN_FORM                 1u
 #define EN_WINDUP               2u
 #define EN_DIVE                 3u
-
-
-
-
 
 /* Static game state: one array per field (much faster than structs on a 65C02) */
 static uint8_t  pb_active[MAX_PBULLETS];
@@ -108,9 +109,17 @@ static int8_t  form_dir;
 static uint8_t dive_cd;
 static uint8_t rng_state = 0xA7u;
 
-static uint8_t banner;      /* >0: between-wave screen is showing */
-static uint8_t bonus;       /* show "CLEAR BONUS" on that screen */
-static uint8_t bg_pos;      /* starfield scroll, 0..231 */
+static uint8_t banner;          /* >0: between-wave screen is showing */
+static uint8_t bonus;           /* show "CLEAR BONUS" on that screen */
+static uint8_t bg_pos;          /* starfield scroll, 0..231 */
+static uint8_t bg_row;          /* current top map row (bg_pos >> 3) */
+static uint8_t bg_row_dirty;    /* 1 when bg_row_buf needs flushing in vblank */
+static uint8_t bg_row_buf[33];  /* next row built outside vblank */
+
+static uint8_t blob_x[BG_BLOBS];
+static int8_t  blob_y[BG_BLOBS];    /* signed rows until blob center arrives */
+static uint8_t blob_r[BG_BLOBS];    /* radius 6..9 */
+static int8_t  blob_tilt[BG_BLOBS]; /* -1, 0, +1 horizontal drift */
 
 /* Per-wave difficulty, set by set_difficulty() */
 static uint8_t max_divers, dive_delay, windup_time;
@@ -364,14 +373,73 @@ static void tint_nebula(void)
     }
 }
 
+static void spawn_blob(uint8_t k, uint8_t delay)
+{
+    uint8_t r = rng_next();
+    blob_x[k]    = (uint8_t)(2u + (r % 29u));
+    blob_r[k]    = (uint8_t)(6u + ((r >> 5) & 3u));
+    blob_y[k]    = (int8_t)(blob_r[k] + delay);
+    r = rng_next();
+    blob_tilt[k] = (r < 85u) ? -1 : (r < 170u) ? 0 : 1;
+}
+
+static void bg_gen_row(void)
+{
+    uint8_t yterm[BG_BLOBS];
+    uint8_t k, x, d, dx, density, r, tile;
+
+    for (k = 0u; k < BG_BLOBS; ++k) {
+        --blob_y[k];
+        if (blob_y[k] < -(int8_t)blob_r[k]) {
+            spawn_blob(k, (uint8_t)(4u + (rng_next() & 15u)));
+        }
+        d = (blob_y[k] < 0) ? (uint8_t)(-blob_y[k]) : (uint8_t)blob_y[k];
+        yterm[k] = (uint8_t)(d + (d >> 1));
+        if (yterm[k] < blob_r[k] && (blob_y[k] & 1) == 0) {
+            if (blob_tilt[k] < 0 && blob_x[k] > 2u)       --blob_x[k];
+            else if (blob_tilt[k] > 0 && blob_x[k] < 30u) ++blob_x[k];
+        }
+    }
+
+    for (x = 0u; x < 33u; ++x) {
+        density = 0u;
+        for (k = 0u; k < BG_BLOBS; ++k) {
+            if (yterm[k] >= blob_r[k]) continue;
+            dx = (x > blob_x[k]) ? (uint8_t)(x - blob_x[k]) : (uint8_t)(blob_x[k] - x);
+            d = (uint8_t)(dx + yterm[k]);
+            if (d < blob_r[k]) {
+                density = (uint8_t)(density + (blob_r[k] - d));
+            }
+        }
+
+        r = rng_next();
+        if (r < 20u) {
+            tile = (uint8_t)(1u + r % 6u);
+        } else if (density > 0u) {
+            density = (uint8_t)(density - (r & 1u)); /* ragged edges */
+            if (density >= 7u)      tile = BG_NEBULA + 3u;
+            else if (density >= 5u) tile = BG_NEBULA + 2u;
+            else if (density >= 3u) tile = BG_NEBULA + 1u;
+            else if (density >= 1u) tile = BG_NEBULA;
+            else                    tile = 0u;
+        } else {
+            tile = 0u;
+        }
+
+        if (tile != 0u) {
+            r = rng_next();
+            tile = TILE_PACK(tile, r & 1u, r & 2u);
+        }
+        bg_row_buf[x] = tile;
+    }
+}
+
 static void load_assets(void)
 {
     static const uint8_t star_col[6] = { 0xFF, 0x9F, 0xFE, 0xF2, 0x6E, 0x92 };
     static const uint8_t grad[8] = { 0xFF, 0xFF, 0xFE, 0xFC, 0xF8, 0xF4, 0xF0, 0xF0 };
-    static const uint8_t blob_x[3] = { 6, 25, 14 };
-    static const uint8_t blob_y[3] = { 4, 13, 23 };
     uint16_t i, a;
-    uint8_t t, y, x, k, d, dx, dy, r, tile, bits;
+    uint8_t t, y, x, bits;
 
     TILE_ADDR_STRIDE = 1;
     vram_set_addr(0x0000u);
@@ -391,32 +459,16 @@ static void load_assets(void)
         }
     }
 
-    /* BG tilemap: three nebula clouds with stars between them */
+    /* Seed initial nebulae and fill the 29 BG rows from bottom (28) to top (0) */
+    spawn_blob(0u, 0u);  blob_y[0] = 6;
+    spawn_blob(1u, 0u);  blob_y[1] = 15;
+    spawn_blob(2u, 0u);  blob_y[2] = 24;
+
     TILE_ADDR_STRIDE = 1;
-    vram_set_addr(VRAM_BG_TILE_MAP);
-    for (y = 0u; y < 29u; ++y) {
-        for (x = 0u; x < 33u; ++x) {
-            d = 255u;
-            for (k = 0u; k < 3u; ++k) {
-                dx = (x > blob_x[k]) ? (uint8_t)(x - blob_x[k]) : (uint8_t)(blob_x[k] - x);
-                dy = (y > blob_y[k]) ? (uint8_t)(y - blob_y[k]) : (uint8_t)(blob_y[k] - y);
-                r = (uint8_t)(dx + dy + dy / 2u);
-                if (r < d) d = r;
-            }
-            r = rng_next();
-            d = (uint8_t)(d + (r & 1u));        /* ragged edges */
-            if (r < 20u)     tile = (uint8_t)(1u + r % 6u);
-            else if (d < 3u) tile = BG_NEBULA + 3u;
-            else if (d < 5u) tile = BG_NEBULA + 2u;
-            else if (d < 7u) tile = BG_NEBULA + 1u;
-            else if (d < 9u) tile = BG_NEBULA;
-            else             tile = 0u;
-            if (tile != 0u) {
-                r = rng_next();
-                tile = TILE_PACK(tile, r & 1u, r & 2u);
-            }
-            TILE_DATA = tile;
-        }
+    for (y = 29u; y > 0u; --y) {
+        bg_gen_row();
+        vram_set_addr((uint16_t)(VRAM_BG_TILE_MAP + (uint16_t)(y - 1u) * 33u));
+        for (x = 0u; x < 33u; ++x) TILE_DATA = bg_row_buf[x];
     }
 
     /* FG tile 0 transparent, 1..36 font with a fire gradient */
@@ -683,7 +735,7 @@ static void flush_oam(uint8_t frame)
             if (en_flash[i])          art = SPR_ART_FLASH;
             else {
                 if (!en_type[i])      art = en_row[i] == 1u ? SPR_ART_MOTH : SPR_ART_BEE;
-                else                       art = en_hp[i] > 1u ? SPR_ART_BOSS : SPR_ART_HURT;
+                else                  art = en_hp[i] > 1u ? SPR_ART_BOSS : SPR_ART_HURT;
                 if (cel) art += 4u;
             }
 
@@ -696,7 +748,7 @@ static void flush_oam(uint8_t frame)
         }
     }
 
-    /* Slots 23..28: Enemy bullets */
+    /* Slots 23..32: Enemy bullets */
     for (i = 0u; i < MAX_EBULLETS; ++i) {
         if (eb_active[i]) {
             TILE_DATA = OAM0_PACK(1u, SPR_ART_EBULLET);
@@ -708,7 +760,7 @@ static void flush_oam(uint8_t frame)
         }
     }
 
-    /* Slots 29..34: Explosions */
+    /* Slots 33..38: Explosions */
     for (i = 0u; i < MAX_EXPL; ++i) {
         if (ex_timer[i] > 0u) {
             uint8_t eart = (ex_timer[i] > 12u) ? SPR_ART_EXPL
@@ -767,8 +819,14 @@ int main(void)
 
         /* Draw last frame's state first, while still in vblank */
         flush_oam(frame);
+        if (bg_row_dirty) {
+            TILE_ADDR_STRIDE = 1;
+            vram_set_addr((uint16_t)(VRAM_BG_TILE_MAP + (uint16_t)bg_row * 33u));
+            for (i = 0u; i < 33u; ++i) TILE_DATA = bg_row_buf[i];
+            bg_row_dirty = 0u;
+        }
         vram_poke(VRAM_BG_FINE_SCROLL, FINE_SCROLL_PACK(0u, bg_pos));
-        vram_poke(VRAM_BG_OFF_Y, (uint8_t)(bg_pos >> 3));
+        vram_poke(VRAM_BG_OFF_Y, bg_row);
         if (hud_dirty) update_hud();
 
         controller_poll_update(PAD_BANK);
@@ -802,6 +860,11 @@ int main(void)
         step = banner ? 3u : (uint8_t)(frame & 1u);
         bg_pos = (bg_pos >= step) ? (uint8_t)(bg_pos - step)
                                   : (uint8_t)(bg_pos + 232u - step);
+        if ((uint8_t)(bg_pos >> 3) != bg_row) {
+            bg_row = (uint8_t)(bg_pos >> 3);
+            bg_gen_row();
+            bg_row_dirty = 1u;
+        }
 
         for (i = 0u; i < MAX_EXPL; ++i) {
             if (ex_timer[i] > 0u) --ex_timer[i];
@@ -825,7 +888,7 @@ int main(void)
                     pb_active[i] = 1u;
                     pb_x[i]      = (uint8_t)(px + 4u);
                     pb_y[i]      = (uint8_t)(py - 6u);
-                    fire_cd            = 10u;
+                    fire_cd      = 10u;
                     break;
                 }
             }
