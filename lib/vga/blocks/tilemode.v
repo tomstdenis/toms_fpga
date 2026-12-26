@@ -184,29 +184,50 @@ module tilemode #(
     reg [7:0]  vram_lo[0:16383];   // 0x0000..0x3FFF (8 BSRAMs)
     reg [7:0]  vram_hi[0:4095];    // 0x4000..0x4FFF (2 BSRAMs)
     reg [15:0] rnd_addr;
-    reg [7:0] rnd_data_out;
+    reg [7:0]  rnd_data_out;
 
-    reg [14:0] cpu_addr_r;
-    reg [14:0] rnd_addr_r;
+    reg [7:0]  cpu_lo_q, cpu_hi_q;
+    reg        cpu_hi_sel_r;
+    reg [7:0]  rnd_lo_q, rnd_hi_q;
+    reg        rnd_hi_sel_r;
 
-    // CPU interface (Write-Through)
+    wire cpu_we_lo = cpu_wr_en & ~cpu_addr[14];
+    wire cpu_we_hi = cpu_wr_en &  cpu_addr[14];
+
+    // CPU interface - vram_lo (Write-Through: WRITE_MODE0 = 2'b01)
     always @(posedge cpu_clk) begin
-        if (cpu_wr_en) begin
-            if (~cpu_addr[14]) vram_lo[cpu_addr[13:0]] <= cpu_data_in;
-            else               vram_hi[cpu_addr[11:0]] <= cpu_data_in;
+        if (cpu_we_lo) begin
+            vram_lo[cpu_addr[13:0]] <= cpu_data_in;
+            cpu_lo_q                <= cpu_data_in;
+        end else begin
+            cpu_lo_q                <= vram_lo[cpu_addr[13:0]];
         end
-        cpu_addr_r <= cpu_addr[14:0];
-    end
-    always @(*) begin
-        cpu_data_out = cpu_addr_r[14] ? vram_hi[cpu_addr_r[11:0]] : vram_lo[cpu_addr_r[13:0]];
     end
 
-    // RND interface
-    always @(posedge vga_clk) begin
-        rnd_addr_r <= rnd_addr[14:0];
+    // CPU interface - vram_hi (Write-Through: WRITE_MODE0 = 2'b01)
+    always @(posedge cpu_clk) begin
+        if (cpu_we_hi) begin
+            vram_hi[cpu_addr[11:0]] <= cpu_data_in;
+            cpu_hi_q                <= cpu_data_in;
+        end else begin
+            cpu_hi_q                <= vram_hi[cpu_addr[11:0]];
+        end
     end
+
+    always @(posedge cpu_clk) begin
+        cpu_hi_sel_r <= cpu_addr[14];
+    end
+
     always @(*) begin
-        rnd_data_out = rnd_addr_r[14] ? vram_hi[rnd_addr_r[11:0]] : vram_lo[rnd_addr_r[13:0]];
+        cpu_data_out = cpu_hi_sel_r ? cpu_hi_q : cpu_lo_q;
+    end
+    // RND interface (1-cycle synchronous read)
+    always @(posedge vga_clk) rnd_lo_q     <= vram_lo[rnd_addr[13:0]];
+    always @(posedge vga_clk) rnd_hi_q     <= vram_hi[rnd_addr[11:0]];
+    always @(posedge vga_clk) rnd_hi_sel_r <= rnd_addr[14];
+
+    always @(*) begin
+        rnd_data_out = rnd_hi_sel_r ? rnd_hi_q : rnd_lo_q;
     end
 
 // SCANOUT buffer 2KB
