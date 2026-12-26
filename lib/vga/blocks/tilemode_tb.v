@@ -62,7 +62,7 @@ module tilemode_tb;
         // bring up test...
         clear_mem();
         reset_core();
-        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h07; //enable fg/bg layer
+        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h07; //enable fg/bg/spr layer
         pattern_mem(VRAM_ADDR_BG_TILE_DATA, 32);  //set first row of tiles to tiles 0..31
         for (i = 0; i < (32*64); i = i + 64) begin
             memset(VRAM_ADDR_BG_TILE_ART + i, 64, (i / 64) + 1); // fill with solid colur
@@ -91,6 +91,21 @@ module tilemode_tb;
 
         tile_fine_scroll(  1, 1, 1); // FG fine scroll X=1,Y=1
         tile_coarse_scroll(1, 1, 1); // FG coarse scroll X=1, Y=1
+
+        // setup a sprite
+        //             enable, entry, sprno,   X,     Y, size, Xf, Yf
+        sprite_set_oam(     1,     0,     0,   100, 100,    0,  0,  0);
+        sprite_set_oam(     1,     1,     0,   108, 100,    0,  1,  0); 
+        sprite_set_oam(     1,     2,     0,   116, 100,    0,  0,  1); 
+        sprite_set_oam(     1,     3,     0,   124, 100,    0,  1,  1); 
+
+        sprite_set_oam(     1,     4,     1,   100, 120,    1,  0,  0); 
+        sprite_set_oam(     1,     5,     1,   116, 120,    1,  1,  0); 
+        sprite_set_oam(     1,     6,     1,   132, 120,    1,  0,  1); 
+        sprite_set_oam(     1,     7,     1,   148, 120,    1,  1,  1);
+        //              entry, size
+        gradient_sprite(    0,    0); // 8x8 gradient 0..63
+        gradient_sprite(    1,    1); // 16x16 gradient in bytes 64..319
 
         capture_frame();
         save_frame_ppm("reset.ppm");
@@ -256,6 +271,7 @@ module tilemode_tb;
     // set an OAM
     task sprite_set_oam;
     input enable;
+    input [4:0] entry;
     input [6:0] index;
     input [7:0] X;
     input [7:0] Y;
@@ -264,13 +280,29 @@ module tilemode_tb;
     input Y_flip;
     reg [15:0] addr;
     begin
-        addr = VRAM_ADDR_SPR_OAM + (4 * index);
+        addr = VRAM_ADDR_SPR_OAM + (4 * entry);
         dut.vram[addr + 0] = {enable, index};
         dut.vram[addr + 1] = X;
         dut.vram[addr + 2] = Y;
         dut.vram[addr + 3] = {5'b0, Y_flip, X_flip, size};
     end
     endtask
+
+    // fill a sprite with a gradient
+    task gradient_sprite;
+    input size;
+    input [6:0] sprno;
+    integer x, y, m;
+    begin
+        m = size ? 16 : 8;
+        for (x = 0; x < m; x = x + 1) begin
+            for (y = 0; y < m; y = y + 1) begin
+                dut.vram[VRAM_ADDR_SPR_ART + sprno * 64 + y * m + x] = (size) ? {x[3:1],y[3:1],2'b00} : {x[2:0], y[2:0], 2'b0};
+            end
+        end
+    end
+    endtask
+
 
     // capture a frame
     task capture_frame;

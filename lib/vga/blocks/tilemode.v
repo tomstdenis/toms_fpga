@@ -723,7 +723,7 @@ module tilemode #(
                     if (rnd_target_y >= rnd_spr_oam2 && rnd_target_y < ({1'b0, rnd_spr_oam2} + bit_spr_dim)) begin
                         // inside the bounding box
                         rnd_spr_start_line <= bit_spr_flip_y ? 
-                            (bit_spr_dim - (rnd_target_y - rnd_spr_oam2)) :     // Y flipped
+                            (bit_spr_dim - (rnd_target_y - rnd_spr_oam2) - 1) :     // Y flipped
                             (rnd_target_y - rnd_spr_oam2);
                     end else begin
                         // outside bounding box
