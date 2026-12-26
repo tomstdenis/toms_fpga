@@ -411,6 +411,10 @@ static void load_assets(void)
             else if (d < 7u) tile = BG_NEBULA + 1u;
             else if (d < 9u) tile = BG_NEBULA;
             else             tile = 0u;
+            if (tile != 0u) {
+                r = rng_next();
+                tile = TILE_PACK(tile, r & 1u, r & 2u);
+            }
             TILE_DATA = tile;
         }
     }

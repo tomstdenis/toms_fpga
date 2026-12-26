@@ -400,8 +400,11 @@ module tilemode #(
     end
 
     // line 223 has been flipped out; don't start line 0 until late in VBLANK
-    wire hold_line0 = ~rnd_in_fg && (rnd_bg_fsm_state == 0) && (rnd_bg_cnt == 0) &&
-                    (rnd_target_y == 223) && (vga_y != V_TOTAL-4);
+    wire hold_line0 = ~rnd_in_fg &&                 // in BG mode
+                      (rnd_bg_fsm_state == 0) &&    // in INIT (it's not a module level local...)
+                      (rnd_bg_cnt == 0) &&          // we're on cycle 0 of INIT
+                      (rnd_target_y == 223) &&      // line 223 has already been rendered so we'd be rendering line 0
+                      (vga_y != V_TOTAL-4);         // we're not 4 lines (2 logical lines) away from end of VBLANK
 
     // Render ff
     always @(posedge vga_clk) begin
