@@ -16,4 +16,5 @@ clean:
 	make -C tetris clean
 	make -C tiledemo clean
 	make -C patrol clean
+	make -C galaguh2 clean
 	rm -f *.o
