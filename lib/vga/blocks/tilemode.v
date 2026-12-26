@@ -274,7 +274,7 @@ module tilemode #(
         vga_r = 0;
         vga_g = 0;
         vga_b = 0;
-        if (active_video) begin
+        if (vga_x < 512 && vga_y < 448) begin
             // scan_byte stores a rrrgggbb packed 332
             if (RGB_PASS_THRU == 0) begin
                 vga_r = {scan_byte[7:5], &scan_byte[7:5]};
