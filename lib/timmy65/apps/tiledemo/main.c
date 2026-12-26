@@ -4,22 +4,6 @@
 #define VRAM_SIZE               20480u  /* 0x0000..0x4FFF */
 #define TRANSPARENT_PIXEL       0xE3u
 
-#define VRAM_FG_TILE_ART        0x0000u
-#define VRAM_BG_TILE_ART        0x1000u
-#define VRAM_BG_TILE_MAP        0x2000u
-#define VRAM_FG_TILE_MAP        0x2400u
-#define VRAM_SPR_OAM            0x2800u
-#define VRAM_LAYER_CTRL         0x2900u
-#define VRAM_BG_FINE_SCROLL     0x2901u
-#define VRAM_BG_DEF_COLOR       0x2902u
-#define VRAM_BG_OFF_X           0x2903u
-#define VRAM_BG_OFF_Y           0x2904u
-#define VRAM_FG_FINE_SCROLL     0x2905u
-#define VRAM_FG_DEF_COLOR       0x2906u
-#define VRAM_FG_OFF_X           0x2907u
-#define VRAM_FG_OFF_Y           0x2908u
-#define VRAM_SPR_ART            0x3000u
-
 static void uart_puts(const char *s)
 {
     while (*s) {
