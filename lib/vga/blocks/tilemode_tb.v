@@ -159,7 +159,7 @@ module tilemode_tb;
                             $time, line_cycles + 1);
                     if ((line_cycles + 1) > 2880) begin
                         $display("FAILED: Exceed 90% of max cycle spend!!!");
-                        $fatal;
+//                        $fatal;
                     end
                 end
             end

@@ -74,7 +74,7 @@ Theory of operation:
     - On reset, rnd_target_y starts at 0 and increments to 1 on the first BG pass, wrapping 223 -> 0
     - Painter's-order pipeline (2 reusable FSMs alternating across 4 passes per scanline):
         1. BG tiles      (rnd_bg_fsm,  rnd_in_fg == 0)     : draws 33x29 scrolled map, or fills BG default color if disabled
-        2. Sprite layer1 (rnd_spr_fsm, rnd_in_layer2 == 0) : draws layer-0 sprites (0..31, higher index overwrites lower)
+        2. Sprite layer1 (rnd_spr_fsm, rnd_in_layer2 == 0) : draws layer-0 sprites (0..63, higher index overwrites lower)
         3. FG tiles      (rnd_bg_fsm,  rnd_in_fg == 1)     : draws 33x29 scrolled map, skips 0xE3 transparent pixels (no-op if disabled)
         4. Sprite layer2 (rnd_spr_fsm, rnd_in_layer2 == 1) : draws layer-1 sprites, then waits in FSM_RETIRE for scan_line_strobe
 
@@ -244,13 +244,14 @@ module tilemode #(
             // we don't need to reset scan_scan_addr since it's 8 bits
             // and we read out 256 bytes so it should be zero here already
 
-            // flip the buffer and strobe the render once per line as soon as we're
-            // done with the buffer
-            if (~scan_sig && vga_y[0]) begin
-                scan_sig <= 1'b1;
-                // odd line so we need to flip pages
-                scan_line_no     <= ~scan_line_no;
-                scan_line_strobe <= 1'b1;
+            if (~scan_sig && vga_x == (H_TOTAL-2)) begin
+                if ((vga_y[0] && (vga_y < 446)) || (vga_y == (V_TOTAL-2))) begin
+                    // if we're in HBLANK so trigger towards the end of HBLANK
+                    // otherwise trigger towards the end of VBLANK
+                    scan_sig         <= 1'b1;
+                    scan_line_no     <= ~scan_line_no;
+                    scan_line_strobe <= 1'b1;
+                end
             end
             if (vga_x == H_TOTAL-1) begin
                 scan_byte <= scan_scan_data_out;
@@ -394,11 +395,15 @@ module tilemode #(
         if (rnd_active_fsm[ACTIVE_FSM_SPR])  rnd_addr = rnd_spr_addr;
     end
 
+    // line 223 has been flipped out; don't start line 0 until late in VBLANK
+    wire hold_line0 = ~rnd_in_fg && (rnd_bg_fsm_state == 0) && (rnd_bg_cnt == 0) &&
+                    (rnd_target_y == 223) && (vga_y != V_TOTAL-4);
+
     // Render ff
     always @(posedge vga_clk) begin
         rnd_scan_wr_en <= 1'b0;
 
-        rnd_bg_fsm(rnd_active_fsm[ACTIVE_FSM_TILE]);
+        rnd_bg_fsm(rnd_active_fsm[ACTIVE_FSM_TILE] & ~hold_line0);
         rnd_spr_fsm(rnd_active_fsm[ACTIVE_FSM_SPR]);
 
         if (~rst_n) begin
