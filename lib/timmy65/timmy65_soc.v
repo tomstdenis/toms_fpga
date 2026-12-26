@@ -194,7 +194,6 @@ module timmy65_soc #(
     reg  [7:0]  tile_data_in;
     reg  [7:0]  tile_stride;
     wire [7:0]  tile_data_out;
-    reg  [7:0]  tile_data_out_l;
 
     tilemode MrTiles(
         .cpu_clk(cpu_clk), .vga_clk(vga_clk), .rst_n(vrst_n),
@@ -264,7 +263,7 @@ module timmy65_soc #(
         MMIO_TILE_ADDR_LO    = 11'h027,     // 16-bit pointer into tilemode's VRAM (not addressable by 65C02 directly)
         MMIO_TILE_ADDR_HI    = 11'h028,
         MMIO_TILE_ADDR_STRIDE= 11'h029,     // address will auto increment by this amount on each read/write
-        MMIO_TILE_ADDR_DATA  = 11'h02A;
+        MMIO_TILE_DATA       = 11'h02A;
 
     reg [10:0] mmio_addr;
     always @(*) begin
@@ -328,8 +327,8 @@ module timmy65_soc #(
             MMIO_TILE_ADDR_LO:      mmio_out = tile_addr[7:0];
             MMIO_TILE_ADDR_HI:      mmio_out = tile_addr[15:8];
             MMIO_TILE_ADDR_STRIDE:  mmio_out = tile_stride;
-            MMIO_TILE_ADDR_DATA:    mmio_out = tile_data_out_l;
-            default:          mmio_out = 8'h00;
+            MMIO_TILE_DATA:         mmio_out = tile_data_out;
+            default:                mmio_out = 8'h00;
         endcase
     end
 
@@ -431,7 +430,7 @@ module timmy65_soc #(
                     MMIO_TILE_ADDR_LO:     tile_addr[7:0]  <= cpu_bus_din;
                     MMIO_TILE_ADDR_HI:     tile_addr[15:8] <= cpu_bus_din;
                     MMIO_TILE_ADDR_STRIDE: tile_stride     <= cpu_bus_din;
-                    MMIO_TILE_ADDR_DATA: begin
+                    MMIO_TILE_DATA: begin
                         tile_data_in <= cpu_bus_din;
                         tile_wr_en   <= 1'b1;
                     end
@@ -443,8 +442,7 @@ module timmy65_soc #(
                             latched_uart <= 3'b000;
                         end
                     end
-                    MMIO_TILE_ADDR_DATA: begin
-                        tile_data_out_l <= tile_data_out;
+                    MMIO_TILE_DATA: begin
                         tile_addr       <= tile_addr + tile_stride;
                     end
                     endcase
@@ -467,7 +465,6 @@ module timmy65_soc #(
             tile_stride     <= 8'h01;
             tile_addr       <= 16'h0000;
             tile_data_in    <= 8'h00;
-            tile_data_out_l <= 8'h00;
             uart_tx_start   <= 1'b0;
             uart_rx_read    <= 1'b0;
         end

@@ -33,50 +33,59 @@
 #define MMIO_REG(offset)    (*(volatile uint8_t *)((offset)))
 
 // Register Address List
-#define UART_DATA_ADDR       (MMIO_BASE + 0x000u)     // UART data
-#define UART_STATUS_ADDR     (MMIO_BASE + 0x001u)     // UART status
+#define UART_DATA_ADDR           (MMIO_BASE + 0x000u)     // UART data
+#define UART_STATUS_ADDR         (MMIO_BASE + 0x001u)     // UART status
 
 // GPIO Data (Reading the W1x returns the GPIO data)
-#define GPIO_DATA0_ADDR      (MMIO_BASE + 0x002u)     // GPIO bank0 data (literal write)
-#define GPIO_DATA1_ADDR      (MMIO_BASE + 0x003u)     // GPIO bank1 data (literal write)
-#define GPIO_DATA2_ADDR      (MMIO_BASE + 0x004u)     // GPIO bank2 data (literal write)
-#define GPIO_DATA3_ADDR      (MMIO_BASE + 0x005u)     // GPIO bank3 data (literal write)
-#define GPIO_DATA0_W1C_ADDR  (MMIO_BASE + 0x006u)     // GPIO bank0 data (Write 1 to Clear)
-#define GPIO_DATA1_W1C_ADDR  (MMIO_BASE + 0x007u)     // GPIO bank1 data (Write 1 to Clear)
-#define GPIO_DATA2_W1C_ADDR  (MMIO_BASE + 0x008u)     // GPIO bank2 data (Write 1 to Clear)
-#define GPIO_DATA3_W1C_ADDR  (MMIO_BASE + 0x009u)     // GPIO bank3 data (Write 1 to Clear)
-#define GPIO_DATA0_W1S_ADDR  (MMIO_BASE + 0x00Au)     // GPIO bank0 data (Write 1 to Set)
-#define GPIO_DATA1_W1S_ADDR  (MMIO_BASE + 0x00Bu)     // GPIO bank1 data (Write 1 to Set)
-#define GPIO_DATA2_W1S_ADDR  (MMIO_BASE + 0x00Cu)     // GPIO bank2 data (Write 1 to Set)
-#define GPIO_DATA3_W1S_ADDR  (MMIO_BASE + 0x00Du)     // GPIO bank3 data (Write 1 to Set)
-#define GPIO_DATA0_W1T_ADDR  (MMIO_BASE + 0x00Eu)     // GPIO bank0 data (Write 1 to Toggle)
-#define GPIO_DATA1_W1T_ADDR  (MMIO_BASE + 0x00Fu)     // GPIO bank1 data (Write 1 to Toggle)
-#define GPIO_DATA2_W1T_ADDR  (MMIO_BASE + 0x010u)     // GPIO bank2 data (Write 1 to Toggle)
-#define GPIO_DATA3_W1T_ADDR  (MMIO_BASE + 0x011u)     // GPIO bank3 data (Write 1 to Toggle)
+#define GPIO_DATA0_ADDR          (MMIO_BASE + 0x002u)     // GPIO bank0 data (literal write)
+#define GPIO_DATA1_ADDR          (MMIO_BASE + 0x003u)     // GPIO bank1 data (literal write)
+#define GPIO_DATA2_ADDR          (MMIO_BASE + 0x004u)     // GPIO bank2 data (literal write)
+#define GPIO_DATA3_ADDR          (MMIO_BASE + 0x005u)     // GPIO bank3 data (literal write)
+#define GPIO_DATA0_W1C_ADDR      (MMIO_BASE + 0x006u)     // GPIO bank0 data (Write 1 to Clear)
+#define GPIO_DATA1_W1C_ADDR      (MMIO_BASE + 0x007u)     // GPIO bank1 data (Write 1 to Clear)
+#define GPIO_DATA2_W1C_ADDR      (MMIO_BASE + 0x008u)     // GPIO bank2 data (Write 1 to Clear)
+#define GPIO_DATA3_W1C_ADDR      (MMIO_BASE + 0x009u)     // GPIO bank3 data (Write 1 to Clear)
+#define GPIO_DATA0_W1S_ADDR      (MMIO_BASE + 0x00Au)     // GPIO bank0 data (Write 1 to Set)
+#define GPIO_DATA1_W1S_ADDR      (MMIO_BASE + 0x00Bu)     // GPIO bank1 data (Write 1 to Set)
+#define GPIO_DATA2_W1S_ADDR      (MMIO_BASE + 0x00Cu)     // GPIO bank2 data (Write 1 to Set)
+#define GPIO_DATA3_W1S_ADDR      (MMIO_BASE + 0x00Du)     // GPIO bank3 data (Write 1 to Set)
+#define GPIO_DATA0_W1T_ADDR      (MMIO_BASE + 0x00Eu)     // GPIO bank0 data (Write 1 to Toggle)
+#define GPIO_DATA1_W1T_ADDR      (MMIO_BASE + 0x00Fu)     // GPIO bank1 data (Write 1 to Toggle)
+#define GPIO_DATA2_W1T_ADDR      (MMIO_BASE + 0x010u)     // GPIO bank2 data (Write 1 to Toggle)
+#define GPIO_DATA3_W1T_ADDR      (MMIO_BASE + 0x011u)     // GPIO bank3 data (Write 1 to Toggle)
 
 // GPIO pin directions (1 == output, 0 == input), (Reading W1X returns the GPIO dir)
-#define GPIO_DIR0_ADDR       (MMIO_BASE + 0x012u)     // GPIO bank0 direction (Write Literal)
-#define GPIO_DIR1_ADDR       (MMIO_BASE + 0x013u)     // GPIO bank1 direction (Write Literal)
-#define GPIO_DIR2_ADDR       (MMIO_BASE + 0x014u)     // GPIO bank2 direction (Write Literal)
-#define GPIO_DIR3_ADDR       (MMIO_BASE + 0x015u)     // GPIO bank3 direction (Write Literal)
-#define GPIO_DIR0_W1C_ADDR   (MMIO_BASE + 0x016u)     // GPIO bank0 direction (Write 1 to Clear)
-#define GPIO_DIR1_W1C_ADDR   (MMIO_BASE + 0x017u)     // GPIO bank1 direction (Write 1 to Clear)
-#define GPIO_DIR2_W1C_ADDR   (MMIO_BASE + 0x018u)     // GPIO bank2 direction (Write 1 to Clear)
-#define GPIO_DIR3_W1C_ADDR   (MMIO_BASE + 0x019u)     // GPIO bank3 direction (Write 1 to Clear)
-#define GPIO_DIR0_W1S_ADDR   (MMIO_BASE + 0x01Au)     // GPIO bank0 direction (Write 1 to Set)
-#define GPIO_DIR1_W1S_ADDR   (MMIO_BASE + 0x01Bu)     // GPIO bank1 direction (Write 1 to Set)
-#define GPIO_DIR2_W1S_ADDR   (MMIO_BASE + 0x01Cu)     // GPIO bank2 direction (Write 1 to Set)
-#define GPIO_DIR3_W1S_ADDR   (MMIO_BASE + 0x01Du)     // GPIO bank3 direction (Write 1 to Set)
-#define GPIO_DIR0_W1T_ADDR   (MMIO_BASE + 0x01Eu)     // GPIO bank0 direction (Write 1 to Toggle)
-#define GPIO_DIR1_W1T_ADDR   (MMIO_BASE + 0x01Fu)     // GPIO bank1 direction (Write 1 to Toggle)
-#define GPIO_DIR2_W1T_ADDR   (MMIO_BASE + 0x020u)     // GPIO bank2 direction (Write 1 to Toggle)
-#define GPIO_DIR3_W1T_ADDR   (MMIO_BASE + 0x021u)     // GPIO bank3 direction (Write 1 to Toggle)
+#define GPIO_DIR0_ADDR           (MMIO_BASE + 0x012u)     // GPIO bank0 direction (Write Literal)
+#define GPIO_DIR1_ADDR           (MMIO_BASE + 0x013u)     // GPIO bank1 direction (Write Literal)
+#define GPIO_DIR2_ADDR           (MMIO_BASE + 0x014u)     // GPIO bank2 direction (Write Literal)
+#define GPIO_DIR3_ADDR           (MMIO_BASE + 0x015u)     // GPIO bank3 direction (Write Literal)
+#define GPIO_DIR0_W1C_ADDR       (MMIO_BASE + 0x016u)     // GPIO bank0 direction (Write 1 to Clear)
+#define GPIO_DIR1_W1C_ADDR       (MMIO_BASE + 0x017u)     // GPIO bank1 direction (Write 1 to Clear)
+#define GPIO_DIR2_W1C_ADDR       (MMIO_BASE + 0x018u)     // GPIO bank2 direction (Write 1 to Clear)
+#define GPIO_DIR3_W1C_ADDR       (MMIO_BASE + 0x019u)     // GPIO bank3 direction (Write 1 to Clear)
+#define GPIO_DIR0_W1S_ADDR       (MMIO_BASE + 0x01Au)     // GPIO bank0 direction (Write 1 to Set)
+#define GPIO_DIR1_W1S_ADDR       (MMIO_BASE + 0x01Bu)     // GPIO bank1 direction (Write 1 to Set)
+#define GPIO_DIR2_W1S_ADDR       (MMIO_BASE + 0x01Cu)     // GPIO bank2 direction (Write 1 to Set)
+#define GPIO_DIR3_W1S_ADDR       (MMIO_BASE + 0x01Du)     // GPIO bank3 direction (Write 1 to Set)
+#define GPIO_DIR0_W1T_ADDR       (MMIO_BASE + 0x01Eu)     // GPIO bank0 direction (Write 1 to Toggle)
+#define GPIO_DIR1_W1T_ADDR       (MMIO_BASE + 0x01Fu)     // GPIO bank1 direction (Write 1 to Toggle)
+#define GPIO_DIR2_W1T_ADDR       (MMIO_BASE + 0x020u)     // GPIO bank2 direction (Write 1 to Toggle)
+#define GPIO_DIR3_W1T_ADDR       (MMIO_BASE + 0x021u)     // GPIO bank3 direction (Write 1 to Toggle)
 
-#define INT_ENABLE_ADDR      (MMIO_BASE + 0x022u)     /* Enable IRQ for a given source */
-#define INT_PENDING_ADDR     (MMIO_BASE + 0x023u)     /* Pending interrupts, write 1 to clear */
+// INTERRUPTS
+#define INT_ENABLE_ADDR          (MMIO_BASE + 0x022u)     /* Enable IRQ for a given source */
+#define INT_PENDING_ADDR         (MMIO_BASE + 0x023u)     /* Pending interrupts, write 1 to clear */
 
-#define TIMER_LO_ADDR        (MMIO_BASE + 0x024u)     // 16-bit timer LO
-#define TIMER_HI_ADDR        (MMIO_BASE + 0x025u)     // 16-bit timer HI (write this last)
+// TIMER
+#define TIMER_LO_ADDR            (MMIO_BASE + 0x024u)     // 16-bit timer LO
+#define TIMER_HI_ADDR            (MMIO_BASE + 0x025u)     // 16-bit timer HI (write this last)
+
+// VIDEO
+#define VIDEO_CTRL_ADDR          (MMIO_BASE + 0x026u)     // [0] == 1 (tilemode) / 0 (textmode)
+#define TILE_ADDR_LO_ADDR        (MMIO_BASE + 0x027u)     // tile mode indirect address lo byte
+#define TILE_ADDR_HI_ADDR        (MMIO_BASE + 0x028u)     // tile mode indirect address hi byte
+#define TILE_ADDR_STRIDE_ADDR    (MMIO_BASE + 0x029u)     // tile mode stride
+#define TILE_DATA_ADDR           (MMIO_BASE + 0x02Au)     // tile mode data register
 
 /* ============================================================================
  * UART
@@ -165,5 +174,26 @@
     TIMER_LO = (uint8_t)((val) & 0xFFu);        \
     TIMER_HI = (uint8_t)(((val) >> 8) & 0xFFu); \
 } while (0)
+
+/* ============================================================================
+ * Video Controller
+ * When VIDEO_CTRL[0] is 0 the SoC is in text mode and renders out of the CPU addressable
+ * region VGA_MEM_BASE..VGA_MEM_END
+ * 
+ * When VIDEO_CTRL[1] is 1 the SoC is in tile mode, the VGA_MEM region is free for spare
+ * memory and access to the tile mode VRAM is through the TILE_ADDR_LO/HI and TILE_DATA
+ * registers.  The TILE_ADDR_STRIDE register allows a post-increment of variable size
+ * to TILE_ADDR after each read or write.  
+ * 
+ * TILE_ADDR_STRIDE can be used to fill VRAM efficiently.  For instance, set to 1
+ * and it uses adjacent bytes useful for loading tile/sprite art.  Set to 4 would
+ * allow efficient writing of specific OAM bytes across all sprites.  Set to 33 would
+ * allow efficient writing of a new column of tilemap data.
+ * ============================================================================ */
+#define VIDEO_CTRL       MMIO_REG(VIDEO_CTRL_ADDR)
+#define TILE_ADDR_LO     MMIO_REG(TILE_ADDR_LO_ADDR)
+#define TILE_ADDR_HI     MMIO_REG(TILE_ADDR_HI_ADDR)
+#define TILE_ADDR_STRIDE MMIO_REG(TILE_ADDR_STRIDE_ADDR)
+#define TILE_DATA        MMIO_REG(TILE_DATA_ADDR)
 
 #endif /* TIMMY65_REGS_H */

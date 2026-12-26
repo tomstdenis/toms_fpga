@@ -334,7 +334,7 @@ module tilemode #(
     reg        bit_bg_layer_spr2_enable;
     reg [2:0]  bit_bg_fine_scroll_x;
     reg [2:0]  bit_bg_fine_scroll_y;
-    reg [4:0]  bit_bg_tile_off_x;
+    reg [5:0]  bit_bg_tile_off_x;
     reg [4:0]  bit_bg_tile_off_y;
 
     // drive bitfields
@@ -346,7 +346,7 @@ module tilemode #(
 
         bit_bg_fine_scroll_x     = rnd_bg_fine_scroll[2:0];
         bit_bg_fine_scroll_y     = rnd_bg_fine_scroll[5:3];
-        bit_bg_tile_off_x        = rnd_bg_tile_off_x[4:0];
+        bit_bg_tile_off_x        = rnd_bg_tile_off_x[5:0];
         bit_bg_tile_off_y        = rnd_bg_tile_off_y[4:0];
     end
 

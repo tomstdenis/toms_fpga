@@ -14,4 +14,5 @@ clean:
 	make -C voxel clean
 	make -C plasma clean
 	make -C tetris clean
+	make -C tiledemo clean
 	rm -f *.o
