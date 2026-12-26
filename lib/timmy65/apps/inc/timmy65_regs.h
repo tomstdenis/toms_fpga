@@ -10,7 +10,7 @@
 #define MAIN_MEM_END        0x7FFFu
 #define MAIN_MEM_SIZE       0x8000u  /* 32 KB */
 
-#define VGA_MEM_BASE        0xE000u
+#define VGA_MEM_BASE        0xE000u  // 4KB memory for textmode, in tilemode this is free for use
 #define VGA_MEM_END         0xEFFFu
 #define VGA_MEM_SIZE        0x1000u  /* 4 KB (80x50 text = 4000 bytes) */
 #define VGA_COLS            80
