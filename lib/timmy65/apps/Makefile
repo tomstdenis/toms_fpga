@@ -15,4 +15,5 @@ clean:
 	make -C plasma clean
 	make -C tetris clean
 	make -C tiledemo clean
+	make -C patrol clean
 	rm -f *.o

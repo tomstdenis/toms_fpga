@@ -6,5 +6,6 @@
 #include "timmy65_qpi.h"
 #include "timmy65_uart.h"
 #include "timmy65_controller.h"
+#include "timmy65_tile.h"
 
 #endif
