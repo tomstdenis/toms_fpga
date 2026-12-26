@@ -22,4 +22,5 @@ clean:
 	make -C 3dballz clean
 	make -C rayscaster clean
 	make -C ray64 clean
+	make -C tilebasic clean
 	rm -f *.o
