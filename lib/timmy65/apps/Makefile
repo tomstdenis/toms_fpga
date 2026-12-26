@@ -19,4 +19,5 @@ clean:
 	make -C galaguh2 clean
 	make -C pacdude clean
 	make -C gbtris clean
+	make -C 3dballz clean
 	rm -f *.o
