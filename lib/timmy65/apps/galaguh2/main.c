@@ -35,22 +35,26 @@
 #define LAYER_ALL_EN            0x0Fu
 #endif
 
-/* Sprite art indices (64-byte aligned in 0x3000..0x4FFF) */
-#define SPR_ART_PLAYER          0u   /* 16x16 */
-#define SPR_ART_BEE_0           4u   /* 16x16 */
-#define SPR_ART_BEE_1           8u   /* 16x16 */
-#define SPR_ART_BOSS_0          12u  /* 16x16 */
-#define SPR_ART_BOSS_1          16u  /* 16x16 */
-#define SPR_ART_EXPL_0          20u  /* 16x16 */
-#define SPR_ART_EXPL_1          24u  /* 16x16 */
-#define SPR_ART_PBULLET         28u  /* 8x8   */
-#define SPR_ART_EBULLET         29u  /* 8x8   */
+/* Sprite art indices (16x16 art uses 4 slots) */
+#define SPR_ART_PLAYER          0u
+#define SPR_ART_BEE             4u   /* 2 frames: 4, 8   */
+#define SPR_ART_MOTH            12u  /* 2 frames: 12, 16 */
+#define SPR_ART_BOSS            20u  /* 2 frames: 20, 24 */
+#define SPR_ART_HURT            28u  /* 2 frames: 28, 32 */
+#define SPR_ART_FLASH           36u
+#define SPR_ART_EXPL            40u  /* 3 frames: 40, 44, 48 */
+#define SPR_ART_PBULLET         52u  /* 8x8 */
+#define SPR_ART_EBULLET         53u  /* 8x8 */
 
-/* Game limits (35 of 64 OAM slots used) */
+#define TILE_LIFE               37u  /* FG tile */
+#define BG_NEBULA               8u   /* BG tiles 8..11 */
+
+/* Game limits (39 of 64 OAM slots used) */
 #define MAX_PBULLETS            4u
 #define MAX_ENEMIES             18u  /* 3 rows x 6 cols */
-#define MAX_EBULLETS            6u
+#define MAX_EBULLETS            10u
 #define MAX_EXPL                6u
+#define BANNER_FRAMES           150u
 
 #define EN_DEAD                 0u
 #define EN_FORM                 1u
@@ -81,6 +85,7 @@ typedef struct {
     int8_t  vx;
     uint8_t fired;
     uint8_t timer;
+    uint8_t flash;   /* frames of white flash after a hit */
 } Enemy;
 
 typedef struct {
@@ -110,6 +115,14 @@ static uint8_t form_x;
 static int8_t  form_dir;
 static uint8_t dive_cd;
 static uint8_t rng_state = 0xA7u;
+
+static uint8_t banner;      /* >0: between-wave screen is showing */
+static uint8_t bonus;       /* show "CLEAR BONUS" on that screen */
+static uint8_t bg_pos;      /* starfield scroll, 0..231 */
+
+/* Per-wave difficulty, set by set_difficulty() */
+static uint8_t max_divers, dive_delay, windup_time;
+static uint8_t shots_per_dive, max_ebullets;
 
 /* Full 8x8 1-bit arcade font: 0..9 (tiles 1..10), A..Z (tiles 11..36) */
 static const uint8_t hud_font[36][8] = {
@@ -151,139 +164,85 @@ static const uint8_t hud_font[36][8] = {
     {0x7E,0x06,0x0C,0x18,0x30,0x60,0x7E,0x00}  /* Z */
 };
 
-/* 16x16 sprite art */
+/* 16x16 sprites: left half only, mirrored on upload.  See color() for keys. */
 static const char * const art_player[16] = {
-    ".......33.......",
-    ".......33.......",
-    "......3113......",
-    "......3113......",
-    ".....112211.....",
-    ".....112211.....",
-    "....11133111....",
-    "...2111331112...",
-    "..221111111122..",
-    ".22111122111122.",
-    ".11111222211111.",
-    ".111.112211.111.",
-    ".11..11..11..11.",
-    ".2...11..11...2.",
-    ".....2....2.....",
-    "................"
+    ".......W", ".......W", "......WL", "......WC", "......Cc", ".....LCc",
+    ".....LWL", "..R..LWL", "..r.LWLG", "..LLWLRG", ".LWWLRRL", "LWWLLLLG",
+    "WLR.GGLG", "LRr...GD", "r....OY.", "......rO"
+};
+static const char * const art_bee0[16] = {
+    "........", "....c...", ".....c..", "......YY", ".CC..YWY", "CWWC.YYY",
+    "CWWCcOOO", "CCCccDDD", ".CCccYYY", "..cc.DDD", ".....OYY", "......OO",
+    ".......O", "........", "........", "........"
+};
+static const char * const art_bee1[16] = {
+    "........", "...c....", "....c...", "......YY", ".....YWY", ".....YYY",
+    "..ccCOOO", ".cCCcDDD", "cCWWcYYY", "CWWCcDDD", "CWCc.OYY", ".CC...OO",
+    ".......O", "........", "........", "........"
+};
+static const char * const art_moth0[16] = {
+    "........", ".K......", ".KK...y.", ".RKK...y", ".RRKK.WR", ".RRRKKRR",
+    ".rRWRKRR", "..rRRRKR", "...rrrRR", "..BBcRrR", ".BCcB.rr", ".BccB..R",
+    "..BB....", "........", "........", "........"
+};
+static const char * const art_moth1[16] = {
+    "........", "........", "......y.", "..K....y", "..KK..WR", "..RKK.RR",
+    "..RRKKRR", "..rWRRKR", "...rRrRR", "...cBRrR", "..cCB.rr", "..BcB..R",
+    "...B....", "........", "........", "........"
+};
+static const char * const art_boss0[16] = {
+    "..Y.....", "..YO....", "...OE...", "....EMMM", ".e..EMyM", ".eEEMWRM",
+    "eEMMEMRM", "eEMyMEMM", "eEMMEYYY", "eEEE.OOO", ".ee..EME", ".....eEE",
+    "....YO.e", "...YO...", "........", "........"
+};
+static const char * const art_boss1[16] = {
+    "........", "..Y.....", "..YOE...", "....EMMM", "....EMyM", "..eEMWRM",
+    ".eEMEMRM", ".eEMMEMM", "eEMyMYYY", "eEMMEOOO", "eEEE.EME", ".ee..eEE",
+    ".....O.e", "....YO..", "....Y...", "........"
+};
+/* wounded boss: turns purple, horns snapped, wings torn */
+static const char * const art_hurt0[16] = {
+    "........", "........", "...r....", "....PKKK", "....PKDK", "..pPKYRK",
+    ".p.KPKRD", "..PK.PKK", ".pP..ODD", "..p..rrr", ".....PKD", ".....pPP",
+    "....r..p", "........", "........", "........"
+};
+static const char * const art_hurt1[16] = {
+    "........", "........", "........", "...rPKKK", "....PKDK", "....PYRK",
+    "..pPPKRD", ".pK.KPKK", "..PKPODD", ".pP..rrr", ".p...PKD", ".....pPP",
+    ".....r.p", "........", "........", "........"
+};
+static const char * const art_expl0[16] = {
+    "........", "........", "........", "........", "......O.", ".....OY.",
+    "....OYWW", "...OYWWW", "....OYWW", ".....OY.", "......O.", "........",
+    "........", "........", "........", "........"
+};
+static const char * const art_expl1[16] = {
+    "........", ".......O", "..R....Y", "...O..OY", "....OYY.", "...OYyWW",
+    "..OYyWWy", "ROYyWWyY", "..OYyWWy", "...OYyWW", "....OYY.", "...O..OY",
+    "..R....Y", ".......O", "........", "........"
+};
+static const char * const art_expl2[16] = {
+    ".......r", ".r......", "...R...O", "......r.", "..r.R...", ".....O..",
+    "...R....", "r.O..r..", "...R....", ".....O..", "..r.R...", "......r.",
+    "...R...O", ".r......", ".......r", "........"
 };
 
-static const char * const art_bee_0[16] = {
-    "....2......2....",
-    ".....2....2.....",
-    "....11111111....",
-    "...1131111311...",
-    "..111111111111..",
-    ".22112222221122.",
-    "2221111111111222",
-    "22.1122222211.22",
-    "...1111111111...",
-    "....11222211....",
-    "....11111111....",
-    ".....11..11.....",
-    "....21....12....",
-    "...2........2...",
-    "................",
-    "................"
-};
-
-static const char * const art_bee_1[16] = {
-    "...2........2...",
-    "....2......2....",
-    "....11111111....",
-    "...1131111311...",
-    "..111111111111..",
-    "...1122222211...",
-    "..211111111112..",
-    ".22112222221122.",
-    ".22111111111122.",
-    "..2.11222211.2..",
-    "....11111111....",
-    "....11....11....",
-    ".....2....2.....",
-    "................",
-    "................",
-    "................"
-};
-
-static const char * const art_boss_0[16] = {
-    "..2..........2..",
-    "...2..3333..2...",
-    "....33111133....",
-    "...1111111111...",
-    "..112211112211..",
-    ".11122133122111.",
-    ".11111133111111.",
-    "2211111111111122",
-    "2211221111221122",
-    ".2.1122222211.2.",
-    "...1111111111...",
-    "....11.22.11....",
-    "...11..22..11...",
-    "..22........22..",
-    "................",
-    "................"
-};
-
-static const char * const art_boss_1[16] = {
-    "...2........2...",
-    "....2.3333.2....",
-    "....33111133....",
-    "...1111111111...",
-    "..112213312211..",
-    "..112213312211..",
-    ".21111111111112.",
-    ".21111122111112.",
-    ".22122111122122.",
-    "..211222222112..",
-    "...1111111111...",
-    "...11..22..11...",
-    "....22.22.22....",
-    "................",
-    "................",
-    "................"
-};
-
-static const char * const art_expl_0[16] = {
-    "................",
-    "................",
-    ".......2........",
-    "....2..3..2.....",
-    ".....23132......",
-    "....2311132.....",
-    "..23111311132...",
-    "....2311132.....",
-    ".....23132......",
-    "....2..3..2.....",
-    ".......2........",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................"
-};
-
-static const char * const art_expl_1[16] = {
-    ".......2........",
-    "..2....2....2...",
-    "...2..232..2....",
-    "....2231322.....",
-    "..22311111322...",
-    "...231131132....",
-    "222311333113222.",
-    "...231131132....",
-    "..22311111322...",
-    "....2231322.....",
-    "...2..232..2....",
-    "..2....2....2...",
-    ".......2........",
-    "................",
-    "................",
-    "................"
-};
+/* RGB332 = rrrgggbb.  0xE3 is reserved for transparency. */
+static uint8_t color(char c)
+{
+    switch (c) {
+    case 'W': return 0xFF;  case 'L': return 0xDB;
+    case 'G': return 0x92;  case 'D': return 0x49;
+    case 'R': return 0xE0;  case 'r': return 0x80;
+    case 'O': return 0xF0;  case 'Y': return 0xFC;
+    case 'y': return 0xFE;  case 'M': return 0x7C;
+    case 'E': return 0x18;  case 'e': return 0x0C;
+    case 'C': return 0x9F;  case 'c': return 0x13;
+    case 'B': return 0x03;  case 'K': return 0xAB;
+    case 'P': return 0x63;  case 'p': return 0x42;
+    default:  return TRANSPARENT_PIXEL;
+    }
+}
 
 static uint8_t rng_next(void)
 {
@@ -367,110 +326,160 @@ static void add_score(uint8_t tens)
     hud_dirty = 1u;
 }
 
-static void upload_16x16_sprite(uint8_t spr_idx, const char * const *rows,
-                                uint8_t c1, uint8_t c2, uint8_t c3)
+/* flash != 0 draws the shape as a solid white silhouette */
+static void upload_16x16(uint8_t idx, const char * const *art, uint8_t flash)
 {
-    uint8_t y, x;
-    uint16_t addr = (uint16_t)(VRAM_SPR_ART + ((uint16_t)spr_idx << 6));
+    uint8_t y, x, c;
 
     TILE_ADDR_STRIDE = 1;
-    vram_set_addr(addr);
+    vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)idx << 6)));
     for (y = 0u; y < 16u; ++y) {
         for (x = 0u; x < 16u; ++x) {
-            char ch = rows[y][x];
-            if (ch == '1')      TILE_DATA = c1;
-            else if (ch == '2') TILE_DATA = c2;
-            else if (ch == '3') TILE_DATA = c3;
-            else                TILE_DATA = TRANSPARENT_PIXEL;
+            c = color(art[y][x < 8u ? x : 15u - x]);
+            if (flash && c != TRANSPARENT_PIXEL) c = 0xFFu;
+            TILE_DATA = c;
         }
     }
 }
 
-static void bg_plot_2x2(uint16_t tile_base, uint8_t x, uint8_t y, uint8_t color)
+/* Each wave gets its own nebula colour: {dim, bright} */
+static void tint_nebula(void)
 {
-    uint16_t row0 = (uint16_t)(tile_base + ((uint16_t)y << 3) + x);
-    vram_poke(row0, color);
-    if (x < 7u) vram_poke((uint16_t)(row0 + 1u), color);
-    if (y < 7u) vram_poke((uint16_t)(row0 + 8u), color);
-    if (x < 7u && y < 7u) vram_poke((uint16_t)(row0 + 9u), color);
+    static const uint8_t tint[6][2] = {
+        {0x01, 0x02}, {0x21, 0x42}, {0x05, 0x09},
+        {0x20, 0x40}, {0x04, 0x08}, {0x24, 0x44}
+    };
+    uint8_t k = (uint8_t)((wave - 1u) % 6u);
+    uint8_t lo = tint[k][0], hi = tint[k][1];
+    uint8_t x, y, chk;
+
+    TILE_ADDR_STRIDE = 1;
+    vram_set_addr((uint16_t)(VRAM_BG_TILE_ART + BG_NEBULA * 64u));
+    for (y = 0u; y < 8u; ++y)       /* wisp */
+        for (x = 0u; x < 8u; ++x)
+            TILE_DATA = ((x & 3u) == (uint8_t)((y & 1u) << 1) && !(y & 2u)) ? lo : 0u;
+    for (y = 0u; y < 8u; ++y)       /* edge */
+        for (x = 0u; x < 8u; ++x)
+            TILE_DATA = ((x ^ y) & 1u) ? lo : 0u;
+    for (y = 0u; y < 8u; ++y)       /* body */
+        for (x = 0u; x < 8u; ++x)
+            TILE_DATA = lo;
+    for (y = 0u; y < 8u; ++y) {     /* core */
+        for (x = 0u; x < 8u; ++x) {
+            chk = (uint8_t)((x ^ y) & 1u);
+            TILE_DATA = chk ? hi : lo;
+        }
+    }
 }
 
 static void load_assets(void)
 {
-    uint16_t i;
-    uint8_t t, y, x, bits;
+    static const uint8_t star_col[6] = { 0xFF, 0x9F, 0xFE, 0xF2, 0x6E, 0x92 };
+    static const uint8_t grad[8] = { 0xFF, 0xFF, 0xFE, 0xFC, 0xF8, 0xF4, 0xF0, 0xF0 };
+    static const uint8_t blob_x[3] = { 6, 25, 14 };
+    static const uint8_t blob_y[3] = { 4, 13, 23 };
+    uint16_t i, a;
+    uint8_t t, y, x, k, d, dx, dy, r, tile, bits;
 
-    /* Clear 20KB VRAM */
     TILE_ADDR_STRIDE = 1;
     vram_set_addr(0x0000u);
-    for (i = 0u; i < VRAM_SIZE; ++i) {
-        TILE_DATA = 0x00u;
+    for (i = 0u; i < VRAM_SIZE; ++i) TILE_DATA = 0x00u;
+
+    /* BG tiles 1..6: stars. 1-3 are 2x2, 4-6 are small crosses */
+    for (t = 0u; t < 6u; ++t) {
+        a = (uint16_t)(VRAM_BG_TILE_ART + ((uint16_t)(t + 1u) << 6) + 8u * (1u + t % 5u) + 1u + (t * 3u) % 5u);
+        vram_poke(a, star_col[t]);
+        vram_poke((uint16_t)(a + 1u), star_col[t]);
+        vram_poke((uint16_t)(a + 8u), star_col[t]);
+        if (t < 3u) {
+            vram_poke((uint16_t)(a + 9u), star_col[t]);
+        } else {
+            vram_poke((uint16_t)(a - 1u), 0x49u);
+            vram_poke((uint16_t)(a - 8u), 0x49u);
+        }
     }
 
-    /* --- BG Tiles 1..3: 2x2 star clusters so motion stays crisp/bright --- */
-    bg_plot_2x2(VRAM_BG_TILE_ART + 64u,  2u, 2u, 0xFFu); /* bright white */
-    bg_plot_2x2(VRAM_BG_TILE_ART + 128u, 5u, 4u, 0x1Fu); /* bright cyan */
-    bg_plot_2x2(VRAM_BG_TILE_ART + 192u, 3u, 6u, 0xFCu); /* bright yellow */
-
-    /* --- BG Tilemap (33 x 29): sparse starfield --- */
+    /* BG tilemap: three nebula clouds with stars between them */
+    TILE_ADDR_STRIDE = 1;
     vram_set_addr(VRAM_BG_TILE_MAP);
-    for (i = 0u; i < (33u * 29u); ++i) {
-        uint8_t r = rng_next();
-        if (r < 9u)       TILE_DATA = 1u;
-        else if (r < 17u) TILE_DATA = 2u;
-        else if (r < 25u) TILE_DATA = 3u;
-        else              TILE_DATA = 0u;
+    for (y = 0u; y < 29u; ++y) {
+        for (x = 0u; x < 33u; ++x) {
+            d = 255u;
+            for (k = 0u; k < 3u; ++k) {
+                dx = (x > blob_x[k]) ? (uint8_t)(x - blob_x[k]) : (uint8_t)(blob_x[k] - x);
+                dy = (y > blob_y[k]) ? (uint8_t)(y - blob_y[k]) : (uint8_t)(blob_y[k] - y);
+                r = (uint8_t)(dx + dy + dy / 2u);
+                if (r < d) d = r;
+            }
+            r = rng_next();
+            d = (uint8_t)(d + (r & 1u));        /* ragged edges */
+            if (r < 20u)     tile = (uint8_t)(1u + r % 6u);
+            else if (d < 3u) tile = BG_NEBULA + 3u;
+            else if (d < 5u) tile = BG_NEBULA + 2u;
+            else if (d < 7u) tile = BG_NEBULA + 1u;
+            else if (d < 9u) tile = BG_NEBULA;
+            else             tile = 0u;
+            TILE_DATA = tile;
+        }
     }
 
-    /* --- FG Tile 0: transparent --- */
+    /* FG tile 0 transparent, 1..36 font with a fire gradient */
     vram_set_addr(VRAM_FG_TILE_ART);
-    for (i = 0u; i < 64u; ++i) {
-        TILE_DATA = TRANSPARENT_PIXEL;
-    }
-
-    /* --- FG Tiles 1..36: full 0-9 / A-Z font --- */
+    for (i = 0u; i < 64u; ++i) TILE_DATA = TRANSPARENT_PIXEL;
     for (t = 0u; t < 36u; ++t) {
         vram_set_addr((uint16_t)(VRAM_FG_TILE_ART + ((uint16_t)(t + 1u) << 6)));
         for (y = 0u; y < 8u; ++y) {
             bits = hud_font[t][y];
             for (x = 0u; x < 8u; ++x) {
-                TILE_DATA = (bits & 0x80u) ? 0xFFu : TRANSPARENT_PIXEL;
+                TILE_DATA = (bits & 0x80u) ? grad[y] : TRANSPARENT_PIXEL;
                 bits = (uint8_t)(bits << 1);
             }
         }
     }
 
-    /* --- Sprite Art --- */
-    upload_16x16_sprite(SPR_ART_PLAYER, art_player, 0xFFu, 0xE0u, 0x1Fu);
-    upload_16x16_sprite(SPR_ART_BEE_0,  art_bee_0,  0xFCu, 0xE0u, 0xFFu);
-    upload_16x16_sprite(SPR_ART_BEE_1,  art_bee_1,  0xFCu, 0xE0u, 0xFFu);
-    upload_16x16_sprite(SPR_ART_BOSS_0, art_boss_0, 0x1Fu, 0xE7u, 0xFFu);
-    upload_16x16_sprite(SPR_ART_BOSS_1, art_boss_1, 0x1Fu, 0xE7u, 0xFFu);
-    upload_16x16_sprite(SPR_ART_EXPL_0, art_expl_0, 0xFFu, 0xE0u, 0xFCu);
-    upload_16x16_sprite(SPR_ART_EXPL_1, art_expl_1, 0xFFu, 0xE0u, 0xFCu);
+    /* Life icon: tiny ship */
+    vram_set_addr((uint16_t)(VRAM_FG_TILE_ART + TILE_LIFE * 64u));
+    for (y = 0u; y < 8u; ++y) {
+        static const char * const icon[8] = {
+            "...W....", "...C....", "..LCL...", "..LWL...",
+            "R.LWL.R.", "LLWRWLL.", "LR.G.RL.", "...O...."
+        };
+        for (x = 0u; x < 8u; ++x) TILE_DATA = color(icon[y][x]);
+    }
 
-    /* 8x8 Player laser */
+    upload_16x16(SPR_ART_PLAYER,    art_player, 0u);
+    upload_16x16(SPR_ART_BEE,       art_bee0,  0u);
+    upload_16x16(SPR_ART_BEE + 4u,  art_bee1,  0u);
+    upload_16x16(SPR_ART_MOTH,      art_moth0, 0u);
+    upload_16x16(SPR_ART_MOTH + 4u, art_moth1, 0u);
+    upload_16x16(SPR_ART_BOSS,      art_boss0, 0u);
+    upload_16x16(SPR_ART_BOSS + 4u, art_boss1, 0u);
+    upload_16x16(SPR_ART_HURT,      art_hurt0, 0u);
+    upload_16x16(SPR_ART_HURT + 4u, art_hurt1, 0u);
+    upload_16x16(SPR_ART_FLASH,     art_boss0, 1u);
+    upload_16x16(SPR_ART_EXPL,      art_expl0, 0u);
+    upload_16x16(SPR_ART_EXPL + 4u, art_expl1, 0u);
+    upload_16x16(SPR_ART_EXPL + 8u, art_expl2, 0u);
+
+    /* 8x8 player laser */
     vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)SPR_ART_PBULLET << 6)));
     for (y = 0u; y < 8u; ++y) {
         for (x = 0u; x < 8u; ++x) {
-            if (x == 3u || x == 4u) {
-                TILE_DATA = (y < 2u) ? 0xFFu : 0x1Fu;
-            } else {
+            if (x == 3u || x == 4u)
+                TILE_DATA = (y < 2u) ? 0xFFu : (y < 5u) ? 0x1Fu : 0x13u;
+            else
                 TILE_DATA = TRANSPARENT_PIXEL;
-            }
         }
     }
 
-    /* 8x8 Enemy bullet */
+    /* 8x8 enemy bullet: hot orb */
     vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)SPR_ART_EBULLET << 6)));
     for (y = 0u; y < 8u; ++y) {
-        for (x = 0u; x < 8u; ++x) {
-            if (x >= 2u && x <= 5u && y >= 2u && y <= 5u) {
-                TILE_DATA = ((x == 3u || x == 4u) && (y == 3u || y == 4u)) ? 0xFCu : 0xE0u;
-            } else {
-                TILE_DATA = TRANSPARENT_PIXEL;
-            }
-        }
+        static const char * const orb[8] = {
+            "........", "...RR...", "..ROOR..", ".ROYWOR.",
+            ".ROYYOR.", "..ROOR..", "...RR...", "........"
+        };
+        for (x = 0u; x < 8u; ++x) TILE_DATA = color(orb[y][x]);
     }
 
     vram_poke(VRAM_BG_DEF_COLOR, 0x00u);
@@ -478,29 +487,32 @@ static void load_assets(void)
     vram_poke(VRAM_LAYER_CTRL,   LAYER_ALL_EN);
 }
 
+static void put_2digits(uint8_t col, uint8_t row, uint8_t v)
+{
+    char buf[3];
+    buf[0] = (char)('0' + ((v / 10u) % 10u));
+    buf[1] = (char)('0' + (v % 10u));
+    buf[2] = '\0';
+    fg_puts(col, row, buf);
+}
+
 static void update_hud(void)
 {
-    char buf[8];
+    char buf[6];
     uint8_t i;
 
     fg_puts(1u, 0u, "SCORE ");
-    for (i = 0u; i < 5u; ++i) {
-        buf[i] = (char)('0' + score_dig[i]);
-    }
+    for (i = 0u; i < 5u; ++i) buf[i] = (char)('0' + score_dig[i]);
     buf[5] = '\0';
     fg_puts(7u, 0u, buf);
 
-    fg_puts(14u, 0u, "WAVE ");
-    buf[0] = (char)('0' + ((wave / 10u) % 10u));
-    buf[1] = (char)('0' + (wave % 10u));
-    buf[2] = '\0';
-    fg_puts(19u, 0u, buf);
+    fg_puts(15u, 0u, "WAVE ");
+    put_2digits(20u, 0u, wave);
 
-    fg_puts(23u, 0u, "LIVES ");
-    buf[0] = (char)('0' + (lives % 10u));
-    buf[1] = '\0';
-    fg_puts(29u, 0u, buf);
+    vram_set_addr(VRAM_FG_TILE_MAP + 28u);
+    for (i = 0u; i < 3u; ++i) TILE_DATA = (i < lives) ? TILE_LIFE : 0u;
 
+    fg_clear_row(10u);
     fg_clear_row(12u);
     fg_clear_row(14u);
     if (game_over) {
@@ -509,9 +521,40 @@ static void update_hud(void)
     } else if (paused) {
         fg_puts(13u, 12u, "PAUSED");
         fg_puts(10u, 14u, "PRESS START");
+    } else if (banner) {
+        if (bonus) {
+            fg_puts(9u, 10u, "CLEAR BONUS");
+            put_2digits(21u, 10u, (uint8_t)(wave - 1u > 20u ? 20u : wave - 1u));
+            fg_puts(23u, 10u, "00");
+        }
+        fg_puts(12u, 12u, "WAVE ");
+        put_2digits(17u, 12u, wave);
+        fg_puts(11u, 14u, "GET READY");
     }
 
     hud_dirty = 0u;
+}
+
+static void set_difficulty(void)
+{
+    uint8_t w = (wave > 10u) ? 10u : wave;
+
+    max_divers     = (uint8_t)(1u + w / 2u);                 /* 1..6   */
+    dive_delay     = (w < 8u) ? (uint8_t)(160u - w * 18u) : 20u;
+    windup_time    = (w < 8u) ? (uint8_t)(30u - w * 2u) : 14u;
+    shots_per_dive = (w >= 6u) ? 3u : (w >= 3u) ? 2u : 1u;
+    max_ebullets   = (w >= 7u) ? MAX_EBULLETS : (uint8_t)(3u + w);
+}
+
+static void start_banner(uint8_t with_bonus)
+{
+    uint8_t i;
+    for (i = 0u; i < MAX_PBULLETS; ++i) pbullets[i].active = 0u;
+    for (i = 0u; i < MAX_EBULLETS; ++i) ebullets[i].active = 0u;
+    banner = BANNER_FRAMES;
+    bonus  = with_bonus;
+    tint_nebula();
+    hud_dirty = 1u;
 }
 
 static void spawn_wave(void)
@@ -520,13 +563,16 @@ static void spawn_wave(void)
 
     form_x   = 28u;
     form_dir = 1;
-    dive_cd  = 110u; /* breather before first attacker */
+    dive_cd  = 60u; /* breather before first attacker */
+    set_difficulty();
 
     for (r = 0u; r < 3u; ++r) {
         for (c = 0u; c < 6u; ++c) {
             enemies[idx].state = EN_FORM;
-            enemies[idx].type  = (r == 0u) ? 1u : 0u;
-            enemies[idx].hp    = (r == 0u) ? 2u : 1u;
+            /* from wave 5 the second row is bosses too */
+            enemies[idx].type  = (r == 0u || (r == 1u && wave >= 5u)) ? 1u : 0u;
+            enemies[idx].hp    = enemies[idx].type ? 2u : 1u;
+            enemies[idx].flash = 0u;
             enemies[idx].col   = c;
             enemies[idx].row   = r;
             enemies[idx].x     = (uint8_t)(form_x + (uint8_t)(c * 28u));
@@ -556,8 +602,9 @@ static void reset_game(void)
     for (i = 0u; i < MAX_PBULLETS; ++i) pbullets[i].active = 0u;
     for (i = 0u; i < MAX_EBULLETS; ++i) ebullets[i].active = 0u;
     for (i = 0u; i < MAX_EXPL; ++i)     expls[i].timer = 0u;
+    for (i = 0u; i < MAX_ENEMIES; ++i)  enemies[i].state = EN_DEAD;
 
-    spawn_wave();
+    start_banner(0u);
     hud_dirty = 1u;
 }
 
@@ -566,7 +613,7 @@ static void spawn_explosion(uint8_t x, uint8_t y)
     uint8_t i;
     for (i = 0u; i < MAX_EXPL; ++i) {
         if (expls[i].timer == 0u) {
-            expls[i].timer = 14u;
+            expls[i].timer = 18u;
             expls[i].x     = x;
             expls[i].y     = y;
             return;
@@ -577,7 +624,7 @@ static void spawn_explosion(uint8_t x, uint8_t y)
 static void spawn_ebullet(uint8_t x, uint8_t y)
 {
     uint8_t i;
-    for (i = 0u; i < MAX_EBULLETS; ++i) {
+    for (i = 0u; i < max_ebullets; ++i) {
         if (!ebullets[i].active) {
             ebullets[i].active = 1u;
             ebullets[i].x      = x;
@@ -635,9 +682,14 @@ static void flush_oam(uint8_t frame)
         if (enemies[i].state != EN_DEAD) {
             uint8_t cel = (uint8_t)(((frame >> 4) + enemies[i].row) & 1u);
             uint8_t fy  = (enemies[i].state == EN_DIVE) ? 1u : 0u;
-            uint8_t art = enemies[i].type
-                        ? (cel ? SPR_ART_BOSS_1 : SPR_ART_BOSS_0)
-                        : (cel ? SPR_ART_BEE_1  : SPR_ART_BEE_0);
+            uint8_t art;
+
+            if (enemies[i].flash)          art = SPR_ART_FLASH;
+            else {
+                if (!enemies[i].type)      art = enemies[i].row == 1u ? SPR_ART_MOTH : SPR_ART_BEE;
+                else                       art = enemies[i].hp > 1u ? SPR_ART_BOSS : SPR_ART_HURT;
+                if (cel) art += 4u;
+            }
 
             TILE_DATA = OAM0_PACK(1u, art);
             TILE_DATA = enemies[i].x;
@@ -663,7 +715,8 @@ static void flush_oam(uint8_t frame)
     /* Slots 29..34: Explosions */
     for (i = 0u; i < MAX_EXPL; ++i) {
         if (expls[i].timer > 0u) {
-            uint8_t eart = (expls[i].timer > 7u) ? SPR_ART_EXPL_0 : SPR_ART_EXPL_1;
+            uint8_t eart = (expls[i].timer > 12u) ? SPR_ART_EXPL
+                         : (expls[i].timer > 6u) ? SPR_ART_EXPL + 4u : SPR_ART_EXPL + 8u;
             TILE_DATA = OAM0_PACK(1u, eart);
             TILE_DATA = expls[i].x;
             TILE_DATA = expls[i].y;
@@ -690,9 +743,8 @@ static void hit_player(void)
 
 int main(void)
 {
-    uint8_t  bg_fy = 0u, bg_cy = 0u, star_tick = 0u;
     uint8_t  frame = 0u;
-    uint8_t  i, j, alive, ch;
+    uint8_t  i, j, alive, ch, step, shooter;
     uint16_t prev_pad = 0u;
     uint16_t pressed;
 
@@ -706,6 +758,7 @@ int main(void)
     controller_poll_update(PAD_BANK);
     prev_pad = pad1_state;
 
+    wave = 1u;
     load_assets();
     reset_game();
     update_hud();
@@ -715,6 +768,12 @@ int main(void)
 
     for (;;) {
         wait_vsync();
+
+        /* Draw last frame's state first, while still in vblank */
+        flush_oam(frame);
+        vram_poke(VRAM_BG_FINE_SCROLL, FINE_SCROLL_PACK(0u, bg_pos));
+        vram_poke(VRAM_BG_OFF_Y, (uint8_t)(bg_pos >> 3));
+        if (hud_dirty) update_hud();
 
         controller_poll_update(PAD_BANK);
         pressed  = (uint16_t)(pad1_state & (uint16_t)~prev_pad);
@@ -739,30 +798,20 @@ int main(void)
             }
         }
 
-        if (paused) {
-            if (hud_dirty) update_hud();
-            continue;
-        }
+        if (paused) continue;
 
         ++frame;
 
-        /* Scroll starfield every 2 frames so stars stay brighter in motion */
-        if ((++star_tick & 1u) == 0u) {
-            if (bg_fy == 0u) {
-                bg_fy = 7u;
-                bg_cy = (bg_cy == 0u) ? 28u : (uint8_t)(bg_cy - 1u);
-            } else {
-                --bg_fy;
-            }
-            vram_poke(VRAM_BG_FINE_SCROLL, FINE_SCROLL_PACK(0u, bg_fy));
-            vram_poke(VRAM_BG_OFF_Y, bg_cy);
+        /* Starfield: slow drift, warp speed between waves */
+        step = banner ? 3u : (uint8_t)(frame & 1u);
+        bg_pos = (bg_pos >= step) ? (uint8_t)(bg_pos - step)
+                                  : (uint8_t)(bg_pos + 232u - step);
+
+        for (i = 0u; i < MAX_EXPL; ++i) {
+            if (expls[i].timer > 0u) --expls[i].timer;
         }
 
-        if (game_over) {
-            if (hud_dirty) update_hud();
-            flush_oam(frame);
-            continue;
-        }
+        if (game_over) continue;
 
         /* Player movement */
         if (invuln > 0u) --invuln;
@@ -774,7 +823,7 @@ int main(void)
         if ((pad1_state & NES_BTN_RIGHT) && px < 232u) {
             px += 2u;
         }
-        if ((pad1_state & (NES_BTN_A | NES_BTN_B)) && fire_cd == 0u) {
+        if (!banner && (pad1_state & (NES_BTN_A | NES_BTN_B)) && fire_cd == 0u) {
             for (i = 0u; i < MAX_PBULLETS; ++i) {
                 if (!pbullets[i].active) {
                     pbullets[i].active = 1u;
@@ -786,8 +835,16 @@ int main(void)
             }
         }
 
-        /* Formation sway */
-        if ((frame & 1u) == 0u) {
+        if (banner) {
+            if (--banner == 0u) {
+                spawn_wave();
+                hud_dirty = 1u;
+            }
+            continue;
+        }
+
+        /* Formation sway, twice as fast from wave 6 */
+        if (wave >= 6u || (frame & 1u) == 0u) {
             form_x = (uint8_t)((int8_t)form_x + form_dir);
             if (form_x <= 12u)      form_dir = 1;
             else if (form_x >= 80u) form_dir = -1;
@@ -797,22 +854,30 @@ int main(void)
         if (dive_cd > 0u) {
             --dive_cd;
         } else {
-            uint8_t max_divers = (wave >= 3u) ? 2u : 1u;
             if (count_active_divers() < max_divers) {
                 uint8_t pick = (uint8_t)(rng_next() % MAX_ENEMIES);
                 for (i = 0u; i < MAX_ENEMIES; ++i) {
                     uint8_t idx = (uint8_t)((pick + i) % MAX_ENEMIES);
                     if (enemies[idx].state == EN_FORM) {
                         enemies[idx].state = EN_WINDUP;
-                        enemies[idx].timer = 28u;
+                        enemies[idx].timer = windup_time;
                         enemies[idx].fired = 0u;
                         enemies[idx].vx    = (enemies[idx].x < px) ? 1 : -1;
                         break;
                     }
                 }
-                dive_cd = (wave < 6u) ? (uint8_t)(165u - (uint8_t)(wave * 15u)) : 75u;
+                dive_cd = dive_delay;
             } else {
-                dive_cd = 24u;
+                dive_cd = 12u;
+            }
+        }
+
+        /* From wave 3 the formation shoots back too */
+        if (wave >= 3u && (frame & (wave >= 7u ? 31u : 63u)) == 0u) {
+            shooter = (uint8_t)(rng_next() % MAX_ENEMIES);
+            if (enemies[shooter].state == EN_FORM) {
+                spawn_ebullet((uint8_t)(enemies[shooter].x + 4u),
+                              (uint8_t)(enemies[shooter].y + 12u));
             }
         }
 
@@ -821,6 +886,7 @@ int main(void)
         for (i = 0u; i < MAX_ENEMIES; ++i) {
             if (enemies[i].state == EN_DEAD) continue;
             ++alive;
+            if (enemies[i].flash) --enemies[i].flash;
 
             if (enemies[i].state == EN_FORM) {
                 enemies[i].x = (uint8_t)(form_x + (uint8_t)(enemies[i].col * 28u));
@@ -836,7 +902,8 @@ int main(void)
                     enemies[i].state = EN_DIVE;
                 }
             } else {
-                enemies[i].y += 2u;
+                /* dive speed: 2, then 2.5 (wave 3), then 3 (wave 6) */
+                enemies[i].y += (wave >= 6u || (wave >= 3u && (frame & 1u))) ? 3u : 2u;
                 if ((frame & 3u) == 0u) {
                     if (enemies[i].x + 4u < px)      enemies[i].vx = 1;
                     else if (enemies[i].x > px + 4u) enemies[i].vx = -1;
@@ -846,8 +913,9 @@ int main(void)
                     enemies[i].x = (uint8_t)((int8_t)enemies[i].x + enemies[i].vx);
                 }
 
-                if (!enemies[i].fired && enemies[i].y > 72u && enemies[i].y < 140u) {
-                    enemies[i].fired = 1u;
+                if (enemies[i].fired < shots_per_dive && enemies[i].y < 170u &&
+                    enemies[i].y > (uint8_t)(64u + enemies[i].fired * 32u)) {
+                    ++enemies[i].fired;
                     spawn_ebullet((uint8_t)(enemies[i].x + 4u), (uint8_t)(enemies[i].y + 12u));
                 }
 
@@ -864,10 +932,17 @@ int main(void)
             }
         }
 
-        if (alive == 0u) {
-            ++wave;
-            hud_dirty = 1u;
-            spawn_wave();
+        /* Wave cleared: let the last explosion finish, then show the banner */
+        if (alive == 0u && !game_over) {
+            for (i = 0u; i < MAX_EXPL; ++i) {
+                if (expls[i].timer) break;
+            }
+            if (i == MAX_EXPL) {
+                add_score((uint8_t)((wave > 20u ? 20u : wave) * 10u));
+                ++wave;
+                start_banner(1u);
+                continue;
+            }
         }
 
         /* Update player bullets + hit detection */
@@ -886,6 +961,7 @@ int main(void)
                     pbullets[i].active = 0u;
                     if (enemies[j].hp > 1u) {
                         --enemies[j].hp;
+                        enemies[j].flash = 6u;
                         add_score(5u);
                     } else {
                         enemies[j].state = EN_DEAD;
@@ -900,7 +976,7 @@ int main(void)
         /* Update enemy bullets */
         for (i = 0u; i < MAX_EBULLETS; ++i) {
             if (!ebullets[i].active) continue;
-            ebullets[i].y += 2u;
+            ebullets[i].y += (wave >= 5u) ? 3u : 2u;
             if ((frame & 1u) == 0u) {
                 ebullets[i].x = (uint8_t)((int8_t)ebullets[i].x + ebullets[i].vx);
             }
@@ -915,13 +991,6 @@ int main(void)
             }
         }
 
-        /* Update explosions */
-        for (i = 0u; i < MAX_EXPL; ++i) {
-            if (expls[i].timer > 0u) --expls[i].timer;
-        }
-
-        if (hud_dirty) update_hud();
-        flush_oam(frame);
     }
 
     VIDEO_CTRL = 0x00u;
