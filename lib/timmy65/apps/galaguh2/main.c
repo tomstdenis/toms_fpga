@@ -12,6 +12,10 @@
 #include <stdint.h>
 #include "timmy65.h"
 
+#ifdef __CC65__
+#pragma static-locals(on)   /* no recursion here, so this is safe and faster */
+#endif
+
 #ifndef PAD_BANK
 #define PAD_BANK                3u
 #endif
@@ -61,44 +65,32 @@
 #define EN_WINDUP               2u
 #define EN_DIVE                 3u
 
-typedef struct {
-    uint8_t active;
-    uint8_t x;
-    uint8_t y;
-} Bullet;
 
-typedef struct {
-    uint8_t active;
-    uint8_t x;
-    uint8_t y;
-    int8_t  vx;
-} EBullet;
 
-typedef struct {
-    uint8_t state;
-    uint8_t type;    /* 0 = bee (1 HP), 1 = boss (2 HP) */
-    uint8_t hp;
-    uint8_t col;
-    uint8_t row;
-    uint8_t x;
-    uint8_t y;
-    int8_t  vx;
-    uint8_t fired;
-    uint8_t timer;
-    uint8_t flash;   /* frames of white flash after a hit */
-} Enemy;
 
-typedef struct {
-    uint8_t timer;
-    uint8_t x;
-    uint8_t y;
-} Explosion;
 
-/* Static game state */
-static Bullet    pbullets[MAX_PBULLETS];
-static EBullet   ebullets[MAX_EBULLETS];
-static Enemy     enemies[MAX_ENEMIES];
-static Explosion expls[MAX_EXPL];
+/* Static game state: one array per field (much faster than structs on a 65C02) */
+static uint8_t  pb_active[MAX_PBULLETS];
+static uint8_t  pb_x[MAX_PBULLETS];
+static uint8_t  pb_y[MAX_PBULLETS];
+static uint8_t  eb_active[MAX_EBULLETS];
+static uint8_t  eb_x[MAX_EBULLETS];
+static uint8_t  eb_y[MAX_EBULLETS];
+static int8_t   eb_vx[MAX_EBULLETS];
+static uint8_t  en_state[MAX_ENEMIES];
+static uint8_t  en_type[MAX_ENEMIES];
+static uint8_t  en_hp[MAX_ENEMIES];
+static uint8_t  en_col[MAX_ENEMIES];
+static uint8_t  en_row[MAX_ENEMIES];
+static uint8_t  en_x[MAX_ENEMIES];
+static uint8_t  en_y[MAX_ENEMIES];
+static int8_t   en_vx[MAX_ENEMIES];
+static uint8_t  en_fired[MAX_ENEMIES];
+static uint8_t  en_timer[MAX_ENEMIES];
+static uint8_t  en_flash[MAX_ENEMIES];
+static uint8_t  ex_timer[MAX_EXPL];
+static uint8_t  ex_x[MAX_EXPL];
+static uint8_t  ex_y[MAX_EXPL];
 
 static uint8_t px;
 static uint8_t py;
@@ -549,8 +541,8 @@ static void set_difficulty(void)
 static void start_banner(uint8_t with_bonus)
 {
     uint8_t i;
-    for (i = 0u; i < MAX_PBULLETS; ++i) pbullets[i].active = 0u;
-    for (i = 0u; i < MAX_EBULLETS; ++i) ebullets[i].active = 0u;
+    for (i = 0u; i < MAX_PBULLETS; ++i) pb_active[i] = 0u;
+    for (i = 0u; i < MAX_EBULLETS; ++i) eb_active[i] = 0u;
     banner = BANNER_FRAMES;
     bonus  = with_bonus;
     tint_nebula();
@@ -568,18 +560,18 @@ static void spawn_wave(void)
 
     for (r = 0u; r < 3u; ++r) {
         for (c = 0u; c < 6u; ++c) {
-            enemies[idx].state = EN_FORM;
+            en_state[idx] = EN_FORM;
             /* from wave 5 the second row is bosses too */
-            enemies[idx].type  = (r == 0u || (r == 1u && wave >= 5u)) ? 1u : 0u;
-            enemies[idx].hp    = enemies[idx].type ? 2u : 1u;
-            enemies[idx].flash = 0u;
-            enemies[idx].col   = c;
-            enemies[idx].row   = r;
-            enemies[idx].x     = (uint8_t)(form_x + (uint8_t)(c * 28u));
-            enemies[idx].y     = (uint8_t)(24u + (uint8_t)(r * 22u));
-            enemies[idx].vx    = 0;
-            enemies[idx].fired = 0u;
-            enemies[idx].timer = 0u;
+            en_type[idx]  = (r == 0u || (r == 1u && wave >= 5u)) ? 1u : 0u;
+            en_hp[idx]    = en_type[idx] ? 2u : 1u;
+            en_flash[idx] = 0u;
+            en_col[idx]   = c;
+            en_row[idx]   = r;
+            en_x[idx]     = (uint8_t)(form_x + (uint8_t)(c * 28u));
+            en_y[idx]     = (uint8_t)(24u + (uint8_t)(r * 22u));
+            en_vx[idx]    = 0;
+            en_fired[idx] = 0u;
+            en_timer[idx] = 0u;
             ++idx;
         }
     }
@@ -599,10 +591,10 @@ static void reset_game(void)
     game_over = 0u;
 
     for (i = 0u; i < 5u; ++i)           score_dig[i] = 0u;
-    for (i = 0u; i < MAX_PBULLETS; ++i) pbullets[i].active = 0u;
-    for (i = 0u; i < MAX_EBULLETS; ++i) ebullets[i].active = 0u;
-    for (i = 0u; i < MAX_EXPL; ++i)     expls[i].timer = 0u;
-    for (i = 0u; i < MAX_ENEMIES; ++i)  enemies[i].state = EN_DEAD;
+    for (i = 0u; i < MAX_PBULLETS; ++i) pb_active[i] = 0u;
+    for (i = 0u; i < MAX_EBULLETS; ++i) eb_active[i] = 0u;
+    for (i = 0u; i < MAX_EXPL; ++i)     ex_timer[i] = 0u;
+    for (i = 0u; i < MAX_ENEMIES; ++i)  en_state[i] = EN_DEAD;
 
     start_banner(0u);
     hud_dirty = 1u;
@@ -612,10 +604,10 @@ static void spawn_explosion(uint8_t x, uint8_t y)
 {
     uint8_t i;
     for (i = 0u; i < MAX_EXPL; ++i) {
-        if (expls[i].timer == 0u) {
-            expls[i].timer = 18u;
-            expls[i].x     = x;
-            expls[i].y     = y;
+        if (ex_timer[i] == 0u) {
+            ex_timer[i] = 18u;
+            ex_x[i]     = x;
+            ex_y[i]     = y;
             return;
         }
     }
@@ -625,13 +617,13 @@ static void spawn_ebullet(uint8_t x, uint8_t y)
 {
     uint8_t i;
     for (i = 0u; i < max_ebullets; ++i) {
-        if (!ebullets[i].active) {
-            ebullets[i].active = 1u;
-            ebullets[i].x      = x;
-            ebullets[i].y      = y;
-            if (x + 8u < px)      ebullets[i].vx = 1;
-            else if (x > px + 8u) ebullets[i].vx = -1;
-            else                  ebullets[i].vx = 0;
+        if (!eb_active[i]) {
+            eb_active[i] = 1u;
+            eb_x[i]      = x;
+            eb_y[i]      = y;
+            if (x + 8u < px)      eb_vx[i] = 1;
+            else if (x > px + 8u) eb_vx[i] = -1;
+            else                  eb_vx[i] = 0;
             return;
         }
     }
@@ -641,7 +633,7 @@ static uint8_t count_active_divers(void)
 {
     uint8_t i, count = 0u;
     for (i = 0u; i < MAX_ENEMIES; ++i) {
-        if (enemies[i].state == EN_WINDUP || enemies[i].state == EN_DIVE) {
+        if (en_state[i] == EN_WINDUP || en_state[i] == EN_DIVE) {
             ++count;
         }
     }
@@ -667,10 +659,10 @@ static void flush_oam(uint8_t frame)
 
     /* Slots 1..4: Player bullets */
     for (i = 0u; i < MAX_PBULLETS; ++i) {
-        if (pbullets[i].active) {
+        if (pb_active[i]) {
             TILE_DATA = OAM0_PACK(1u, SPR_ART_PBULLET);
-            TILE_DATA = pbullets[i].x;
-            TILE_DATA = pbullets[i].y;
+            TILE_DATA = pb_x[i];
+            TILE_DATA = pb_y[i];
             TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u);
         } else {
             TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
@@ -679,21 +671,21 @@ static void flush_oam(uint8_t frame)
 
     /* Slots 5..22: Enemies (2-cel animation, flip_y on dive) */
     for (i = 0u; i < MAX_ENEMIES; ++i) {
-        if (enemies[i].state != EN_DEAD) {
-            uint8_t cel = (uint8_t)(((frame >> 4) + enemies[i].row) & 1u);
-            uint8_t fy  = (enemies[i].state == EN_DIVE) ? 1u : 0u;
+        if (en_state[i] != EN_DEAD) {
+            uint8_t cel = (uint8_t)(((frame >> 4) + en_row[i]) & 1u);
+            uint8_t fy  = (en_state[i] == EN_DIVE) ? 1u : 0u;
             uint8_t art;
 
-            if (enemies[i].flash)          art = SPR_ART_FLASH;
+            if (en_flash[i])          art = SPR_ART_FLASH;
             else {
-                if (!enemies[i].type)      art = enemies[i].row == 1u ? SPR_ART_MOTH : SPR_ART_BEE;
-                else                       art = enemies[i].hp > 1u ? SPR_ART_BOSS : SPR_ART_HURT;
+                if (!en_type[i])      art = en_row[i] == 1u ? SPR_ART_MOTH : SPR_ART_BEE;
+                else                       art = en_hp[i] > 1u ? SPR_ART_BOSS : SPR_ART_HURT;
                 if (cel) art += 4u;
             }
 
             TILE_DATA = OAM0_PACK(1u, art);
-            TILE_DATA = enemies[i].x;
-            TILE_DATA = enemies[i].y;
+            TILE_DATA = en_x[i];
+            TILE_DATA = en_y[i];
             TILE_DATA = OAM3_PACK(1u, 0u, fy, 0u);
         } else {
             TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
@@ -702,10 +694,10 @@ static void flush_oam(uint8_t frame)
 
     /* Slots 23..28: Enemy bullets */
     for (i = 0u; i < MAX_EBULLETS; ++i) {
-        if (ebullets[i].active) {
+        if (eb_active[i]) {
             TILE_DATA = OAM0_PACK(1u, SPR_ART_EBULLET);
-            TILE_DATA = ebullets[i].x;
-            TILE_DATA = ebullets[i].y;
+            TILE_DATA = eb_x[i];
+            TILE_DATA = eb_y[i];
             TILE_DATA = OAM3_PACK(0u, 0u, 0u, 1u);
         } else {
             TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
@@ -714,13 +706,13 @@ static void flush_oam(uint8_t frame)
 
     /* Slots 29..34: Explosions */
     for (i = 0u; i < MAX_EXPL; ++i) {
-        if (expls[i].timer > 0u) {
-            uint8_t eart = (expls[i].timer > 12u) ? SPR_ART_EXPL
-                         : (expls[i].timer > 6u) ? SPR_ART_EXPL + 4u : SPR_ART_EXPL + 8u;
+        if (ex_timer[i] > 0u) {
+            uint8_t eart = (ex_timer[i] > 12u) ? SPR_ART_EXPL
+                         : (ex_timer[i] > 6u) ? SPR_ART_EXPL + 4u : SPR_ART_EXPL + 8u;
             TILE_DATA = OAM0_PACK(1u, eart);
-            TILE_DATA = expls[i].x;
-            TILE_DATA = expls[i].y;
-            TILE_DATA = OAM3_PACK(1u, (expls[i].timer & 2u), 0u, 1u);
+            TILE_DATA = ex_x[i];
+            TILE_DATA = ex_y[i];
+            TILE_DATA = OAM3_PACK(1u, (ex_timer[i] & 2u), 0u, 1u);
         } else {
             TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
         }
@@ -808,7 +800,7 @@ int main(void)
                                   : (uint8_t)(bg_pos + 232u - step);
 
         for (i = 0u; i < MAX_EXPL; ++i) {
-            if (expls[i].timer > 0u) --expls[i].timer;
+            if (ex_timer[i] > 0u) --ex_timer[i];
         }
 
         if (game_over) continue;
@@ -825,10 +817,10 @@ int main(void)
         }
         if (!banner && (pad1_state & (NES_BTN_A | NES_BTN_B)) && fire_cd == 0u) {
             for (i = 0u; i < MAX_PBULLETS; ++i) {
-                if (!pbullets[i].active) {
-                    pbullets[i].active = 1u;
-                    pbullets[i].x      = (uint8_t)(px + 4u);
-                    pbullets[i].y      = (uint8_t)(py - 6u);
+                if (!pb_active[i]) {
+                    pb_active[i] = 1u;
+                    pb_x[i]      = (uint8_t)(px + 4u);
+                    pb_y[i]      = (uint8_t)(py - 6u);
                     fire_cd            = 10u;
                     break;
                 }
@@ -858,11 +850,11 @@ int main(void)
                 uint8_t pick = (uint8_t)(rng_next() % MAX_ENEMIES);
                 for (i = 0u; i < MAX_ENEMIES; ++i) {
                     uint8_t idx = (uint8_t)((pick + i) % MAX_ENEMIES);
-                    if (enemies[idx].state == EN_FORM) {
-                        enemies[idx].state = EN_WINDUP;
-                        enemies[idx].timer = windup_time;
-                        enemies[idx].fired = 0u;
-                        enemies[idx].vx    = (enemies[idx].x < px) ? 1 : -1;
+                    if (en_state[idx] == EN_FORM) {
+                        en_state[idx] = EN_WINDUP;
+                        en_timer[idx] = windup_time;
+                        en_fired[idx] = 0u;
+                        en_vx[idx]    = (en_x[idx] < px) ? 1 : -1;
                         break;
                     }
                 }
@@ -875,58 +867,58 @@ int main(void)
         /* From wave 3 the formation shoots back too */
         if (wave >= 3u && (frame & (wave >= 7u ? 31u : 63u)) == 0u) {
             shooter = (uint8_t)(rng_next() % MAX_ENEMIES);
-            if (enemies[shooter].state == EN_FORM) {
-                spawn_ebullet((uint8_t)(enemies[shooter].x + 4u),
-                              (uint8_t)(enemies[shooter].y + 12u));
+            if (en_state[shooter] == EN_FORM) {
+                spawn_ebullet((uint8_t)(en_x[shooter] + 4u),
+                              (uint8_t)(en_y[shooter] + 12u));
             }
         }
 
         /* Update enemies */
         alive = 0u;
         for (i = 0u; i < MAX_ENEMIES; ++i) {
-            if (enemies[i].state == EN_DEAD) continue;
+            if (en_state[i] == EN_DEAD) continue;
             ++alive;
-            if (enemies[i].flash) --enemies[i].flash;
+            if (en_flash[i]) --en_flash[i];
 
-            if (enemies[i].state == EN_FORM) {
-                enemies[i].x = (uint8_t)(form_x + (uint8_t)(enemies[i].col * 28u));
-                enemies[i].y = (uint8_t)(24u + (uint8_t)(enemies[i].row * 22u));
-            } else if (enemies[i].state == EN_WINDUP) {
-                uint8_t home_x = (uint8_t)(form_x + (uint8_t)(enemies[i].col * 28u));
-                uint8_t home_y = (uint8_t)(24u + (uint8_t)(enemies[i].row * 22u));
-                enemies[i].x = (uint8_t)(home_x + ((enemies[i].timer & 2u) ? 2u : 0u));
-                enemies[i].y = (uint8_t)(home_y - ((enemies[i].timer < 14u) ? 2u : 0u));
-                if (enemies[i].timer > 0u) {
-                    --enemies[i].timer;
+            if (en_state[i] == EN_FORM) {
+                en_x[i] = (uint8_t)(form_x + (uint8_t)(en_col[i] * 28u));
+                en_y[i] = (uint8_t)(24u + (uint8_t)(en_row[i] * 22u));
+            } else if (en_state[i] == EN_WINDUP) {
+                uint8_t home_x = (uint8_t)(form_x + (uint8_t)(en_col[i] * 28u));
+                uint8_t home_y = (uint8_t)(24u + (uint8_t)(en_row[i] * 22u));
+                en_x[i] = (uint8_t)(home_x + ((en_timer[i] & 2u) ? 2u : 0u));
+                en_y[i] = (uint8_t)(home_y - ((en_timer[i] < 14u) ? 2u : 0u));
+                if (en_timer[i] > 0u) {
+                    --en_timer[i];
                 } else {
-                    enemies[i].state = EN_DIVE;
+                    en_state[i] = EN_DIVE;
                 }
             } else {
                 /* dive speed: 2, then 2.5 (wave 3), then 3 (wave 6) */
-                enemies[i].y += (wave >= 6u || (wave >= 3u && (frame & 1u))) ? 3u : 2u;
+                en_y[i] += (wave >= 6u || (wave >= 3u && (frame & 1u))) ? 3u : 2u;
                 if ((frame & 3u) == 0u) {
-                    if (enemies[i].x + 4u < px)      enemies[i].vx = 1;
-                    else if (enemies[i].x > px + 4u) enemies[i].vx = -1;
+                    if (en_x[i] + 4u < px)      en_vx[i] = 1;
+                    else if (en_x[i] > px + 4u) en_vx[i] = -1;
                 }
-                if ((enemies[i].vx < 0 && enemies[i].x > 4u) ||
-                    (enemies[i].vx > 0 && enemies[i].x < 236u)) {
-                    enemies[i].x = (uint8_t)((int8_t)enemies[i].x + enemies[i].vx);
-                }
-
-                if (enemies[i].fired < shots_per_dive && enemies[i].y < 170u &&
-                    enemies[i].y > (uint8_t)(64u + enemies[i].fired * 32u)) {
-                    ++enemies[i].fired;
-                    spawn_ebullet((uint8_t)(enemies[i].x + 4u), (uint8_t)(enemies[i].y + 12u));
+                if ((en_vx[i] < 0 && en_x[i] > 4u) ||
+                    (en_vx[i] > 0 && en_x[i] < 236u)) {
+                    en_x[i] = (uint8_t)((int8_t)en_x[i] + en_vx[i]);
                 }
 
-                if (enemies[i].y >= 220u) {
-                    enemies[i].state = EN_FORM;
+                if (en_fired[i] < shots_per_dive && en_y[i] < 170u &&
+                    en_y[i] > (uint8_t)(64u + en_fired[i] * 32u)) {
+                    ++en_fired[i];
+                    spawn_ebullet((uint8_t)(en_x[i] + 4u), (uint8_t)(en_y[i] + 12u));
                 }
 
-                if (enemies[i].x + 12u > px && enemies[i].x < px + 12u &&
-                    enemies[i].y + 12u > py && enemies[i].y < py + 12u) {
-                    enemies[i].state = EN_DEAD;
-                    spawn_explosion(enemies[i].x, enemies[i].y);
+                if (en_y[i] >= 220u) {
+                    en_state[i] = EN_FORM;
+                }
+
+                if (en_x[i] + 12u > px && en_x[i] < px + 12u &&
+                    en_y[i] + 12u > py && en_y[i] < py + 12u) {
+                    en_state[i] = EN_DEAD;
+                    spawn_explosion(en_x[i], en_y[i]);
                     hit_player();
                 }
             }
@@ -935,7 +927,7 @@ int main(void)
         /* Wave cleared: let the last explosion finish, then show the banner */
         if (alive == 0u && !game_over) {
             for (i = 0u; i < MAX_EXPL; ++i) {
-                if (expls[i].timer) break;
+                if (ex_timer[i]) break;
             }
             if (i == MAX_EXPL) {
                 add_score((uint8_t)((wave > 20u ? 20u : wave) * 10u));
@@ -947,26 +939,26 @@ int main(void)
 
         /* Update player bullets + hit detection */
         for (i = 0u; i < MAX_PBULLETS; ++i) {
-            if (!pbullets[i].active) continue;
-            if (pbullets[i].y < 8u) {
-                pbullets[i].active = 0u;
+            if (!pb_active[i]) continue;
+            if (pb_y[i] < 8u) {
+                pb_active[i] = 0u;
                 continue;
             }
-            pbullets[i].y -= 4u;
+            pb_y[i] -= 4u;
 
             for (j = 0u; j < MAX_ENEMIES; ++j) {
-                if (enemies[j].state == EN_DEAD) continue;
-                if (pbullets[i].x + 6u > enemies[j].x && pbullets[i].x < enemies[j].x + 14u &&
-                    pbullets[i].y + 6u > enemies[j].y && pbullets[i].y < enemies[j].y + 14u) {
-                    pbullets[i].active = 0u;
-                    if (enemies[j].hp > 1u) {
-                        --enemies[j].hp;
-                        enemies[j].flash = 6u;
+                if (en_state[j] == EN_DEAD) continue;
+                if ((uint8_t)(pb_y[i] - en_y[j] + 5u) < 19u &&
+                    (uint8_t)(pb_x[i] - en_x[j] + 5u) < 19u) {
+                    pb_active[i] = 0u;
+                    if (en_hp[j] > 1u) {
+                        --en_hp[j];
+                        en_flash[j] = 6u;
                         add_score(5u);
                     } else {
-                        enemies[j].state = EN_DEAD;
-                        spawn_explosion(enemies[j].x, enemies[j].y);
-                        add_score(enemies[j].type ? 15u : 10u);
+                        en_state[j] = EN_DEAD;
+                        spawn_explosion(en_x[j], en_y[j]);
+                        add_score(en_type[j] ? 15u : 10u);
                     }
                     break;
                 }
@@ -975,18 +967,18 @@ int main(void)
 
         /* Update enemy bullets */
         for (i = 0u; i < MAX_EBULLETS; ++i) {
-            if (!ebullets[i].active) continue;
-            ebullets[i].y += (wave >= 5u) ? 3u : 2u;
+            if (!eb_active[i]) continue;
+            eb_y[i] += (wave >= 5u) ? 3u : 2u;
             if ((frame & 1u) == 0u) {
-                ebullets[i].x = (uint8_t)((int8_t)ebullets[i].x + ebullets[i].vx);
+                eb_x[i] = (uint8_t)((int8_t)eb_x[i] + eb_vx[i]);
             }
-            if (ebullets[i].y >= 220u || ebullets[i].x < 2u || ebullets[i].x > 246u) {
-                ebullets[i].active = 0u;
+            if (eb_y[i] >= 220u || eb_x[i] < 2u || eb_x[i] > 246u) {
+                eb_active[i] = 0u;
                 continue;
             }
-            if (ebullets[i].x + 5u > px && ebullets[i].x < px + 13u &&
-                ebullets[i].y + 5u > py && ebullets[i].y < py + 13u) {
-                ebullets[i].active = 0u;
+            if (eb_x[i] + 5u > px && eb_x[i] < px + 13u &&
+                eb_y[i] + 5u > py && eb_y[i] < py + 13u) {
+                eb_active[i] = 0u;
                 hit_player();
             }
         }
