@@ -17,4 +17,5 @@ clean:
 	make -C tiledemo clean
 	make -C patrol clean
 	make -C galaguh2 clean
+	make -C pacdude clean
 	rm -f *.o
