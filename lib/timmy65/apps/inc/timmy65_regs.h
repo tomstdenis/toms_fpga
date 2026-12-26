@@ -166,7 +166,7 @@
  * ============================================================================ */
 #define TIMER_LO            MMIO_REG(TIMER_LO_ADDR)
 #define TIMER_HI            MMIO_REG(TIMER_HI_ADDR)
-#define CPU_FREQ_KHZ        15000UL
+#define CPU_FREQ_KHZ        10000UL
 #define CPU_FREQ_HZ         (CPU_FREQ_KHZ * 1000UL)
 
 /* Helper: write LO first, then HI (HI write reloads timer_counter and clears IRQ) */
