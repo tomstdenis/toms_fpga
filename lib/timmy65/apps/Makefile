@@ -18,4 +18,5 @@ clean:
 	make -C patrol clean
 	make -C galaguh2 clean
 	make -C pacdude clean
+	make -C gbtris clean
 	rm -f *.o
