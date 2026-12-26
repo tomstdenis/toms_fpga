@@ -62,7 +62,7 @@ module tilemode_tb;
         // bring up test...
         clear_mem();
         reset_core();
-        dut.vram[VRAM_ADDR_LAYER_CONTROL] = 8'h07; //enable fg/bg/spr layer
+        vram_poke(VRAM_ADDR_LAYER_CONTROL, 8'h07); //enable fg/bg/spr layer
         pattern_mem(VRAM_ADDR_BG_TILE_DATA, 32);  //set first row of tiles to tiles 0..31
         for (i = 0; i < (32*64); i = i + 64) begin
             memset(VRAM_ADDR_BG_TILE_ART + i, 64, (i / 64) + 1); // fill with solid colur
@@ -166,11 +166,28 @@ module tilemode_tb;
         end
     end    
 
+    task vram_poke;
+    input [15:0] addr;
+    input [7:0]  val;
+    begin
+        if (~addr[14]) dut.vram_lo[addr[13:0]] = val;
+        else           dut.vram_hi[addr[11:0]] = val;
+    end
+    endtask
+
+    function [7:0] vram_peek;
+    input [15:0] addr;
+    begin
+        if (~addr[14]) vram_peek = dut.vram_lo[addr[13:0]];
+        else           vram_peek = dut.vram_hi[addr[11:0]];
+    end
+    endfunction
+
     // clear the video mem to zero
     task clear_mem;
     integer i;
     begin
-        for (i = 0; i < 20480; i++) dut.vram[i] = 0;
+        for (i = 0; i < 20480; i++) vram_poke(i, 0);
         for (i = 0; i < 2048; i++)  dut.scanout[i] = 0;
     end
     endtask
@@ -182,7 +199,7 @@ module tilemode_tb;
     integer i;
     begin
         for (i = 0; i < length; i++) begin
-            dut.vram[i + start_addr] = i[7:0];
+            vram_poke(i + start_addr, i[7:0]);
         end
     end
     endtask
@@ -195,7 +212,7 @@ module tilemode_tb;
     begin
         for (x = 0; x < 8; x = x + 1) begin
             for (y = 0; y < 8; y = y + 1) begin
-                dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = {x[2:0], y[2:0], 2'b0};
+                vram_poke((layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x, {x[2:0], y[2:0], 2'b0});
             end
         end
     end
@@ -210,9 +227,9 @@ module tilemode_tb;
         for (x = 0; x < 8; x = x + 1) begin
             for (y = 0; y < 8; y = y + 1) begin
                 if (((x|y)&1) == 1)  begin
-                    dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = 8'hE3;
+                    vram_poke((layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x, 8'hE3);
                 end else begin
-                    dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = 8'hFF;
+                    vram_poke((layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x, 8'hFF);
                 end
             end
         end
@@ -228,7 +245,7 @@ module tilemode_tb;
     begin
         for (x = 0; x < 8; x = x + 1) begin
             for (y = 0; y < 8; y = y + 1) begin
-                dut.vram[(layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x] = val;
+                vram_poke((layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x, val);
             end
         end
     end
@@ -242,7 +259,7 @@ module tilemode_tb;
     integer i;
     begin
         for (i = 0; i < length; i++) begin
-            dut.vram[i + start_addr] = val;
+            vram_poke(i + start_addr, val);
         end
     end
     endtask
@@ -254,7 +271,7 @@ module tilemode_tb;
     input [5:0] y;
     input [7:0] tile;
     begin
-        dut.vram[(layer?VRAM_ADDR_FG_TILE_DATA:VRAM_ADDR_BG_TILE_DATA) + y * 33 + x] = tile;
+        vram_poke((layer?VRAM_ADDR_FG_TILE_DATA:VRAM_ADDR_BG_TILE_DATA) + y * 33 + x, tile);
     end
     endtask
 
@@ -264,7 +281,7 @@ module tilemode_tb;
     input [2:0] x;
     input [2:0] y;
     begin
-        dut.vram[(layer?VRAM_ADDR_FG_FINE_SCROLL:VRAM_ADDR_BG_FINE_SCROLL)] = {2'b0, y, x};
+        vram_poke((layer?VRAM_ADDR_FG_FINE_SCROLL:VRAM_ADDR_BG_FINE_SCROLL), {2'b0, y, x});
     end
     endtask
 
@@ -274,8 +291,8 @@ module tilemode_tb;
     input [4:0] x;
     input [4:0] y;
     begin
-        dut.vram[(layer?VRAM_ADDR_FG_TILE_OFF_X:VRAM_ADDR_BG_TILE_OFF_X)] = {3'b0, x};
-        dut.vram[(layer?VRAM_ADDR_FG_TILE_OFF_Y:VRAM_ADDR_BG_TILE_OFF_Y)] = {3'b0, y};
+        vram_poke((layer?VRAM_ADDR_FG_TILE_OFF_X:VRAM_ADDR_BG_TILE_OFF_X), {3'b0, x});
+        vram_poke((layer?VRAM_ADDR_FG_TILE_OFF_Y:VRAM_ADDR_BG_TILE_OFF_Y), {3'b0, y});
     end
     endtask
 
@@ -292,10 +309,10 @@ module tilemode_tb;
     reg [15:0] addr;
     begin
         addr = VRAM_ADDR_SPR_OAM + (4 * entry);
-        dut.vram[addr + 0] = {enable, index};
-        dut.vram[addr + 1] = X;
-        dut.vram[addr + 2] = Y;
-        dut.vram[addr + 3] = {5'b0, Y_flip, X_flip, size};
+        vram_poke(addr + 0, {enable, index});
+        vram_poke(addr + 1, X);
+        vram_poke(addr + 2, Y);
+        vram_poke(addr + 3, {5'b0, Y_flip, X_flip, size});
     end
     endtask
 
@@ -308,7 +325,7 @@ module tilemode_tb;
         m = size ? 16 : 8;
         for (x = 0; x < m; x = x + 1) begin
             for (y = 0; y < m; y = y + 1) begin
-                dut.vram[VRAM_ADDR_SPR_ART + sprno * 64 + y * m + x] = (size) ? {x[3:1],y[3:1],2'b00} : {x[2:0], y[2:0], 2'b0};
+                vram_poke(VRAM_ADDR_SPR_ART + sprno * 64 + y * m + x, (size) ? {x[3:1],y[3:1],2'b00} : {x[2:0], y[2:0], 2'b0});
             end
         end
     end

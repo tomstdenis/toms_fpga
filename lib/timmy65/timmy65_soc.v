@@ -141,8 +141,9 @@ module timmy65_soc #(
         .uart_rx_byte(uart_rx_byte)
     );
 
-    // VGA 
-    reg vga_ram_wr_en;
+    // VGA
+    reg [7:0] video_ctrl;
+    reg       vga_ram_wr_en;
     reg [7:0] vga_ram_out;
     reg [7:0] vga_ram[0:4095];
     always @(posedge cpu_clk) begin
@@ -177,6 +178,30 @@ module timmy65_soc #(
         .h_sync(text_vga_h_sync), .h_blank(text_vga_h_blank),
         .v_sync(text_vga_v_sync), .v_blank(text_vga_v_blank),
         .vga_r(text_vga_r), .vga_g(text_vga_g), .vga_b(text_vga_b)
+    );
+
+    // Tilemode 
+    wire        tile_vga_h_sync;
+    wire        tile_vga_h_blank;
+    wire        tile_vga_v_sync;
+    wire        tile_vga_v_blank;
+    wire        tile_vga_active_video;
+    wire [3:0]  tile_vga_r;
+    wire [3:0]  tile_vga_g;
+    wire [3:0]  tile_vga_b;
+    reg  [15:0] tile_addr;
+    reg         tile_wr_en;
+    reg  [7:0]  tile_data_in;
+    reg  [7:0]  tile_stride;
+    wire [7:0]  tile_data_out;
+    reg  [7:0]  tile_data_out_l;
+
+    tilemode MrTiles(
+        .cpu_clk(cpu_clk), .vga_clk(vga_clk), .rst_n(vrst_n),
+        .cpu_wr_en(tile_wr_en), .cpu_addr(tile_addr), .cpu_data_in(tile_data_in), .cpu_data_out(tile_data_out),
+        .h_sync(tile_vga_h_sync), .h_blank(tile_vga_h_blank),
+        .v_sync(tile_vga_v_sync), .v_blank(tile_vga_v_blank),
+        .vga_r(tile_vga_r), .vga_g(tile_vga_g), .vga_b(tile_vga_b)
     );
 
     // Timer
@@ -234,23 +259,39 @@ module timmy65_soc #(
         MMIO_INT_ENABLE      = 11'h022,
         MMIO_INT_PENDING     = 11'h023,
         MMIO_TIMER_LO        = 11'h024,
-        MMIO_TIMER_HI        = 11'h025;
+        MMIO_TIMER_HI        = 11'h025,
+        MMIO_VIDEO_CTRL      = 11'h026,
+        MMIO_TILE_ADDR_LO    = 11'h027,     // 16-bit pointer into tilemode's VRAM (not addressable by 65C02 directly)
+        MMIO_TILE_ADDR_HI    = 11'h028,
+        MMIO_TILE_ADDR_STRIDE= 11'h029,     // address will auto increment by this amount on each read/write
+        MMIO_TILE_ADDR_DATA  = 11'h02A;
 
     reg [10:0] mmio_addr;
     always @(*) begin
         mmio_addr = cpu_bus_addr[10:0];
     end
 
-    // latch VGA signals (TODO: mux with tilemode engine later)
+    // latch VGA signals
     always @(posedge vga_clk) begin
-        o_vga_active  <= text_vga_active_video;
-        o_vga_h_pulse <= text_vga_h_sync;
-        o_vga_h_blank <= text_vga_h_blank;
-        o_vga_v_pulse <= text_vga_v_sync;
-        o_vga_v_blank <= text_vga_v_blank;
-        o_vga_r       <= text_vga_r;
-        o_vga_g       <= text_vga_g;
-        o_vga_b       <= text_vga_b;
+        if (video_ctrl[0]) begin
+            o_vga_active  <= tile_vga_active_video;
+            o_vga_h_pulse <= tile_vga_h_sync;
+            o_vga_h_blank <= tile_vga_h_blank;
+            o_vga_v_pulse <= tile_vga_v_sync;
+            o_vga_v_blank <= tile_vga_v_blank;
+            o_vga_r       <= tile_vga_r;
+            o_vga_g       <= tile_vga_g;
+            o_vga_b       <= tile_vga_b;
+        end else begin
+            o_vga_active  <= text_vga_active_video;
+            o_vga_h_pulse <= text_vga_h_sync;
+            o_vga_h_blank <= text_vga_h_blank;
+            o_vga_v_pulse <= text_vga_v_sync;
+            o_vga_v_blank <= text_vga_v_blank;
+            o_vga_r       <= text_vga_r;
+            o_vga_g       <= text_vga_g;
+            o_vga_b       <= text_vga_b;
+        end
     end
 
     // BUS
@@ -279,10 +320,15 @@ module timmy65_soc #(
             MMIO_GPIO_DIR1,  MMIO_GPIO_DIR1_W1T,  MMIO_GPIO_DIR1_W1S,  MMIO_GPIO_DIR1_W1C:  mmio_out = gpio_oe[15:8];
             MMIO_GPIO_DIR2,  MMIO_GPIO_DIR2_W1T,  MMIO_GPIO_DIR2_W1S,  MMIO_GPIO_DIR2_W1C:  mmio_out = gpio_oe[23:16];
             MMIO_GPIO_DIR3,  MMIO_GPIO_DIR3_W1T,  MMIO_GPIO_DIR3_W1S,  MMIO_GPIO_DIR3_W1C:  mmio_out = gpio_oe[31:24];
-            MMIO_INT_ENABLE:  mmio_out = int_enable;
-            MMIO_INT_PENDING: mmio_out = int_pending;
-            MMIO_TIMER_LO:    mmio_out = timer_reload[7:0];
-            MMIO_TIMER_HI:    mmio_out = timer_reload[15:8];
+            MMIO_INT_ENABLE:        mmio_out = int_enable;
+            MMIO_INT_PENDING:       mmio_out = int_pending;
+            MMIO_TIMER_LO:          mmio_out = timer_reload[7:0];
+            MMIO_TIMER_HI:          mmio_out = timer_reload[15:8];
+            MMIO_VIDEO_CTRL:        mmio_out = video_ctrl;
+            MMIO_TILE_ADDR_LO:      mmio_out = tile_addr[7:0];
+            MMIO_TILE_ADDR_HI:      mmio_out = tile_addr[15:8];
+            MMIO_TILE_ADDR_STRIDE:  mmio_out = tile_stride;
+            MMIO_TILE_ADDR_DATA:    mmio_out = tile_data_out_l;
             default:          mmio_out = 8'h00;
         endcase
     end
@@ -293,6 +339,13 @@ module timmy65_soc #(
         uart_rx_read  <= 1'b0;
         latched_uart  <= {latched_uart[2] | latched_uart[1], latched_uart[0], 1'b0};
         cpu_irq_n     <= ~|(int_enable & int_pending);
+
+        // post increment address on write to match addressing behaviour of
+        // reading from tile memory
+        if (tile_wr_en) begin
+            tile_wr_en <= 1'b0;
+            tile_addr  <= tile_addr + tile_stride;
+        end
 
         if (latched_uart == 3'b000 && uart_rx_ready) begin
             uart_rx_read  <= 1'b1;
@@ -374,27 +427,49 @@ module timmy65_soc #(
                         timer_counter          <= {cpu_bus_din, timer_reload[7:0]};
                         int_pending[INT_TIMER] <= 1'b0;
                     end
+                    MMIO_VIDEO_CTRL:       video_ctrl      <= cpu_bus_din;
+                    MMIO_TILE_ADDR_LO:     tile_addr[7:0]  <= cpu_bus_din;
+                    MMIO_TILE_ADDR_HI:     tile_addr[15:8] <= cpu_bus_din;
+                    MMIO_TILE_ADDR_STRIDE: tile_stride     <= cpu_bus_din;
+                    MMIO_TILE_ADDR_DATA: begin
+                        tile_data_in <= cpu_bus_din;
+                        tile_wr_en   <= 1'b1;
+                    end
                     endcase
                 end else if (cpu_bus_oe) begin // CPU reads
-                    if (mmio_addr == MMIO_UART_DATA) begin
+                    case (mmio_addr)
+                    MMIO_UART_DATA: begin
                         if (latched_uart[2]) begin
                             latched_uart <= 3'b000;
                         end
                     end
+                    MMIO_TILE_ADDR_DATA: begin
+                        tile_data_out_l <= tile_data_out;
+                        tile_addr       <= tile_addr + tile_stride;
+                    end
+                    endcase
                 end
             end
         end
 
         if (~rst_n) begin
-            cpu_irq_n     <= 1'b1;
-            cpu_nmi_n     <= 1'b1;
-            gpio_oe       <= 32'h00000000;
-            gpio_out      <= 32'hFFFFFFFF;
-            latched_uart  <= 3'b000;
-            int_enable    <= 8'h00;
-            int_pending   <= 8'h00;
-            timer_reload  <= 0;
-            timer_counter <= 0;
+            cpu_irq_n       <= 1'b1;
+            cpu_nmi_n       <= 1'b1;
+            gpio_oe         <= 32'h00000000;
+            gpio_out        <= 32'hFFFFFFFF;
+            latched_uart    <= 3'b000;
+            int_enable      <= 8'h00;
+            int_pending     <= 8'h00;
+            timer_reload    <= 0;
+            timer_counter   <= 0;
+            video_ctrl      <= 8'h00;
+            tile_wr_en      <= 1'b0;
+            tile_stride     <= 8'h01;
+            tile_addr       <= 16'h0000;
+            tile_data_in    <= 8'h00;
+            tile_data_out_l <= 8'h00;
+            uart_tx_start   <= 1'b0;
+            uart_rx_read    <= 1'b0;
         end
     end
 
@@ -410,3 +485,4 @@ endmodule
 `include "comms/uart/tx_uart.v"
 `include "comms/uart/uart.v"
 `include "vga/blocks/textmode.v"
+`include "vga/blocks/tilemode.v"
