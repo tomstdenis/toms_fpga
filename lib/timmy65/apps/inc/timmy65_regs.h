@@ -203,29 +203,41 @@
  * SMP Controller
  * A 2nd 65C02 that PORs into reset via SCPU_CTRL.  This core has its own
  * private space $0000...$07FF and then $0800..$7FFF is shared between the two
- * processors.  The first CPU can see the private region at $8000.$87FF.
+ * processors.  Core1 (the boot CPU) can see the core2 private region at $8000.$87FF.
  * 
  * Both CPUs have their own ZP, 65C02 stack ($100.$1FF), and C calling stack.  So functions
  * you call from the main CPU need to setup a mailbox or something at a known location.
- * Nothing you intend it to work on can be in the main CPUs $0000.$07FF range because it cannot
+ * Nothing you intend it to work on can be in the either core's $0000.$07FF range because it cannot
  * see it.
  * 
  * The 2nd CPU also does not have access to the BIOS ROM, VGA memory, nor MMIO.  It's mostly useful
  * for number crunching.
  *
  * Use timmy65_core1.cfg/timmy65_core2.cfg for the main and 2nd CPU respectively.  These memory
- * maps force the first CPU's task to fit in $300..$77FF and the 2nd cpu must fit in $200.$7FF.
+ * maps force the first CPU's task to fit in $0800..$77FF and the 2nd cpu must fit in $200.$7FF.
  * This leaves $7800.7FF5 free for both CPUs to use for message passing/etc.
+ * 
+ * Note in dual-core builds we map core1 to start at $0800 so any C helpers are accessible to
+ * core2.  Which means in theory you should be able to have Core2 run C code compiled for Core1's
+ * map.  (Again provided you're not using data from $0000.07FF).
+ * 
+ * ------------------------------------------------------------------------------------------------------
+ * | Memory Region | Core1 (main core) | Core2 (scpu) | Notes                                           |
+ * | $0000 - $07FF | Private           | Private      | Each core sees their own version                |
+ * | $0800 - $7FFF | Shared            | Shared       | Both cores can read/write this memory           |
+ * | $8000 - $87FF | Private           | N/C          | Core1's map into Core2's private memory         |
+ * | $E000 - $FFFF | Private           | N/C          | Only Core1 can see the VGA, MMIO, and ROM memory|
+ * ------------------------------------------------------------------------------------------------------
  */
 
 #define SCPU_CTRL        MMIO_REG(SCPU_CTRL_ADDR)
-#define SCPU_CTRL_RST_N  0x01
-#define SCPU_CTRL_IRQ_N  0x02
-#define SCPU_CTRL_NMI_N  0x04
+#define SCPU_CTRL_RST_N  0x01                       // active low reset
+#define SCPU_CTRL_IRQ_N  0x02                       // active low IRQ
+#define SCPU_CTRL_NMI_N  0x04                       // active low NMI
 
-#define SCPU_NMI_VECTOR   0x7FF6
-#define SCPU_RESET_VECTOR 0x7FF8
-#define SCPU_IRQ_VECTOR   0x7FFA
+#define SCPU_NMI_VECTOR   0x7FF6                    // 2nd core's NMI   vector location
+#define SCPU_RESET_VECTOR 0x7FF8                    // 2nd core's RESET vector location
+#define SCPU_IRQ_VECTOR   0x7FFA                    // 2nd core's IRQ   vector location
 
 // program the reset vector typically to jump to the start of the STARTUP section
 // at $0200
