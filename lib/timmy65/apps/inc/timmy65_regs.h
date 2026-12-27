@@ -212,6 +212,10 @@
  * 
  * The 2nd CPU also does not have access to the BIOS ROM, VGA memory, nor MMIO.  It's mostly useful
  * for number crunching.
+ *
+ * Use timmy65_core1.cfg/timmy65_core2.cfg for the main and 2nd CPU respectively.  These memory
+ * maps force the first CPU's task to fit in $300..$77FF and the 2nd cpu must fit in $200.$7FF.
+ * This leaves $7800.7FF5 free for both CPUs to use for message passing/etc.
  */
 
 #define SCPU_CTRL        MMIO_REG(SCPU_CTRL_ADDR)
