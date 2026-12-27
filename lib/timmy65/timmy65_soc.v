@@ -275,14 +275,16 @@ module timmy65_soc #(
     reg       vga_ram_wr_en;
     reg [7:0] vga_ram_out;
     reg [7:0] vga_ram[0:4095];
+    reg [11:0] vga_addr;
     always @(posedge ram_clk) begin
         if (vga_ram_wr_en) begin
             vga_ram[cpu_bus_addr[11:0]] <= cpu_bus_din;
         end
+        vga_addr <= cpu_bus_addr[11:0];
     end
     always @(*) begin
         vga_ram_wr_en = (bus_vga_ram_sel) ? cpu_bus_wr_en : 1'b0;
-        vga_ram_out   = vga_ram[cpu_bus_addr[11:0]];
+        vga_ram_out   = vga_ram[vga_addr];
     end
 
     wire [11:0] text_vga_rd_addr;
