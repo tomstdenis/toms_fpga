@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "timmy65_regs.h"
 #include "shared_mbox.h"
 
 static uint16_t calc_crc16(const volatile uint8_t *buf, uint16_t len)
@@ -65,6 +66,9 @@ int main(void)
 
             mb->result = res;
             mb->ack_seq = seq;
+
+            /* Ring Core 1's doorbell after result & ack_seq are committed */
+            CORE2_DOORBELL = 1u;
         }
     }
 }

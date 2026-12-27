@@ -32,7 +32,9 @@
  * ============================================================================ */
 #define MMIO_REG(offset)    (*(volatile uint8_t *)((offset)))
 
-// Register Address List
+/* ============================================================================
+ * Core1 Register Address List
+ * ============================================================================ */
 #define UART_DATA_ADDR           (MMIO_BASE + 0x000u)     // UART data
 #define UART_STATUS_ADDR         (MMIO_BASE + 0x001u)     // UART status
 
@@ -89,6 +91,11 @@
 
 // SMP support
 #define SCPU_CTRL_ADDR           (MMIO_BASE + 0x02Bu)
+
+/* ============================================================================
+ * Core2 Register Address List
+ * ============================================================================ */
+#define CORE2_DOORBELL_ADDR      (MMIO_BASE + 0x000u)     // Write anything to trigger doorbell
 
 /* ============================================================================
  * UART
@@ -154,12 +161,13 @@
 #define INT_TIMER_BIT       1                        /* Timer has countede down to zero */
 #define INT_VGA_VSYNC       2                        /* Vertical blank started */
 #define INT_VGA_HSYNC       3                        /* Horizontal blank started */
+#define INT_CORE2_DOORBELL  4                        /* Core2 wrote to the doorbell IRQ */
 
 #define INT_UART_RX_MASK    (1u << INT_UART_RX_BIT)  /* 0x01 */
 #define INT_TIMER_MASK      (1u << INT_TIMER_BIT)    /* 0x02 */
 #define INT_VGA_VSYNC_MASK  (1u << INT_VGA_VSYNC)    /* 0x04 */
 #define INT_VGA_HSYNC_MASK  (1u << INT_VGA_HSYNC)    /* 0x08 */
-
+#define INT_CORE2_DOORBELL_MASK (1u << INT_CORE2_DOORBELL )    /* 0x10 */
 /* ============================================================================
  * Timer
  *   TIMER_LO (R/W): Reload value low byte
@@ -242,5 +250,12 @@
 // program the reset vector typically to jump to the start of the STARTUP section
 // at $0200
 #define SCPU_SET_RESET_VECTOR(val) do { uint16_t tmp = val; ((uint8_t*)SCPU_RESET_VECTOR)[0] = tmp&0xFF; ((uint8_t*)SCPU_RESET_VECTOR)[1] = tmp>>8;} while (0);
+
+/* ============================================================================
+ * Core2 Doorbell
+ *
+ * Write anything to this to trigger the INT_CORE2_DOORBELL IRQ
+ */
+#define CORE2_DOORBELL   MMIO_REG(CORE2_DOORBELL_ADDR)
 
 #endif /* TIMMY65_REGS_H */

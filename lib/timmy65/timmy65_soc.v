@@ -143,15 +143,19 @@ module timmy65_soc #(
     // 2nd CPU BUS SELs
     reg sbus_priv_ram_sel;
     reg sbus_main_ram_sel;
+    reg sbus_mmio_sel;
     always @(*) begin
         sbus_main_ram_sel    = 0;
         sbus_priv_ram_sel    = 0;
+        sbus_mmio_sel        = 0;
         if (scpu_bus_addr <= 16'h07FF) begin
             // first 2KB is private to this core
             sbus_priv_ram_sel = 1;
         end else if (scpu_bus_addr >= 16'h0800 && scpu_bus_addr <= MEM_REGION_MAIN_MEM_END) begin
             // rest of main ram is shared
-            sbus_main_ram_sel  = 1;
+            sbus_main_ram_sel = 1;
+        end else if (scpu_bus_addr >= 16'hF000 && scpu_bus_addr <= 16'hF7FF) begin
+            sbus_mmio_sel     = 1;
         end
     end
 
@@ -310,17 +314,18 @@ module timmy65_soc #(
 
     // Interrupt controller
     localparam
-        INT_UART_RX_READY = 0,
-        INT_TIMER         = 1,
-        INT_VGA_VSYNC     = 2,
-        INT_VGA_HSYNC     = 3;
+        INT_UART_RX_READY  = 0,
+        INT_TIMER          = 1,
+        INT_VGA_VSYNC      = 2,
+        INT_VGA_HSYNC      = 3,
+        INT_CORE2_DOORBELL = 4;
 
     reg [7:0] int_enable;
     reg [7:0] int_pending;
     reg [2:0] vga_vsync_l;
     reg [2:0] vga_hsync_l;
 
-    // MMIO offsets from $F000
+    // MMIO offsets from $F000 for Core1
     localparam
         MMIO_UART_DATA       = 11'h000,
         MMIO_UART_STATUS     = 11'h001,
@@ -367,9 +372,15 @@ module timmy65_soc #(
         MMIO_TILE_DATA       = 11'h02A,
         MMIO_SCPU_CTRL       = 11'h02B;
 
+    // MMIO for Core2
+    localparam
+        CORE2_MMIO_DOORBELL  = 11'h000;     // Write anything to trigger INT_CORE2_DOORBELL
+
     reg [10:0] mmio_addr;
+    reg [10:0] smmio_addr;
     always @(*) begin
-        mmio_addr = cpu_bus_addr[10:0];
+        mmio_addr  = cpu_bus_addr[10:0];
+        smmio_addr = scpu_bus_addr[10:0];
     end
 
     // latch VGA signals
@@ -491,7 +502,7 @@ module timmy65_soc #(
                 int_pending[INT_TIMER] <= 1'b1;
             end
 
-            // handle MMIO
+            // handle Core1 MMIO
             if (bus_mmio_sel) begin
                 if (cpu_bus_wr_en) begin // CPU writes
                     case (mmio_addr)
@@ -564,7 +575,16 @@ module timmy65_soc #(
                     end
                     endcase
                 end
-            end
+            end // Core1 MMIO
+
+            // Core2 MMIO
+            if (sbus_mmio_sel) begin
+                if (scpu_bus_wr_en) begin
+                    case (smmio_addr)
+                    CORE2_MMIO_DOORBELL: int_pending[INT_CORE2_DOORBELL] <= 1'b1;
+                    endcase
+                end
+            end // core2 MMIO
         end
 
         if (~rst_n) begin

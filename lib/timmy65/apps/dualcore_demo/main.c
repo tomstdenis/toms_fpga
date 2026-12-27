@@ -16,6 +16,10 @@ static uint8_t scpu_start(void)
 
     scpu_stop();
 
+    /* Keep doorbell masked for polling and clear any stale pending bit (W1C) */
+    INT_ENABLE  &= (uint8_t)~INT_CORE2_DOORBELL_MASK;
+    INT_PENDING  = INT_CORE2_DOORBELL_MASK;
+
     mb->ready     = 0;
     mb->heartbeat = 0;
     mb->req_seq   = 0;
@@ -80,7 +84,7 @@ static void draw_header(void)
     c_puts("  [q] Stop Core 2 and return to Wozmon\n");
 }
 
-static void draw_status(uint8_t online, uint16_t jobs_done)
+static void draw_status(uint8_t online, uint16_t jobs_done, uint16_t doorbells)
 {
     volatile scpu_mbox_t *mb = SCPU_MBOX;
 
@@ -115,6 +119,9 @@ static void draw_status(uint8_t online, uint16_t jobs_done)
     c_puts("Jobs Done    : 0x"); c_put_hex16(jobs_done);
 
     c_gotoxy(0, 21);
+    c_puts("Doorbells    : 0x"); c_put_hex16(doorbells);
+
+    c_gotoxy(0, 22);
     c_puts("Buf[0..3]    : ");
     c_put_hex8(SHARED_BUF[0]); c_putc(' ');
     c_put_hex8(SHARED_BUF[1]); c_putc(' ');
@@ -128,18 +135,25 @@ int main(void)
     uint8_t waiting = 0;
     uint8_t ch;
     uint16_t jobs_done = 0;
+    uint16_t doorbells = 0;
     uint16_t add_seed = 0x1000u;
 
     init_shared_buf();
     draw_header();
 
     online = scpu_start();
-    draw_status(online, jobs_done);
+    draw_status(online, jobs_done, doorbells);
 
     for (;;) {
-        if (waiting && !scpu_busy()) {
-            waiting = 0;
-            jobs_done++;
+        /* Poll Core 2 doorbell pending bit and clear it via W1C */
+        if (INT_PENDING & INT_CORE2_DOORBELL_MASK) {
+            INT_PENDING = INT_CORE2_DOORBELL_MASK;
+            doorbells++;
+
+            if (waiting && !scpu_busy()) {
+                waiting = 0;
+                jobs_done++;
+            }
         }
 
         if (UART_STATUS & UART_STATUS_RX_READY) {
@@ -147,12 +161,14 @@ int main(void)
 
             if (ch == 'q') {
                 scpu_stop();
-                c_gotoxy(0, 23);
+                INT_PENDING = INT_CORE2_DOORBELL_MASK;
+                c_gotoxy(0, 24);
                 c_puts("Core 2 halted. Returning to monitor...\n");
                 return 0;
             } else if (ch == 'r') {
                 init_shared_buf();
                 jobs_done = 0;
+                doorbells = 0;
                 waiting = 0;
                 online = scpu_start();
             } else if (online && !scpu_busy()) {
@@ -170,6 +186,6 @@ int main(void)
             }
         }
 
-        draw_status(online, jobs_done);
+        draw_status(online, jobs_done, doorbells);
     }
 }
