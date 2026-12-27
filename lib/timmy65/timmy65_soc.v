@@ -432,25 +432,7 @@ module timmy65_soc #(
 
         scpu_bus_dout = ({8{sbus_main_ram_sel}} & smain_ram_out) |
                         ({8{sbus_priv_ram_sel}} & spriv_ram_out);
-/*
-        cpu_bus_dout = 8'hFF;
-        if (cpu_bus_oe) begin
-            case (1'b1)
-                bus_main_ram_sel:  cpu_bus_dout = main_ram_out;
-                bus_priv_ram_sel:  cpu_bus_dout = priv_ram_out;
-                bus_vga_ram_sel:   cpu_bus_dout = vga_ram_out;
-                bus_mmio_sel:      cpu_bus_dout = mmio_out;
-                bus_rom_sel:       cpu_bus_dout = rom_out;
-            endcase
-        end
-        scpu_bus_dout = 8'hFF;
-        if (scpu_bus_oe) begin
-            case (1'b1)
-                sbus_main_ram_sel: scpu_bus_dout = smain_ram_out;
-                sbus_priv_ram_sel: scpu_bus_dout = spriv_ram_out;
-            endcase
-        end
-*/
+
         int_pending_next = 8'h00;
         int_pending_next[INT_UART_RX_READY] = ~latched_uart[2] & latched_uart[1];
         int_pending_next[INT_TIMER]         = (timer_counter == 0) ? 1'b1 : 1'b0;
@@ -516,7 +498,6 @@ module timmy65_soc #(
             timer_counter <= timer_counter - 1'b1;
             if (timer_counter == 0) begin
                 timer_counter          <= timer_reload;
-                int_pending[INT_TIMER] <= 1'b1;
             end
 
             // handle Core1 MMIO
