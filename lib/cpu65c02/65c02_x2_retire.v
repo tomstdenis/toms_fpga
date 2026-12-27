@@ -604,8 +604,8 @@
             cpu_SR[FLAGS_I] <= 1'b1;
             cpu_SR[FLAGS_D] <= 1'b0; // clear D inside IRQ handler
         end
-        4: begin // read vector at RESET_VECTOR
-            bus_addr        <= RESET_VECTOR;
+        4: begin // read vector at IRQ_VECTOR
+            bus_addr        <= IRQ_VECTOR;
             bus_oe          <= 1'b1;
         end
         5: begin // read lo

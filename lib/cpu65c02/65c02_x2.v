@@ -139,7 +139,12 @@ module cpu_65c02
 `include "cpu65c02/65c02_x2_bits.vh"
 
     always @(posedge clk) begin
-        decoder_vector <= decoder_rom[opcode_ea];
+        if (~phase && bus_cycle == 0) begin
+            decoder_vector <= decoder_rom[bus_dout];
+        end
+        if (~rst_n) begin
+            decoder_vector <= 0;
+        end
     end
 
     always @(*) begin
@@ -157,7 +162,8 @@ module cpu_65c02
         0: bus_effaddr = {8'h00, bus_dout};
         1: bus_effaddr = opcode_addr;
         2: bus_effaddr = {bus_dout, opcode_addr[7:0]};
-        3: bus_effaddr = {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+//        3: bus_effaddr = {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
+        3: bus_effaddr = {bus_dout + opcode_addr[8], opcode_addr[7:0]};
         endcase
 
         // ADC
@@ -406,7 +412,7 @@ module cpu_65c02
                 if (decoder_vector[`DECODER_RETIRE_STORE])   retire_store(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_TRBTSB])  retire_trbtsb(decoder_op3);
 
-                case (opcode_ea)
+                case (opcode_l) // opcode is latched by time phase is true
                 // **** Tom's Custom Instructions ****
                 8'h03: begin // MUL $zp, {X, A} <= A * $zp, sets NZ
                     if (CPU65C02_TCI) begin

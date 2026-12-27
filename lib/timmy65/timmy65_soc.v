@@ -11,6 +11,7 @@ module timmy65_soc #(
 ) (
     input wire vga_clk,
     input wire cpu_clk,
+    input wire ram_clk,
     input wire rst_n,
     input wire vrst_n,
 
@@ -166,7 +167,7 @@ module timmy65_soc #(
     wire [7:0] smain_ram_out;
 
     timmy65_ram32k_if main_ram_bank(
-        .clk(cpu_clk),
+        .clk(ram_clk),
 
         // core1 ports
         .a_addr(cpu_bus_addr[14:0]),
@@ -188,7 +189,7 @@ module timmy65_soc #(
     wire [7:0] priv_ram_out;
 
     timmy65_ram2k_if priv_ram_bank(
-        .clk(cpu_clk),
+        .clk(ram_clk),
 
         // core1 ports
         .a_addr(cpu_bus_addr[10:0]),
@@ -435,8 +436,8 @@ module timmy65_soc #(
     // Combinational MMIO read mux (avoids 1-cycle zeroing)
     always @(*) begin
         case (mmio_addr)
-            MMIO_UART_DATA:   mmio_out = uart_rx_byte;
-            MMIO_UART_STATUS: mmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, latched_uart[2]};
+            MMIO_UART_DATA:         mmio_out = uart_rx_byte;
+            MMIO_UART_STATUS:       mmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, latched_uart[2]};
             MMIO_GPIO_DATA0, MMIO_GPIO_DATA0_W1T, MMIO_GPIO_DATA0_W1S, MMIO_GPIO_DATA0_W1C: mmio_out = gpio_in[7:0];
             MMIO_GPIO_DATA1, MMIO_GPIO_DATA1_W1T, MMIO_GPIO_DATA1_W1S, MMIO_GPIO_DATA1_W1C: mmio_out = gpio_in[15:8];
             MMIO_GPIO_DATA2, MMIO_GPIO_DATA2_W1T, MMIO_GPIO_DATA2_W1S, MMIO_GPIO_DATA2_W1C: mmio_out = gpio_in[23:16];

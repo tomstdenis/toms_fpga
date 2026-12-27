@@ -6,7 +6,7 @@
 //Part Number: GW5A-LV25MG121NC1/I0
 //Device: GW5A-25
 //Device Version: A
-//Created Time: Sat Dec 26 18:52:49 2026
+//Created Time: Sun Dec 27 10:52:33 2026
 
 //Change the instance name and port connections to the signal names
 //--------Copy here to design--------
@@ -16,6 +16,7 @@
         .clkout0(clkout0), //output clkout0
         .clkout1(clkout1), //output clkout1
         .clkout2(clkout2), //output clkout2
+        .clkout3(clkout3), //output clkout3
         .mdrdo(mdrdo), //output [7:0] mdrdo
         .clkin(clkin), //input clkin
         .reset(reset), //input reset

@@ -17,7 +17,7 @@ module timmy65_ram32k_if (
     output wire [7:0]  b_dout
 );
     Gowin_32k_ram gowin_main_mem(
-        .clka(~clk), //input clka
+        .clka(clk), //input clka
         .reseta(1'b0), //input reseta
         .ocea(1'b1), //input ocea
         .cea(1'b1), //input cea
@@ -26,7 +26,7 @@ module timmy65_ram32k_if (
         .dina(a_din), //input [7:0] dina
         .douta(a_dout), //output [7:0] douta
 
-        .clkb(~clk), //input clkb
+        .clkb(clk), //input clkb
         .resetb(1'b0), //input resetb
         .oceb(1'b1), //input oceb
         .ceb(1'b1), //input ceb
@@ -51,7 +51,7 @@ module timmy65_ram2k_if (
 );
     // Board/top-level provides dual-port 2KB BRAM instance here
     Gowin_2k_ram gowin_priv_mem(
-        .clka(~clk), //input clka
+        .clka(clk), //input clka
         .reseta(1'b0), //input reseta
         .ocea(1'b1), //input ocea
         .cea(1'b1), //input cea
@@ -60,7 +60,7 @@ module timmy65_ram2k_if (
         .dina(a_din), //input [7:0] dina
         .douta(a_dout), //output [7:0] douta
 
-        .clkb(~clk), //input clkb
+        .clkb(clk), //input clkb
         .resetb(1'b0), //input resetb
         .oceb(1'b1), //input oceb
         .ceb(1'b1), //input ceb
@@ -90,22 +90,26 @@ module timmy65
     // PLL to generate CPU and VGA clocks
     wire vga_clk;
     wire cpu_clk;
+    wire ram_clk;
     wire pll_out;
     wire pll_out2;
-
+    wire pll_out3;
     TimmyPLL TickTock(
         .clkin(clk),
         .clkout0(pll_out),   // 20MHz
         .clkout1(vga_clk),   // 25MHz
-        .clkout2(pll_out2)   // 10MHz
+        .clkout2(pll_out2),  // 10MHz
+        .clkout3(pll_out3)   // 20MHz 90deg phase
     );
 
 `ifndef CPU65C02_DUALCLOCK
     // use the pll out2
     assign cpu_clk = pll_out2;
+    assign ram_clk = pll_out;
 `else
     // use the pll out
     assign cpu_clk = pll_out;  
+    assign ram_clk = pll_out3;
 `endif
 
 
@@ -142,7 +146,7 @@ module timmy65
         .CPU65C02_TCI(1'b1),
         .DUALCORE(1'b1)
     ) eightbit (
-        .vga_clk(vga_clk), .cpu_clk(cpu_clk), .rst_n(rst_n), .vrst_n(vrst_n),
+        .vga_clk(vga_clk), .cpu_clk(cpu_clk), .ram_clk(ram_clk), .rst_n(rst_n), .vrst_n(vrst_n),
         .uart_tx(uart_tx), .uart_rx(uart_rx),
         .gpio_in(gpio_in), .gpio_out(gpio_out), .gpio_oe(gpio_oe),
         .o_vga_r(vga_r), .o_vga_g(vga_g), .o_vga_b(vga_b),
