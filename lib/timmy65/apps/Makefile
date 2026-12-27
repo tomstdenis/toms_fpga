@@ -24,4 +24,5 @@ clean:
 	make -C ray64 clean
 	make -C ray64_tci clean
 	make -C tilebasic clean
+	make -C dualcore_demo clean
 	rm -f *.o

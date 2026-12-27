@@ -29,7 +29,13 @@ This module now:
 `default_nettype none
 `timescale 1ns/1ps
 
-module cpu_65c02(
+module cpu_65c02
+#(
+    parameter RESET_VECTOR  = 16'hFFFC,
+    parameter IRQ_VECTOR    = 16'hFFFE,
+    parameter NMI_VECTOR    = 16'hFFFA
+)
+(
     input wire clk,
 
     output reg phase,               // used to determine which phase we're in the
@@ -349,7 +355,7 @@ module cpu_65c02(
                     cpu_SR[FLAGS_D] <= 1'b0; // IRQ should clear D flag
                 end
                 4: begin // fetch lo byte of vector
-                    bus_addr        <= 16'hFFFE;
+                    bus_addr        <= IRQ_VECTOR;
                     bus_oe          <= 1'b1;
                 end
                 5: begin // latch lo byte, fetch hi
@@ -405,7 +411,7 @@ module cpu_65c02(
                 case (opcode_ea)
                 // **** Tom's Custom Instructions ****
 `ifdef CPU65C02_TCI
-                8'h03: begin // MUL $zp
+                8'h03: begin // MUL $zp, {X, A} <= A * $zp, sets NZ
                     rhs_zp();
                     if (rhs_done) begin
                         rmw_cycle <= rmw_cycle + 1'b1;
@@ -422,7 +428,7 @@ module cpu_65c02(
                         endcase
                     end
                 end
-                8'h13: begin // MAC $zp
+                8'h13: begin // MAC $zp, {X,Y} <= {X,Y} + A * $zp, sets NZC
                     rhs_zp();
                     if (rhs_done) begin
                         rmw_cycle <= rmw_cycle + 1'b1;
@@ -799,10 +805,10 @@ module cpu_65c02(
             cpu_Y           <= 8'h00;             // Y = 0
             cpu_A           <= 8'h00;             // A = 0
             cpu_SR          <= 8'h00;             // clear flags
-            cpu_PC          <= 16'hFFFC;          // we already "read" the JMP opcode
+            cpu_PC          <= RESET_VECTOR;          // we already "read" the JMP opcode
 
             bus_cycle       <= 1;                 // start on cycle 1 of the JMP
-            bus_addr        <= 16'hFFFC;          // start bus read of first byte
+            bus_addr        <= RESET_VECTOR;          // start bus read of first byte
             bus_oe          <= 1'b1;
             bus_wr_en       <= 1'b0;
             bus_din         <= 8'h00;

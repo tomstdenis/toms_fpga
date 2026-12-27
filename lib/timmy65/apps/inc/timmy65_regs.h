@@ -87,6 +87,9 @@
 #define TILE_ADDR_STRIDE_ADDR    (MMIO_BASE + 0x029u)     // tile mode stride
 #define TILE_DATA_ADDR           (MMIO_BASE + 0x02Au)     // tile mode data register
 
+// SMP support
+#define SCPU_CTRL_ADDR           (MMIO_BASE + 0x02Bu)
+
 /* ============================================================================
  * UART
  *   UART_DATA   (R/W): Read pops/clears latched RX byte; write pushes TX FIFO
@@ -195,5 +198,21 @@
 #define TILE_ADDR_HI     MMIO_REG(TILE_ADDR_HI_ADDR)
 #define TILE_ADDR_STRIDE MMIO_REG(TILE_ADDR_STRIDE_ADDR)
 #define TILE_DATA        MMIO_REG(TILE_DATA_ADDR)
+
+/* ============================================================================
+ * SMP Controller
+ *
+ */
+
+#define SCPU_CTRL        MMIO_REG(SCPU_CTRL_ADDR)
+#define SCPU_CTRL_RST_N  0x01
+#define SCPU_CTRL_IRQ_N  0x02
+#define SCPU_CTRL_NMI_N  0x04
+
+#define SCPU_NMI_VECTOR   0x7FF6
+#define SCPU_RESET_VECTOR 0x7FF8
+#define SCPU_IRQ_VECTOR   0x7FFA
+
+#define SCPU_SET_RESET_VECTOR(val) do { uint16_t tmp = val; ((uint8_t*)SCPU_RESET_VECTOR)[0] = tmp&0xFF; ((uint8_t*)SCPU_RESET_VECTOR)[1] = tmp>>8;} while (0);
 
 #endif /* TIMMY65_REGS_H */

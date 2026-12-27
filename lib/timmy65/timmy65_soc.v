@@ -35,6 +35,8 @@ module timmy65_soc #(
     localparam
         MEM_REGION_MAIN_MEM_START = 16'h0000,
         MEM_REGION_MAIN_MEM_END   = 16'h7FFF,
+        MEM_REGION_SPRIV_START    = 16'h8000,
+        MEM_REGION_SPRIV_END      = 16'h87FF,
         MEM_REGION_VGA_MEM_START  = 16'hE000,
         MEM_REGION_VGA_MEM_END    = 16'hEFFF,
         MEM_REGION_MMIO_START     = 16'hF000,
@@ -65,37 +67,124 @@ module timmy65_soc #(
 
     // BUS SELs
     reg bus_main_ram_sel;
+    reg bus_priv_ram_sel;
     reg bus_vga_ram_sel;
     reg bus_mmio_sel;
     reg bus_rom_sel;
     always @(*) begin
-        bus_main_ram_sel     = 0;
-        bus_vga_ram_sel      = 0;
-        bus_mmio_sel         = 0;
-        bus_rom_sel          = 0;
+        bus_main_ram_sel      = 0;
+        bus_vga_ram_sel       = 0;
+        bus_mmio_sel          = 0;
+        bus_rom_sel           = 0;
+        bus_priv_ram_sel     = 0;
         if (cpu_bus_addr >= MEM_REGION_MAIN_MEM_START && cpu_bus_addr <= MEM_REGION_MAIN_MEM_END) begin
-            bus_main_ram_sel = 1;
+            bus_main_ram_sel  = 1;
+        end else if (cpu_bus_addr >= MEM_REGION_SPRIV_START && cpu_bus_addr <= MEM_REGION_SPRIV_END) begin
+            bus_priv_ram_sel = 1;
         end else if (cpu_bus_addr >= MEM_REGION_VGA_MEM_START && cpu_bus_addr <= MEM_REGION_VGA_MEM_END) begin
-            bus_vga_ram_sel  = 1;
+            bus_vga_ram_sel   = 1;
         end else if (cpu_bus_addr >= MEM_REGION_MMIO_START && cpu_bus_addr <= MEM_REGION_MMIO_END) begin
-            bus_mmio_sel     = 1;
+            bus_mmio_sel      = 1;
         end else if (cpu_bus_addr >= MEM_REGION_ROM_START && cpu_bus_addr <= MEM_REGION_ROM_END) begin
-            bus_rom_sel      = 1;
+            bus_rom_sel       = 1;
         end
     end
 
-    // MAIN RAM
-    reg main_ram_wr_en;
-    reg [7:0] main_ram_out;
-    reg [7:0] main_ram[0:32767];
-    always @(posedge cpu_clk) begin
-        if (main_ram_wr_en) begin
-            main_ram[cpu_bus_addr[14:0]] <= cpu_bus_din;
+    // 2nd CPU cuz I'm mad with power
+    reg         scpu_nmi_n;
+    reg         scpu_irq_n;
+    reg         scpu_rst_n;
+    wire [15:0] scpu_bus_addr;
+    wire [7:0]  scpu_bus_din;
+    reg  [7:0]  scpu_bus_dout;
+    wire        scpu_bus_wr_en;
+    wire        scpu_bus_oe;
+    wire        scpu_phase;
+    reg [7:0]   scpu_ctrl;
+
+    always @(*) begin
+        scpu_rst_n = scpu_ctrl[0];
+        scpu_irq_n = scpu_ctrl[1];
+        scpu_nmi_n = scpu_ctrl[2];
+    end
+
+    cpu_65c02 #(
+        .IRQ_VECTOR(16'h7FFA),   // IRQ at 7FFA.7FFB
+        .RESET_VECTOR(16'h7FF8), // RESET at 7FF8.7FF9
+        .NMI_VECTOR(16'h7FF6)    // NMI at 7FF6.7FF7
+    ) mrpeddle_brother(
+        .clk(cpu_clk),
+        .rst_n(scpu_rst_n),
+        .phase(scpu_phase),
+        .nmi_n(scpu_nmi_n),
+        .irq_n(scpu_irq_n),
+        .bus_addr(scpu_bus_addr), .bus_din(scpu_bus_din),
+        .bus_dout(scpu_bus_dout), .bus_wr_en(scpu_bus_wr_en),
+        .bus_oe(scpu_bus_oe)
+    );
+
+    // 2nd CPU BUS SELs
+    reg sbus_priv_ram_sel;
+    reg sbus_main_ram_sel;
+    always @(*) begin
+        sbus_main_ram_sel    = 0;
+        sbus_priv_ram_sel    = 0;
+        if (scpu_bus_addr <= 16'h07FF) begin
+            // first 2KB is private to this core
+            sbus_priv_ram_sel = 1;
+        end else if (scpu_bus_addr >= 16'h0800 && scpu_bus_addr <= MEM_REGION_MAIN_MEM_END) begin
+            // rest of main ram is shared
+            sbus_main_ram_sel  = 1;
         end
     end
-    always @(*) begin
-        main_ram_wr_en = (bus_main_ram_sel) ? cpu_bus_wr_en : 1'b0;
-        main_ram_out   = main_ram[cpu_bus_addr[14:0]];
+
+    // MAIN RAM (32 KB True Dual-Port BSRAM, clocked on negedge for 65c02_x2 timing)
+    wire main_ram_wr_en  = bus_main_ram_sel  ? cpu_bus_wr_en  : 1'b0;
+    wire smain_ram_wr_en = sbus_main_ram_sel ? scpu_bus_wr_en : 1'b0;
+
+    reg [7:0] main_ram[0:32767];
+    reg [7:0] main_ram_out;
+    reg [7:0] smain_ram_out;
+
+    // Port A (Core 1)
+    always @(negedge cpu_clk) begin
+        if (main_ram_wr_en) begin
+            main_ram[cpu_bus_addr[14:0]] <= cpu_bus_din;
+        end else begin
+            main_ram_out <= main_ram[cpu_bus_addr[14:0]];
+        end
+    end
+
+    // Port B (Core 2)
+    always @(negedge cpu_clk) begin
+        if (smain_ram_wr_en) begin
+            main_ram[scpu_bus_addr[14:0]] <= scpu_bus_din;
+        end else begin
+            smain_ram_out <= main_ram[scpu_bus_addr[14:0]];
+        end
+    end
+
+    // 2nd CPU private RAM (2 KB, negedge read/write to match main_ram DPB timing)
+    wire priv_ram_wr_en  = bus_priv_ram_sel ? cpu_bus_wr_en : 1'b0;
+    wire spriv_ram_wr_en = sbus_priv_ram_sel ? scpu_bus_wr_en : 1'b0;
+    reg [7:0] spriv_ram[0:2047];
+    reg [7:0] spriv_ram_out;
+    reg [7:0] priv_ram_out;
+
+    always @(negedge cpu_clk) begin
+        if (spriv_ram_wr_en) begin
+            spriv_ram[scpu_bus_addr[10:0]] <= scpu_bus_din;
+        end else begin
+            spriv_ram_out <= spriv_ram[scpu_bus_addr[10:0]];
+        end
+    end
+
+    always @(negedge cpu_clk) begin
+        if (priv_ram_wr_en) begin
+            spriv_ram[cpu_bus_addr[10:0]] <= cpu_bus_din;
+        end else begin
+            priv_ram_out <= spriv_ram[cpu_bus_addr[10:0]];
+        end
     end
 
     // ROM
@@ -263,7 +352,8 @@ module timmy65_soc #(
         MMIO_TILE_ADDR_LO    = 11'h027,     // 16-bit pointer into tilemode's VRAM (not addressable by 65C02 directly)
         MMIO_TILE_ADDR_HI    = 11'h028,
         MMIO_TILE_ADDR_STRIDE= 11'h029,     // address will auto increment by this amount on each read/write
-        MMIO_TILE_DATA       = 11'h02A;
+        MMIO_TILE_DATA       = 11'h02A,
+        MMIO_SCPU_CTRL       = 11'h02B;
 
     reg [10:0] mmio_addr;
     always @(*) begin
@@ -303,10 +393,18 @@ module timmy65_soc #(
         cpu_bus_dout = 8'hFF;
         if (cpu_bus_oe) begin
             case (1'b1)
-                bus_main_ram_sel: cpu_bus_dout = main_ram_out;
-                bus_vga_ram_sel:  cpu_bus_dout = vga_ram_out;
-                bus_mmio_sel:     cpu_bus_dout = mmio_out;
-                bus_rom_sel:      cpu_bus_dout = rom_out;
+                bus_main_ram_sel:  cpu_bus_dout = main_ram_out;
+                bus_priv_ram_sel:  cpu_bus_dout = priv_ram_out;
+                bus_vga_ram_sel:   cpu_bus_dout = vga_ram_out;
+                bus_mmio_sel:      cpu_bus_dout = mmio_out;
+                bus_rom_sel:       cpu_bus_dout = rom_out;
+            endcase
+        end
+        scpu_bus_dout = 8'hFF;
+        if (scpu_bus_oe) begin
+            case (1'b1)
+                sbus_main_ram_sel: scpu_bus_dout = smain_ram_out;
+                sbus_priv_ram_sel: scpu_bus_dout = spriv_ram_out;
             endcase
         end
     end
@@ -333,6 +431,7 @@ module timmy65_soc #(
             MMIO_TILE_ADDR_HI:      mmio_out = tile_addr[15:8];
             MMIO_TILE_ADDR_STRIDE:  mmio_out = tile_stride;
             MMIO_TILE_DATA:         mmio_out = tile_data_out;
+            MMIO_SCPU_CTRL:         mmio_out = scpu_ctrl;
             default:                mmio_out = 8'h00;
         endcase
     end
@@ -439,6 +538,7 @@ module timmy65_soc #(
                         tile_data_in <= cpu_bus_din;
                         tile_wr_en   <= 1'b1;
                     end
+                    MMIO_SCPU_CTRL:        scpu_ctrl       <= cpu_bus_din;
                     endcase
                 end else if (cpu_bus_oe) begin // CPU reads
                     case (mmio_addr)
@@ -472,6 +572,7 @@ module timmy65_soc #(
             tile_data_in    <= 8'h00;
             uart_tx_start   <= 1'b0;
             uart_rx_read    <= 1'b0;
+            scpu_ctrl       <= 8'b0000_0110; // start in reset
         end
     end
 
