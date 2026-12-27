@@ -6,15 +6,14 @@
 //Part Number: GW5A-LV25MG121NC1/I0
 //Device: GW5A-25
 //Device Version: A
-//Created Time: Sun Dec 27 10:52:33 2026
+//Created Time: Sun Dec 27 15:39:35 2026
 
-module TimmyPLL_MOD (lock, clkout0, clkout1, clkout2, clkout3, mdrdo, clkin, reset, mdclk, mdopc, mdainc, mdwdi);
+module TimmyPLL_MOD (lock, clkout0, clkout1, clkout2, mdrdo, clkin, reset, mdclk, mdopc, mdainc, mdwdi);
 
 output lock;
 output clkout0;
 output clkout1;
 output clkout2;
-output clkout3;
 output [7:0] mdrdo;
 input clkin;
 input reset;
@@ -23,6 +22,7 @@ input [1:0] mdopc;
 input mdainc;
 input [7:0] mdwdi;
 
+wire clkout3;
 wire clkout4;
 wire clkout5;
 wire clkout6;
@@ -66,8 +66,8 @@ defparam PLLA_inst.IDIV_SEL = 1;
 defparam PLLA_inst.FBDIV_SEL = 1;
 defparam PLLA_inst.ODIV0_SEL = 35;
 defparam PLLA_inst.ODIV1_SEL = 14;
-defparam PLLA_inst.ODIV2_SEL = 70;
-defparam PLLA_inst.ODIV3_SEL = 35;
+defparam PLLA_inst.ODIV2_SEL = 35;
+defparam PLLA_inst.ODIV3_SEL = 8;
 defparam PLLA_inst.ODIV4_SEL = 8;
 defparam PLLA_inst.ODIV5_SEL = 8;
 defparam PLLA_inst.ODIV6_SEL = 8;
@@ -77,7 +77,7 @@ defparam PLLA_inst.ODIV0_FRAC_SEL = 0;
 defparam PLLA_inst.CLKOUT0_EN = "TRUE";
 defparam PLLA_inst.CLKOUT1_EN = "TRUE";
 defparam PLLA_inst.CLKOUT2_EN = "TRUE";
-defparam PLLA_inst.CLKOUT3_EN = "TRUE";
+defparam PLLA_inst.CLKOUT3_EN = "FALSE";
 defparam PLLA_inst.CLKOUT4_EN = "FALSE";
 defparam PLLA_inst.CLKOUT5_EN = "FALSE";
 defparam PLLA_inst.CLKOUT6_EN = "FALSE";
@@ -109,10 +109,10 @@ defparam PLLA_inst.CLKOUT0_PE_COARSE = 0;
 defparam PLLA_inst.CLKOUT0_PE_FINE = 0;
 defparam PLLA_inst.CLKOUT1_PE_COARSE = 0;
 defparam PLLA_inst.CLKOUT1_PE_FINE = 0;
-defparam PLLA_inst.CLKOUT2_PE_COARSE = 0;
-defparam PLLA_inst.CLKOUT2_PE_FINE = 0;
-defparam PLLA_inst.CLKOUT3_PE_COARSE = 8;
-defparam PLLA_inst.CLKOUT3_PE_FINE = 6;
+defparam PLLA_inst.CLKOUT2_PE_COARSE = 8;
+defparam PLLA_inst.CLKOUT2_PE_FINE = 6;
+defparam PLLA_inst.CLKOUT3_PE_COARSE = 0;
+defparam PLLA_inst.CLKOUT3_PE_FINE = 0;
 defparam PLLA_inst.CLKOUT4_PE_COARSE = 0;
 defparam PLLA_inst.CLKOUT4_PE_FINE = 0;
 defparam PLLA_inst.CLKOUT5_PE_COARSE = 0;

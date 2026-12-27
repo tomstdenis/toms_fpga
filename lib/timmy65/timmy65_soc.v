@@ -174,53 +174,46 @@ module timmy65_soc #(
     end
 
     // MAIN RAM (32 KB True Dual-Port BSRAM)
-    wire main_ram_wr_en  = bus_main_ram_sel  ? cpu_bus_wr_en  : 1'b0;
-    wire smain_ram_wr_en = sbus_main_ram_sel ? scpu_bus_wr_en : 1'b0;
-    wire [7:0] main_ram_out;
-    wire [7:0] smain_ram_out;
-
-    timmy65_ram32k_if main_ram_bank(
-        .clk(ram_clk),
-
-        // core1 ports
-        .a_addr(cpu_bus_addr[14:0]),
-        .a_din(cpu_bus_din),
-        .a_dout(main_ram_out),
-        .a_we(main_ram_wr_en),
-
-        // core2 ports
-        .b_addr(scpu_bus_addr[14:0]),
-        .b_din(scpu_bus_din),
-        .b_dout(smain_ram_out),
-        .b_we(smain_ram_wr_en)
-    );
+    wire       main_ram_wr_en  = bus_main_ram_sel  ? cpu_bus_wr_en  : 1'b0;
+    wire       smain_ram_wr_en = sbus_main_ram_sel ? scpu_bus_wr_en : 1'b0;
+    reg [7:0]  main_ram[0:32767];
+    reg [14:0] main_ram_addr;
+    reg [14:0] smain_ram_addr;
+    wire [7:0] main_ram_out    = main_ram[main_ram_addr];
+    wire [7:0] smain_ram_out   = main_ram[smain_ram_addr];
+    always @(posedge ram_clk) begin
+        if (main_ram_wr_en) begin
+            main_ram[cpu_bus_addr[14:0]] <= cpu_bus_din;
+        end
+        main_ram_addr <= cpu_bus_addr[14:0];
+        if (smain_ram_wr_en) begin
+            main_ram[scpu_bus_addr[14:0]] <= scpu_bus_din;
+        end
+        smain_ram_addr <= scpu_bus_addr[14:0];
+    end
 
     // 2nd CPU private RAM (2 KB)
-    wire priv_ram_wr_en  = bus_priv_ram_sel ? cpu_bus_wr_en : 1'b0;
-    wire spriv_ram_wr_en = sbus_priv_ram_sel ? scpu_bus_wr_en : 1'b0;
-    wire [7:0] spriv_ram_out;
-    wire [7:0] priv_ram_out;
-
-    timmy65_ram2k_if priv_ram_bank(
-        .clk(ram_clk),
-
-        // core1 ports
-        .a_addr(cpu_bus_addr[10:0]),
-        .a_din(cpu_bus_din),
-        .a_dout(priv_ram_out),
-        .a_we(priv_ram_wr_en),
-
-        // core2 ports
-        .b_addr(scpu_bus_addr[10:0]),
-        .b_din(scpu_bus_din),
-        .b_dout(spriv_ram_out),
-        .b_we(spriv_ram_wr_en)
-    );
+    wire       priv_ram_wr_en  = bus_priv_ram_sel ? cpu_bus_wr_en : 1'b0;
+    wire       spriv_ram_wr_en = sbus_priv_ram_sel ? scpu_bus_wr_en : 1'b0;
+    reg [7:0]  priv_ram[0:2047];
+    reg [10:0] priv_ram_addr;
+    reg [10:0] spriv_ram_addr;
+    wire [7:0] spriv_ram_out   = priv_ram[spriv_ram_addr];
+    wire [7:0] priv_ram_out    = priv_ram[priv_ram_addr];
+    always @(posedge ram_clk) begin
+        if (priv_ram_wr_en) begin
+            priv_ram[cpu_bus_addr[10:0]] <= cpu_bus_din;
+        end
+        priv_ram_addr <= cpu_bus_addr[10:0];
+        if (spriv_ram_wr_en) begin
+            priv_ram[scpu_bus_addr[10:0]] <= scpu_bus_din;
+        end
+        spriv_ram_addr <= scpu_bus_addr[10:0];
+    end
 
     // ROM
     reg [7:0] rom_out;
     reg [7:0] rom_mem[0:2047];
-`ifdef CPU65C02_DUALCLOCK
     reg [10:0] rom_addr;
     always @(posedge ram_clk) begin
         rom_addr <= cpu_bus_addr[10:0];
@@ -228,11 +221,6 @@ module timmy65_soc #(
     always @(*) begin
         rom_out = rom_mem[rom_addr];
     end
-`else
-    always @(*) begin
-        rom_out = rom_mem[cpu_bus_addr[10:0]];
-    end
-`endif
     initial begin
         `include "bios_rom.vh"
     end     
@@ -242,11 +230,7 @@ module timmy65_soc #(
 
     // UART
     localparam
-`ifndef CPU65C02_DUALCLOCK
-        BAUD_DIV   = (CPU_FREQ_KHZ * 1000) / UART_BAUD,
-`else
         BAUD_DIV   = (CPU_FREQ_KHZ * 2000) / UART_BAUD,
-`endif
         BAUD_WIDTH = $clog2(BAUD_DIV);
 
     wire [BAUD_WIDTH-1:0] uart_baud = BAUD_DIV;
@@ -438,6 +422,7 @@ module timmy65_soc #(
     end
 
     // BUS
+    reg [7:0] int_pending_next;
     always @(*) begin
         cpu_bus_dout = ({8{bus_main_ram_sel}} & main_ram_out) |
                        ({8{bus_priv_ram_sel}} & priv_ram_out) |
@@ -466,6 +451,11 @@ module timmy65_soc #(
             endcase
         end
 */
+        int_pending_next = 8'h00;
+        int_pending_next[INT_UART_RX_READY] = ~latched_uart[2] & latched_uart[1];
+        int_pending_next[INT_TIMER]         = (timer_counter == 0) ? 1'b1 : 1'b0;
+        int_pending_next[INT_VGA_VSYNC]     = ~vga_vsync_l[2] & vga_vsync_l[1];
+        int_pending_next[INT_VGA_HSYNC]     = ~vga_hsync_l[2] & vga_hsync_l[1];
     end
 
     // Combinational MMIO read mux (avoids 1-cycle zeroing)
@@ -514,21 +504,12 @@ module timmy65_soc #(
             latched_uart  <= 3'b001;
         end
 
-        // are we approaching a posedge of the latched uart?
-        if (~latched_uart[2] & latched_uart[1]) begin
-            int_pending[INT_UART_RX_READY] <= 1'b1;
-        end
-
         // handle VGA V/H sync ints
         vga_vsync_l <= {vga_vsync_l[1:0], o_vga_v_blank};
-        if (~vga_vsync_l[2] & vga_vsync_l[1]) begin
-            int_pending[INT_VGA_VSYNC] <= 1'b1;
-        end
-
         vga_hsync_l <= {vga_hsync_l[1:0], o_vga_h_blank};
-        if (~vga_hsync_l[2] & vga_hsync_l[1]) begin
-            int_pending[INT_VGA_HSYNC] <= 1'b1;
-        end
+
+        // next pending
+        int_pending <= int_pending | int_pending_next;
 
         if (cpu_phase) begin
             // timer counter
@@ -582,7 +563,7 @@ module timmy65_soc #(
                     MMIO_GPIO_DIR2_W1T:  gpio_oe[23:16] <= gpio_oe[23:16] ^ cpu_bus_din;
                     MMIO_GPIO_DIR3_W1T:  gpio_oe[31:24] <= gpio_oe[31:24] ^ cpu_bus_din; 
                     MMIO_INT_ENABLE:     int_enable     <= cpu_bus_din;
-                    MMIO_INT_PENDING:    int_pending    <= int_pending & ~cpu_bus_din;
+                    MMIO_INT_PENDING:    int_pending    <= (int_pending | int_pending_next) & ~cpu_bus_din;
                     MMIO_TIMER_LO:       timer_reload[7:0]      <= cpu_bus_din;
                     MMIO_TIMER_HI: begin
                         timer_reload[15:8]     <= cpu_bus_din;
@@ -646,12 +627,7 @@ module timmy65_soc #(
 
 endmodule
 
-`ifndef CPU65C02_DUALCLOCK    
-    `include "cpu65c02/65c02.v"
-`else
-    `include "cpu65c02/65c02_x2.v"
-`endif
-
+`include "cpu65c02/65c02_x2.v"
 `include "comms/uart/rx_uart.v"
 `include "comms/uart/tx_uart.v"
 `include "comms/uart/uart.v"

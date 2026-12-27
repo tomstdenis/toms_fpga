@@ -1,76 +1,5 @@
 `default_nettype none
 
-// use double clocked variant?
-`define CPU65C02_DUALCLOCK
-
-// Bring your own memories!
-module timmy65_ram32k_if (
-    input  wire        clk,
-    input  wire [14:0] a_addr,
-    input  wire [7:0]  a_din,
-    input  wire        a_we,
-    output wire [7:0]  a_dout,
-
-    input  wire [14:0] b_addr,
-    input  wire [7:0]  b_din,
-    input  wire        b_we,
-    output wire [7:0]  b_dout
-);
-    Gowin_32k_ram gowin_main_mem(
-        .clka(clk), //input clka
-        .reseta(1'b0), //input reseta
-        .ocea(1'b1), //input ocea
-        .cea(1'b1), //input cea
-        .wrea(a_we), //input wrea
-        .ada(a_addr), //input [14:0] ada
-        .dina(a_din), //input [7:0] dina
-        .douta(a_dout), //output [7:0] douta
-
-        .clkb(clk), //input clkb
-        .resetb(1'b0), //input resetb
-        .oceb(1'b1), //input oceb
-        .ceb(1'b1), //input ceb
-        .wreb(b_we), //input wreb
-        .adb(b_addr), //input [14:0] adb
-        .dinb(b_din),//input [7:0] dinb
-        .doutb(b_dout) //output [7:0] doutb
-    );
-endmodule
-
-module timmy65_ram2k_if (
-    input  wire        clk,
-    input  wire [10:0] a_addr,
-    input  wire [7:0]  a_din,
-    input  wire        a_we,
-    output wire [7:0]  a_dout,
-
-    input  wire [10:0] b_addr,
-    input  wire [7:0]  b_din,
-    input  wire        b_we,
-    output wire [7:0]  b_dout
-);
-    // Board/top-level provides dual-port 2KB BRAM instance here
-    Gowin_2k_ram gowin_priv_mem(
-        .clka(clk), //input clka
-        .reseta(1'b0), //input reseta
-        .ocea(1'b1), //input ocea
-        .cea(1'b1), //input cea
-        .wrea(a_we), //input wrea
-        .ada(a_addr), //input [10:0] ada
-        .dina(a_din), //input [7:0] dina
-        .douta(a_dout), //output [7:0] douta
-
-        .clkb(clk), //input clkb
-        .resetb(1'b0), //input resetb
-        .oceb(1'b1), //input oceb
-        .ceb(1'b1), //input ceb
-        .wreb(b_we), //input wreb
-        .adb(b_addr), //input [10:0] adb
-        .dinb(b_din), //input [7:0] dinb
-        .doutb(b_dout) //output [7:0] doutb
-    );
-endmodule
-
 module timmy65
 (
     input wire        clk,
@@ -91,24 +20,12 @@ module timmy65
     wire vga_clk;
     wire cpu_clk;
     wire ram_clk;
-    wire pll_out;
-    wire pll_out2;
     TimmyPLL TickTock(
         .clkin(clk),
-        .clkout0(pll_out),   // 20MHz
+        .clkout0(cpu_clk),   // 20MHz
         .clkout1(vga_clk),   // 25MHz
-        .clkout2(pll_out2),  // 10MHz
-        .clkout3(ram_clk)   // 20MHz 90deg phase
+        .clkout2(ram_clk)    // 20MHz 90deg phase
     );
-
-`ifndef CPU65C02_DUALCLOCK // this path isn't tested with the bram changes... but I don't care anyways
-    // use the pll out2
-    assign cpu_clk = pll_out2;
-`else
-    // use the pll out
-    assign cpu_clk = pll_out;  
-`endif
-
 
     reg [3:0] rst = 4'b0000;
     wire rst_n = rst[3];
