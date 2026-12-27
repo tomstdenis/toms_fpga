@@ -3,9 +3,11 @@
 `timescale 1ns/1ps
 
 module timmy65_soc #(
-    parameter CPU_FREQ_KHZ = 10_000,
-    parameter UART_BAUD    = 115_200,
-    parameter TEXTMODE_CLK_REG = 1'b1
+    parameter CPU_FREQ_KHZ     = 10_000,
+    parameter UART_BAUD        = 115_200,
+    parameter TEXTMODE_CLK_REG = 1'b1,
+    parameter DUALCORE         = 1'b0,
+    parameter CPU65C02_TCI     = 1'b0
 ) (
     input wire vga_clk,
     input wire cpu_clk,
@@ -54,7 +56,9 @@ module timmy65_soc #(
     wire        cpu_bus_oe;
     wire        cpu_phase;
 
-    cpu_65c02 mrpeddle(
+    cpu_65c02 #(
+        .CPU65C02_TCI(CPU65C02_TCI)
+    ) mrpeddle (
         .clk(cpu_clk),
         .rst_n(rst_n),
         .phase(cpu_phase),
@@ -97,18 +101,31 @@ module timmy65_soc #(
     wire [15:0] scpu_bus_addr;
     wire [7:0]  scpu_bus_din;
     reg  [7:0]  scpu_bus_dout;
-    wire        scpu_bus_wr_en;
-    wire        scpu_bus_oe;
+    reg         scpu_bus_wr_en;
+    reg         scpu_bus_oe;
+    wire        tscpu_bus_wr_en;
+    wire        tscpu_bus_oe;
     wire        scpu_phase;
     reg [7:0]   scpu_ctrl;
 
     always @(*) begin
-        scpu_rst_n = scpu_ctrl[0];
-        scpu_irq_n = scpu_ctrl[1];
-        scpu_nmi_n = scpu_ctrl[2];
+        if (DUALCORE == 1'b1) begin
+            scpu_rst_n     = scpu_ctrl[0];
+            scpu_irq_n     = scpu_ctrl[1];
+            scpu_nmi_n     = scpu_ctrl[2];
+            scpu_bus_oe    = tscpu_bus_oe;
+            scpu_bus_wr_en = tscpu_bus_wr_en;
+        end else begin
+            scpu_rst_n     = 1'b0;
+            scpu_irq_n     = 1'b1;
+            scpu_nmi_n     = 1'b1;
+            scpu_bus_oe    = 1'b0;
+            scpu_bus_wr_en = 1'b0;
+        end
     end
 
     cpu_65c02 #(
+        .CPU65C02_TCI(CPU65C02_TCI),
         .IRQ_VECTOR(16'h7FFA),   // IRQ at 7FFA.7FFB
         .RESET_VECTOR(16'h7FF8), // RESET at 7FF8.7FF9
         .NMI_VECTOR(16'h7FF6)    // NMI at 7FF6.7FF7
@@ -119,8 +136,8 @@ module timmy65_soc #(
         .nmi_n(scpu_nmi_n),
         .irq_n(scpu_irq_n),
         .bus_addr(scpu_bus_addr), .bus_din(scpu_bus_din),
-        .bus_dout(scpu_bus_dout), .bus_wr_en(scpu_bus_wr_en),
-        .bus_oe(scpu_bus_oe)
+        .bus_dout(scpu_bus_dout), .bus_wr_en(tscpu_bus_wr_en),
+        .bus_oe(tscpu_bus_oe)
     );
 
     // 2nd CPU BUS SELs
@@ -138,54 +155,49 @@ module timmy65_soc #(
         end
     end
 
-    // MAIN RAM (32 KB True Dual-Port BSRAM, clocked on negedge for 65c02_x2 timing)
+    // MAIN RAM (32 KB True Dual-Port BSRAM)
     wire main_ram_wr_en  = bus_main_ram_sel  ? cpu_bus_wr_en  : 1'b0;
     wire smain_ram_wr_en = sbus_main_ram_sel ? scpu_bus_wr_en : 1'b0;
+    wire [7:0] main_ram_out;
+    wire [7:0] smain_ram_out;
 
-    reg [7:0] main_ram[0:32767];
-    reg [7:0] main_ram_out;
-    reg [7:0] smain_ram_out;
+    timmy65_ram32k_if main_ram_bank(
+        .clk(cpu_clk),
 
-    // Port A (Core 1)
-    always @(negedge cpu_clk) begin
-        if (main_ram_wr_en) begin
-            main_ram[cpu_bus_addr[14:0]] <= cpu_bus_din;
-        end else begin
-            main_ram_out <= main_ram[cpu_bus_addr[14:0]];
-        end
-    end
+        // core1 ports
+        .a_addr(cpu_bus_addr[14:0]),
+        .a_din(cpu_bus_din),
+        .a_dout(main_ram_out),
+        .a_we(main_ram_wr_en),
 
-    // Port B (Core 2)
-    always @(negedge cpu_clk) begin
-        if (smain_ram_wr_en) begin
-            main_ram[scpu_bus_addr[14:0]] <= scpu_bus_din;
-        end else begin
-            smain_ram_out <= main_ram[scpu_bus_addr[14:0]];
-        end
-    end
+        // core2 ports
+        .b_addr(scpu_bus_addr[14:0]),
+        .b_din(scpu_bus_din),
+        .b_dout(smain_ram_out),
+        .b_we(smain_ram_wr_en)
+    );
 
-    // 2nd CPU private RAM (2 KB, negedge read/write to match main_ram DPB timing)
+    // 2nd CPU private RAM (2 KB)
     wire priv_ram_wr_en  = bus_priv_ram_sel ? cpu_bus_wr_en : 1'b0;
     wire spriv_ram_wr_en = sbus_priv_ram_sel ? scpu_bus_wr_en : 1'b0;
-    reg [7:0] spriv_ram[0:2047];
-    reg [7:0] spriv_ram_out;
-    reg [7:0] priv_ram_out;
+    wire [7:0] spriv_ram_out;
+    wire [7:0] priv_ram_out;
 
-    always @(negedge cpu_clk) begin
-        if (spriv_ram_wr_en) begin
-            spriv_ram[scpu_bus_addr[10:0]] <= scpu_bus_din;
-        end else begin
-            spriv_ram_out <= spriv_ram[scpu_bus_addr[10:0]];
-        end
-    end
+    timmy65_ram2k_if priv_ram_bank(
+        .clk(cpu_clk),
 
-    always @(negedge cpu_clk) begin
-        if (priv_ram_wr_en) begin
-            spriv_ram[cpu_bus_addr[10:0]] <= cpu_bus_din;
-        end else begin
-            priv_ram_out <= spriv_ram[cpu_bus_addr[10:0]];
-        end
-    end
+        // core1 ports
+        .a_addr(cpu_bus_addr[10:0]),
+        .a_din(cpu_bus_din),
+        .a_dout(priv_ram_out),
+        .a_we(priv_ram_wr_en),
+
+        // core2 ports
+        .b_addr(scpu_bus_addr[10:0]),
+        .b_din(scpu_bus_din),
+        .b_dout(spriv_ram_out),
+        .b_we(spriv_ram_wr_en)
+    );
 
     // ROM
     reg [7:0] rom_out;
