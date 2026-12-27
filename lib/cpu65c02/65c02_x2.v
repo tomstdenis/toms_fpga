@@ -404,7 +404,6 @@ module cpu_65c02(
 
                 case (opcode_ea)
                 // **** Tom's Custom Instructions ****
-`define CPU65C02_TCI
 `ifdef CPU65C02_TCI
                 8'h03: begin // MUL $zp
                     rhs_zp();
