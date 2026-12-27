@@ -435,8 +435,8 @@ module cpu_65c02(
                             {cpu_SR[FLAGS_C], cpu_X, cpu_Y}  <= {cpu_X, cpu_Y} + tci_mul_tmp;
                         end
                         2: begin
-                            cpu_SR[FLAGS_Z] <= cpu_X[7];
-                            cpu_SR[FLAGS_N] <= {cpu_X,cpu_Y} == 0 ? 1'b1 : 1'b0;
+                            cpu_SR[FLAGS_N] <= cpu_X[7];
+                            cpu_SR[FLAGS_Z] <= {cpu_X,cpu_Y} == 0 ? 1'b1 : 1'b0;
                             fetch_next();
                         end
                         endcase
