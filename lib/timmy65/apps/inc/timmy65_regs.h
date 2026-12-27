@@ -201,7 +201,17 @@
 
 /* ============================================================================
  * SMP Controller
- *
+ * A 2nd 65C02 that PORs into reset via SCPU_CTRL.  This core has it's own
+ * private space $0000...$07FF and then $0800..$7FFF is shared between the two
+ * processors.  The first CPU can see the private region at $8000.$87FF.
+ * 
+ * Both CPUs have their own ZP, 65C02 stack ($100.$1FF), and C calling stack.  So functions
+ * you call from the main CPU need to setup a mailbox or something at a known location.
+ * Nothing you intend it to work on can be in the main CPUs $0000.$07FF range because it cannot
+ * see it.
+ * 
+ * The 2nd CPU also does not have access to the BIOS ROM, VGA memory, nor MMIO.  It's mostly useful
+ * for number crunching.
  */
 
 #define SCPU_CTRL        MMIO_REG(SCPU_CTRL_ADDR)
@@ -213,6 +223,8 @@
 #define SCPU_RESET_VECTOR 0x7FF8
 #define SCPU_IRQ_VECTOR   0x7FFA
 
+// program the reset vector typically to jump to the start of the STARTUP section
+// at $0200
 #define SCPU_SET_RESET_VECTOR(val) do { uint16_t tmp = val; ((uint8_t*)SCPU_RESET_VECTOR)[0] = tmp&0xFF; ((uint8_t*)SCPU_RESET_VECTOR)[1] = tmp>>8;} while (0);
 
 #endif /* TIMMY65_REGS_H */
