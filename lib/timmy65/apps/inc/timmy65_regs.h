@@ -201,7 +201,7 @@
 
 /* ============================================================================
  * SMP Controller
- * A 2nd 65C02 that PORs into reset via SCPU_CTRL.  This core has it's own
+ * A 2nd 65C02 that PORs into reset via SCPU_CTRL.  This core has its own
  * private space $0000...$07FF and then $0800..$7FFF is shared between the two
  * processors.  The first CPU can see the private region at $8000.$87FF.
  * 
