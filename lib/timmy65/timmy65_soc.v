@@ -220,9 +220,19 @@ module timmy65_soc #(
     // ROM
     reg [7:0] rom_out;
     reg [7:0] rom_mem[0:2047];
+`ifdef CPU65C02_DUALCLOCK
+    reg [10:0] rom_addr;
+    always @(posedge ram_clk) begin
+        rom_addr <= cpu_bus_addr[10:0];
+    end
+    always @(*) begin
+        rom_out = rom_mem[rom_addr];
+    end
+`else
     always @(*) begin
         rom_out = rom_mem[cpu_bus_addr[10:0]];
     end
+`endif
     initial begin
         `include "bios_rom.vh"
     end     
@@ -427,6 +437,15 @@ module timmy65_soc #(
 
     // BUS
     always @(*) begin
+        cpu_bus_dout = ({8{bus_main_ram_sel}} & main_ram_out) |
+                       ({8{bus_priv_ram_sel}} & priv_ram_out) |
+                       ({8{bus_vga_ram_sel}}  & vga_ram_out) |
+                       ({8{bus_mmio_sel}}     & mmio_out) |
+                       ({8{bus_rom_sel}}      & rom_out);
+
+        scpu_bus_dout = ({8{sbus_main_ram_sel}} & smain_ram_out) |
+                        ({8{sbus_priv_ram_sel}} & spriv_ram_out);
+/*
         cpu_bus_dout = 8'hFF;
         if (cpu_bus_oe) begin
             case (1'b1)
@@ -444,6 +463,7 @@ module timmy65_soc #(
                 sbus_priv_ram_sel: scpu_bus_dout = spriv_ram_out;
             endcase
         end
+*/
     end
 
     // Combinational MMIO read mux (avoids 1-cycle zeroing)
