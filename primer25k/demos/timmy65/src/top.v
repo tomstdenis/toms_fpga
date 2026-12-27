@@ -3,6 +3,9 @@
 // use double clocked variant?
 `define CPU65C02_DUALCLOCK
 
+// include TCI
+`define CPU65C02_TCI
+
 module timmy65
 (
     input wire        clk,

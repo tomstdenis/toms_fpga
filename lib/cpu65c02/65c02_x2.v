@@ -300,6 +300,10 @@ module cpu_65c02(
         alu_ror_flags[FLAGS_Z] = (alu_ror_out == 0) ? 1'b1 : 1'b0;
     end
 
+`ifdef CPU65C02_TCI
+    reg [15:0] tci_mul_tmp;
+`endif
+
     // main core
     always @(posedge clk) begin
         phase <= ~phase;
@@ -399,6 +403,47 @@ module cpu_65c02(
                 if (decoder_vector[`DECODER_RETIRE_TRBTSB])  retire_trbtsb(decoder_op3);
 
                 case (opcode_ea)
+                // **** Tom's Custom Instructions ****
+`define CPU65C02_TCI
+`ifdef CPU65C02_TCI
+                8'h03: begin // MUL $zp
+                    rhs_zp();
+                    if (rhs_done) begin
+                        rmw_cycle <= rmw_cycle + 1'b1;
+                        case (rmw_cycle)
+                        0: begin
+                            tci_mul_tmp     <= cpu_A * bus_dout;
+                            cpu_SR[FLAGS_Z] <= (cpu_A == 0 || bus_dout == 0) ? 1'b1 : 1'b0;
+                        end
+                        1: begin
+                            {cpu_X, cpu_A}  <= tci_mul_tmp;
+                            cpu_SR[FLAGS_N] <= tci_mul_tmp[15];
+                            fetch_next();
+                        end
+                        endcase
+                    end
+                end
+                8'h13: begin // MAC $zp
+                    rhs_zp();
+                    if (rhs_done) begin
+                        rmw_cycle <= rmw_cycle + 1'b1;
+                        case (rmw_cycle)
+                        0: begin
+                            tci_mul_tmp     <= cpu_A * bus_dout;
+                        end
+                        1: begin
+                            {cpu_SR[FLAGS_C], cpu_X, cpu_Y}  <= {cpu_X, cpu_Y} + tci_mul_tmp;
+                        end
+                        2: begin
+                            cpu_SR[FLAGS_Z] <= cpu_X[7];
+                            cpu_SR[FLAGS_N] <= {cpu_X,cpu_Y} == 0 ? 1'b1 : 1'b0;
+                            fetch_next();
+                        end
+                        endcase
+                    end
+                end
+`endif                
+
                 // **** ADC opcodes ****
 //                    8'h72: begin rhs_zp_ind(); retire_adc(); end // ADC ($zp)
 //                    8'h69: begin rhs_imm();    retire_adc(); end // ADC #imm
