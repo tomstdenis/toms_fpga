@@ -93,23 +93,20 @@ module timmy65
     wire ram_clk;
     wire pll_out;
     wire pll_out2;
-    wire pll_out3;
     TimmyPLL TickTock(
         .clkin(clk),
         .clkout0(pll_out),   // 20MHz
         .clkout1(vga_clk),   // 25MHz
         .clkout2(pll_out2),  // 10MHz
-        .clkout3(pll_out3)   // 20MHz 90deg phase
+        .clkout3(ram_clk)   // 20MHz 90deg phase
     );
 
 `ifndef CPU65C02_DUALCLOCK // this path isn't tested with the bram changes... but I don't care anyways
     // use the pll out2
     assign cpu_clk = pll_out2;
-    assign ram_clk = pll_out2;
 `else
     // use the pll out
     assign cpu_clk = pll_out;  
-    assign ram_clk = pll_out3;
 `endif
 
 
