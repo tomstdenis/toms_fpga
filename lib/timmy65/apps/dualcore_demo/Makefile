@@ -1,5 +1,5 @@
 TARGET   := app
-LOAD     := 0x0300
+LOAD     := 0x0800
 
 TARGET2  := main2
 LOAD2    := 0x0200
