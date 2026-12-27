@@ -102,10 +102,10 @@ module timmy65
         .clkout3(pll_out3)   // 20MHz 90deg phase
     );
 
-`ifndef CPU65C02_DUALCLOCK
+`ifndef CPU65C02_DUALCLOCK // this path isn't tested with the bram changes... but I don't care anyways
     // use the pll out2
     assign cpu_clk = pll_out2;
-    assign ram_clk = pll_out;
+    assign ram_clk = pll_out2;
 `else
     // use the pll out
     assign cpu_clk = pll_out;  

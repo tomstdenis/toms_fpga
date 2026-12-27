@@ -77,6 +77,13 @@ module timmy65_soc #(
     reg bus_mmio_sel;
     reg bus_rom_sel;
     always @(*) begin
+        // optimized selectors...
+        bus_main_ram_sel = ~cpu_bus_addr[15];
+        bus_priv_ram_sel = cpu_bus_addr[15:11] == 5'b10000;
+        bus_vga_ram_sel  = cpu_bus_addr[15:12] == 4'hE;
+        bus_mmio_sel     = cpu_bus_addr[15:11] == 5'b11110;
+        bus_rom_sel      = cpu_bus_addr[15:11] == 5'b11111;
+/*
         bus_main_ram_sel      = 0;
         bus_vga_ram_sel       = 0;
         bus_mmio_sel          = 0;
@@ -93,6 +100,7 @@ module timmy65_soc #(
         end else if (cpu_bus_addr >= MEM_REGION_ROM_START && cpu_bus_addr <= MEM_REGION_ROM_END) begin
             bus_rom_sel       = 1;
         end
+*/
     end
 
     // 2nd CPU cuz I'm mad with power
@@ -146,6 +154,10 @@ module timmy65_soc #(
     reg sbus_main_ram_sel;
     reg sbus_mmio_sel;
     always @(*) begin
+        sbus_main_ram_sel    = ~scpu_bus_addr[15] & |scpu_bus_addr[14:11];
+        sbus_priv_ram_sel    = ~|scpu_bus_addr[15:11];
+        sbus_mmio_sel        = scpu_bus_addr[15:11] == 5'b11110;
+/*
         sbus_main_ram_sel    = 0;
         sbus_priv_ram_sel    = 0;
         sbus_mmio_sel        = 0;
@@ -158,6 +170,7 @@ module timmy65_soc #(
         end else if (scpu_bus_addr >= 16'hF000 && scpu_bus_addr <= 16'hF7FF) begin
             sbus_mmio_sel     = 1;
         end
+*/
     end
 
     // MAIN RAM (32 KB True Dual-Port BSRAM)
@@ -252,7 +265,7 @@ module timmy65_soc #(
     reg       vga_ram_wr_en;
     reg [7:0] vga_ram_out;
     reg [7:0] vga_ram[0:4095];
-    always @(posedge cpu_clk) begin
+    always @(posedge ram_clk) begin
         if (vga_ram_wr_en) begin
             vga_ram[cpu_bus_addr[11:0]] <= cpu_bus_din;
         end
