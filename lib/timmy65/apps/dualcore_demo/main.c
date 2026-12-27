@@ -69,8 +69,8 @@ static void draw_header(void)
     c_puts("Timmy65 Dual-Core 65C02 Template\n");
     c_puts("================================\n");
     c_puts("Core 2 Entry : $0200 (Host alias $8200)\n");
-    c_puts("Shared Buf   : $7E00 (256 bytes)\n");
-    c_puts("Mailbox      : $7F00\n\n");
+    c_puts("Shared Buf   : $"); c_put_hex16(SHARED_BUF_ADDR); c_puts(" (256 bytes)\n");
+    c_puts("Mailbox      : $"); c_put_hex16(SHARED_MBOX_ADDR); c_puts("\n\n");
 
     c_puts("Commands (UART):\n");
     c_puts("  [1] CMD_ADD16  (arg0 + arg1)\n");
