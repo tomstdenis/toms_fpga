@@ -563,7 +563,7 @@ module timmy65_soc #(
                     MMIO_GPIO_DIR2_W1T:  gpio_oe[23:16] <= gpio_oe[23:16] ^ cpu_bus_din;
                     MMIO_GPIO_DIR3_W1T:  gpio_oe[31:24] <= gpio_oe[31:24] ^ cpu_bus_din; 
                     MMIO_INT_ENABLE:     int_enable     <= cpu_bus_din;
-                    MMIO_INT_PENDING:    int_pending    <= (int_pending | int_pending_next) & ~cpu_bus_din;
+                    MMIO_INT_PENDING:    int_pending    <= (int_pending & ~cpu_bus_din) | int_pending_next;
                     MMIO_TIMER_LO:       timer_reload[7:0]      <= cpu_bus_din;
                     MMIO_TIMER_HI: begin
                         timer_reload[15:8]     <= cpu_bus_din;
@@ -593,7 +593,9 @@ module timmy65_soc #(
                     endcase
                 end
             end // Core1 MMIO
+        end
 
+        if (scpu_phase) begin
             // Core2 MMIO
             if (sbus_mmio_sel) begin
                 if (scpu_bus_wr_en) begin
