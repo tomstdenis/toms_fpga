@@ -1,0 +1,260 @@
+GIMP Palette
+Name: RGB332
+Columns: 16
+#
+  0   0   0	Index 0
+  0   0  85	Index 1
+  0   0 170	Index 2
+  0   0 255	Index 3
+  0  36   0	Index 4
+  0  36  85	Index 5
+  0  36 170	Index 6
+  0  36 255	Index 7
+  0  73   0	Index 8
+  0  73  85	Index 9
+  0  73 170	Index 10
+  0  73 255	Index 11
+  0 109   0	Index 12
+  0 109  85	Index 13
+  0 109 170	Index 14
+  0 109 255	Index 15
+  0 146   0	Index 16
+  0 146  85	Index 17
+  0 146 170	Index 18
+  0 146 255	Index 19
+  0 182   0	Index 20
+  0 182  85	Index 21
+  0 182 170	Index 22
+  0 182 255	Index 23
+  0 219   0	Index 24
+  0 219  85	Index 25
+  0 219 170	Index 26
+  0 219 255	Index 27
+  0 255   0	Index 28
+  0 255  85	Index 29
+  0 255 170	Index 30
+  0 255 255	Index 31
+ 36   0   0	Index 32
+ 36   0  85	Index 33
+ 36   0 170	Index 34
+ 36   0 255	Index 35
+ 36  36   0	Index 36
+ 36  36  85	Index 37
+ 36  36 170	Index 38
+ 36  36 255	Index 39
+ 36  73   0	Index 40
+ 36  73  85	Index 41
+ 36  73 170	Index 42
+ 36  73 255	Index 43
+ 36 109   0	Index 44
+ 36 109  85	Index 45
+ 36 109 170	Index 46
+ 36 109 255	Index 47
+ 36 146   0	Index 48
+ 36 146  85	Index 49
+ 36 146 170	Index 50
+ 36 146 255	Index 51
+ 36 182   0	Index 52
+ 36 182  85	Index 53
+ 36 182 170	Index 54
+ 36 182 255	Index 55
+ 36 219   0	Index 56
+ 36 219  85	Index 57
+ 36 219 170	Index 58
+ 36 219 255	Index 59
+ 36 255   0	Index 60
+ 36 255  85	Index 61
+ 36 255 170	Index 62
+ 36 255 255	Index 63
+ 73   0   0	Index 64
+ 73   0  85	Index 65
+ 73   0 170	Index 66
+ 73   0 255	Index 67
+ 73  36   0	Index 68
+ 73  36  85	Index 69
+ 73  36 170	Index 70
+ 73  36 255	Index 71
+ 73  73   0	Index 72
+ 73  73  85	Index 73
+ 73  73 170	Index 74
+ 73  73 255	Index 75
+ 73 109   0	Index 76
+ 73 109  85	Index 77
+ 73 109 170	Index 78
+ 73 109 255	Index 79
+ 73 146   0	Index 80
+ 73 146  85	Index 81
+ 73 146 170	Index 82
+ 73 146 255	Index 83
+ 73 182   0	Index 84
+ 73 182  85	Index 85
+ 73 182 170	Index 86
+ 73 182 255	Index 87
+ 73 219   0	Index 88
+ 73 219  85	Index 89
+ 73 219 170	Index 90
+ 73 219 255	Index 91
+ 73 255   0	Index 92
+ 73 255  85	Index 93
+ 73 255 170	Index 94
+ 73 255 255	Index 95
+109   0   0	Index 96
+109   0  85	Index 97
+109   0 170	Index 98
+109   0 255	Index 99
+109  36   0	Index 100
+109  36  85	Index 101
+109  36 170	Index 102
+109  36 255	Index 103
+109  73   0	Index 104
+109  73  85	Index 105
+109  73 170	Index 106
+109  73 255	Index 107
+109 109   0	Index 108
+109 109  85	Index 109
+109 109 170	Index 110
+109 109 255	Index 111
+109 146   0	Index 112
+109 146  85	Index 113
+109 146 170	Index 114
+109 146 255	Index 115
+109 182   0	Index 116
+109 182  85	Index 117
+109 182 170	Index 118
+109 182 255	Index 119
+109 219   0	Index 120
+109 219  85	Index 121
+109 219 170	Index 122
+109 219 255	Index 123
+109 255   0	Index 124
+109 255  85	Index 125
+109 255 170	Index 126
+109 255 255	Index 127
+146   0   0	Index 128
+146   0  85	Index 129
+146   0 170	Index 130
+146   0 255	Index 131
+146  36   0	Index 132
+146  36  85	Index 133
+146  36 170	Index 134
+146  36 255	Index 135
+146  73   0	Index 136
+146  73  85	Index 137
+146  73 170	Index 138
+146  73 255	Index 139
+146 109   0	Index 140
+146 109  85	Index 141
+146 109 170	Index 142
+146 109 255	Index 143
+146 146   0	Index 144
+146 146  85	Index 145
+146 146 170	Index 146
+146 146 255	Index 147
+146 182   0	Index 148
+146 182  85	Index 149
+146 182 170	Index 150
+146 182 255	Index 151
+146 219   0	Index 152
+146 219  85	Index 153
+146 219 170	Index 154
+146 219 255	Index 155
+146 255   0	Index 156
+146 255  85	Index 157
+146 255 170	Index 158
+146 255 255	Index 159
+182   0   0	Index 160
+182   0  85	Index 161
+182   0 170	Index 162
+182   0 255	Index 163
+182  36   0	Index 164
+182  36  85	Index 165
+182  36 170	Index 166
+182  36 255	Index 167
+182  73   0	Index 168
+182  73  85	Index 169
+182  73 170	Index 170
+182  73 255	Index 171
+182 109   0	Index 172
+182 109  85	Index 173
+182 109 170	Index 174
+182 109 255	Index 175
+182 146   0	Index 176
+182 146  85	Index 177
+182 146 170	Index 178
+182 146 255	Index 179
+182 182   0	Index 180
+182 182  85	Index 181
+182 182 170	Index 182
+182 182 255	Index 183
+182 219   0	Index 184
+182 219  85	Index 185
+182 219 170	Index 186
+182 219 255	Index 187
+182 255   0	Index 188
+182 255  85	Index 189
+182 255 170	Index 190
+182 255 255	Index 191
+219   0   0	Index 192
+219   0  85	Index 193
+219   0 170	Index 194
+219   0 255	Index 195
+219  36   0	Index 196
+219  36  85	Index 197
+219  36 170	Index 198
+219  36 255	Index 199
+219  73   0	Index 200
+219  73  85	Index 201
+219  73 170	Index 202
+219  73 255	Index 203
+219 109   0	Index 204
+219 109  85	Index 205
+219 109 170	Index 206
+219 109 255	Index 207
+219 146   0	Index 208
+219 146  85	Index 209
+219 146 170	Index 210
+219 146 255	Index 211
+219 182   0	Index 212
+219 182  85	Index 213
+219 182 170	Index 214
+219 182 255	Index 215
+219 219   0	Index 216
+219 219  85	Index 217
+219 219 170	Index 218
+219 219 255	Index 219
+219 255   0	Index 220
+219 255  85	Index 221
+219 255 170	Index 222
+219 255 255	Index 223
+255   0   0	Index 224
+255   0  85	Index 225
+255   0 170	Index 226
+255   0 255	Index 227
+255  36   0	Index 228
+255  36  85	Index 229
+255  36 170	Index 230
+255  36 255	Index 231
+255  73   0	Index 232
+255  73  85	Index 233
+255  73 170	Index 234
+255  73 255	Index 235
+255 109   0	Index 236
+255 109  85	Index 237
+255 109 170	Index 238
+255 109 255	Index 239
+255 146   0	Index 240
+255 146  85	Index 241
+255 146 170	Index 242
+255 146 255	Index 243
+255 182   0	Index 244
+255 182  85	Index 245
+255 182 170	Index 246
+255 182 255	Index 247
+255 219   0	Index 248
+255 219  85	Index 249
+255 219 170	Index 250
+255 219 255	Index 251
+255 255   0	Index 252
+255 255  85	Index 253
+255 255 170	Index 254
+255 255 255	Index 255

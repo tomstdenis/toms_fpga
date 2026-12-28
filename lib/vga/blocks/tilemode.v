@@ -34,7 +34,8 @@ Specs:
                              [1]   = enable sprites layer 1
                              [2]   = enable FG tiles
                              [3]   = enable sprites layer 2
-                             [7:4] = unused
+                             [4]   = (1) sat_add then sat_sub (0 is reverse)
+                             [7:5] = unused
         - 0x2901         - BG fine scroll: [2:0] = X scroll (0..7), [5:3] = Y scroll (0..7), [7:6] = unused
         - 0x2902         - BG default color (drawn for transparent BG pixels or when BG is disabled)
         - 0x2903         - BG coarse tile offset X: [4:0] (0..32)
@@ -43,7 +44,9 @@ Specs:
         - 0x2906         - FG default color (fetched by FSM, unused on write since FG transparent pixels are skipped)
         - 0x2907         - FG coarse tile offset X: [4:0] (0..32)
         - 0x2908         - FG coarse tile offset Y: [4:0] (0..28)
-        - 0x2909..0x2FFF - [FREE]
+        - 0x2909         - Full Frame Saturated add 332 vector (8'h00 == NOP)
+        - 0x290A         - Full Frame Saturated sub 332 vector (8'h00 == NOP)
+        - 0x290B..0x2FFF - [FREE]
         - 0x3000..0x4FFF - Sprite art (8 KB: up to 128 x 8x8 sprites, or 32 x 16x16 sprites)
             - Art is addressed at 0x3000 + {oam0[6:0], 6'd0} (any 64-byte alignment)
             - 8x8 sprites occupy 64 contiguous bytes (8 rows x 8 bytes, row-major)
@@ -78,6 +81,11 @@ Theory of operation:
         2. Sprite layer1 (rnd_spr_fsm, rnd_in_layer2 == 0) : draws layer-0 sprites (0..63, higher index overwrites lower)
         3. FG tiles      (rnd_bg_fsm,  rnd_in_fg == 1)     : draws 33x29 scrolled map, skips 0xE3 transparent pixels (no-op if disabled)
         4. Sprite layer2 (rnd_spr_fsm, rnd_in_layer2 == 1) : draws layer-1 sprites, then waits in FSM_RETIRE for scan_line_strobe
+    - Saturated add/sub to the entire frame is supported by the sat_add/sat_sub vectors
+    at 0x2909/0x290A.  These do a saturated add/sub to the entire frame in 3.3.2 vector
+    space.  This is useful for fading and tinting the entire display.  Bit [4] of
+    the layer control tell the engine whether it should do sat_add first followed
+    by sat_sub (1), or the reverse (0).
 
 Implementation notes:
     - Both VRAM and scanout buffer use registered BRAM reads (1 vga_clk cycle latency)
@@ -292,23 +300,7 @@ module tilemode #(
             scan_sig         <= 1'b0;
         end
     end
-    always @(*) begin
-        vga_r = 0;
-        vga_g = 0;
-        vga_b = 0;
-        if (vga_x < 512 && vga_y < 448) begin
-            // scan_byte stores a rrrgggbb packed 332
-            if (RGB_PASS_THRU == 0) begin
-                vga_r = {scan_byte[7:5], &scan_byte[7:5]};
-                vga_g = {scan_byte[4:2], &scan_byte[4:2]};
-                vga_b = {scan_byte[1:0], &scan_byte[1:0], |scan_byte[1:0]};
-            end else begin
-                vga_r = {1'b0, scan_byte[7:5]};
-                vga_g = {1'b0, scan_byte[4:2]};
-                vga_b = {2'b00, scan_byte[1:0]};
-            end
-        end
-    end
+
 // RENDER engine
     reg [1:0] rnd_active_fsm;               // one-hot encoding the FSM's 
     reg [7:0] rnd_target_y;                 // which Y line are we drawing at start
@@ -328,6 +320,8 @@ module tilemode #(
         VRAM_ADDR_BG_DEF_COLOR    = 16'h2902,
         VRAM_ADDR_BG_TILE_OFF_X   = 16'h2903,
         VRAM_ADDR_BG_TILE_OFF_Y   = 16'h2904,
+        VRAM_ADDR_BG_SAT_ADD      = 16'h2909,
+        VRAM_ADDR_BG_SAT_SUB      = 16'h290A,
         VRAM_ADDR_BG_TILE_DATA    = 16'h2000,       // base of BG tile map 33x29 bytes long
         VRAM_ADDR_BG_TILE_ART     = 16'h1000,
 
@@ -353,12 +347,15 @@ module tilemode #(
     reg [5:0]  rnd_bg_tile_y;               // BG render current y 0..28
     reg [7:0]  rnd_bg_tile_data;            // BG render current tile data byte
     reg [3:0]  rnd_bg_cnt;                  // BG render fsm counter
+    reg [7:0]  rnd_bg_sat_add;
+    reg [7:0]  rnd_bg_sat_sub;
 
     // BG bitfields
     reg        bit_bg_layer_bg_enable;
     reg        bit_bg_layer_spr1_enable;
     reg        bit_bg_layer_fg_enable;
     reg        bit_bg_layer_spr2_enable;
+    reg        bit_bg_sat_order;
     reg [2:0]  bit_bg_fine_scroll_x;
     reg [2:0]  bit_bg_fine_scroll_y;
     reg [5:0]  bit_bg_tile_off_x;
@@ -370,6 +367,7 @@ module tilemode #(
         bit_bg_layer_spr1_enable = rnd_bg_layer_control[1];
         bit_bg_layer_fg_enable   = rnd_bg_layer_control[2];
         bit_bg_layer_spr2_enable = rnd_bg_layer_control[3];
+        bit_bg_sat_order         = rnd_bg_layer_control[4];
 
         bit_bg_fine_scroll_x     = rnd_bg_fine_scroll[2:0];
         bit_bg_fine_scroll_y     = rnd_bg_fine_scroll[5:3];
@@ -478,6 +476,67 @@ module tilemode #(
         end
     end
 
+    // drive RGB values
+    reg [3:0] sat_tmp;
+    reg [2:0] sat_r;
+    reg [2:0] sat_g;
+    reg [1:0] sat_b;
+    always @(*) begin
+        vga_r   = 0;
+        vga_g   = 0;
+        vga_b   = 0;
+        sat_tmp = 0;
+        sat_r   = 0;
+        sat_g   = 0;
+        sat_b   = 0;
+        if (vga_x < 512 && vga_y < 448) begin
+            // scan_byte stores a rrrgggbb packed 332
+            if (RGB_PASS_THRU == 0) begin
+                // assign colours 
+                sat_r = scan_byte[7:5];
+                sat_g = scan_byte[4:2];
+                sat_b = scan_byte[1:0];
+                if (bit_bg_sat_order) begin
+                    sat_add();
+                    sat_sub();
+                end else begin
+                    sat_sub();
+                    sat_add();
+                end
+                vga_r = {sat_r, &sat_r};
+                vga_g = {sat_g, &sat_g};
+                vga_b = {sat_b, &sat_b, |sat_b};
+            end else begin
+                vga_r = {1'b0, scan_byte[7:5]};
+                vga_g = {1'b0, scan_byte[4:2]};
+                vga_b = {2'b00, scan_byte[1:0]};
+            end
+        end
+    end
+
+// saturated tasks
+    task sat_add;
+    begin
+        sat_tmp = {1'b0, sat_r} + rnd_bg_sat_add[7:5];
+        sat_r   = sat_tmp[3] ? 3'd7 : sat_tmp[2:0];
+        sat_tmp = {1'b0, sat_g} + rnd_bg_sat_add[4:2];
+        sat_g   = sat_tmp[3] ? 3'd7 : sat_tmp[2:0];
+        sat_tmp = {2'b0, sat_b} + rnd_bg_sat_add[1:0];
+        sat_b   = sat_tmp[2] ? 2'd3 : sat_tmp[1:0];
+    end
+    endtask
+
+    task sat_sub;
+    begin
+        sat_tmp = {1'b0, sat_r} - rnd_bg_sat_sub[7:5];
+        sat_r   = sat_tmp[3] ? 3'd0 : sat_tmp[2:0];
+        sat_tmp = {1'b0, sat_g} - rnd_bg_sat_sub[4:2];
+        sat_g   = sat_tmp[3] ? 3'd0 : sat_tmp[2:0];
+        sat_tmp = {2'b0, sat_b} - rnd_bg_sat_sub[1:0];
+        sat_b   = sat_tmp[2] ? 2'd0 : sat_tmp[1:0];
+    end
+    endtask
+
 // Render Tasks
     task rnd_bg_fsm;
     input active;
@@ -530,11 +589,19 @@ module tilemode #(
                         rnd_bg_addr          <= (rnd_in_fg) ?
                                                 VRAM_ADDR_FG_TILE_OFF_Y : VRAM_ADDR_BG_TILE_OFF_Y;
                     end
-                    5: begin // latch tile off x
+                    5: begin // latch tile off x // address sat_add byte
                         rnd_bg_tile_off_x    <= rnd_data_out;
+                        rnd_bg_addr          <= VRAM_ADDR_BG_SAT_ADD;
                     end
                     6: begin // latch tile off y (nodulo 28)
                         rnd_bg_tile_off_y    <= rnd_data_out;
+                        rnd_bg_addr          <= VRAM_ADDR_BG_SAT_SUB;
+                    end
+                    7: begin // latch sat add
+                        rnd_bg_sat_add       <= rnd_data_out;
+                    end
+                    8: begin // latch sat sub and kick off tile drawing
+                        rnd_bg_sat_sub       <= rnd_data_out;
                         rnd_bg_cnt           <= 0;
                         if (rnd_in_fg) begin
                             rnd_bg_fsm_state <= bit_bg_layer_fg_enable ? FSM_TILE_TOP : FSM_RETIRE;
@@ -642,6 +709,8 @@ module tilemode #(
             rnd_bg_tile_off_y    <= 8'h00;
             rnd_target_y         <= 0;
             rnd_scrolled_y       <= 0;
+            rnd_bg_sat_add       <= 8'h00;
+            rnd_bg_sat_sub       <= 8'h00;
         end
     end
     endtask

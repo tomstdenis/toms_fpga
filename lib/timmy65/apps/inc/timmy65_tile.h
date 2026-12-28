@@ -37,7 +37,8 @@ Specs:
                              [1]   = enable sprites layer 1
                              [2]   = enable FG tiles
                              [3]   = enable sprites layer 2
-                             [7:4] = unused
+                             [4]   = (1) sat_add then sat_sub (0 is reverse)
+                             [7:5] = unused
         - 0x2901         - BG fine scroll: [2:0] = X scroll (0..7), [5:3] = Y scroll (0..7), [7:6] = unused
         - 0x2902         - BG default color (drawn for transparent BG pixels or when BG is disabled)
         - 0x2903         - BG coarse tile offset X: [4:0] (0..32)
@@ -46,12 +47,48 @@ Specs:
         - 0x2906         - FG default color (fetched by FSM, unused on write since FG transparent pixels are skipped)
         - 0x2907         - FG coarse tile offset X: [4:0] (0..32)
         - 0x2908         - FG coarse tile offset Y: [4:0] (0..28)
-        - 0x2909..0x2FFF - [FREE]
+        - 0x2909         - Full Frame Saturated add 332 vector (8'h00 == NOP)
+        - 0x290A         - Full Frame Saturated sub 332 vector (8'h00 == NOP)
+        - 0x290B..0x2FFF - [FREE]
         - 0x3000..0x4FFF - Sprite art (8 KB: up to 128 x 8x8 sprites, or 32 x 16x16 sprites)
             - Art is addressed at 0x3000 + {oam0[6:0], 6'd0} (any 64-byte alignment)
             - 8x8 sprites occupy 64 contiguous bytes (8 rows x 8 bytes, row-major)
             - 16x16 sprites occupy 256 contiguous bytes (16 rows x 16 bytes, row-major)
             - Note: 16x16 indices 125..127 are not currently wrap-masked and will overrun 0x4FFF
+    - 2 KB scanout buffer (only 512 bytes currently used):
+        - 0x0000..0x00FF - Line buffer 0
+        - 0x0100..0x01FF - Line buffer 1
+        - 0x0200..0x07FF - [FREE]
+    - Pixel format: RGB332 (no palette), TRANSPARENT_PIXEL parameter defaults to 8'hE3
+        - [7:5] = red, [4:2] = green, [1:0] = blue
+        - RGB_PASS_THRU == 0 expands RGB332 to 4-bit DAC channels; == 1 zero-extends raw bits for sim capture
+    - CPU access provided by indirect ports (clocked on cpu_clk; render/scanout clocked on vga_clk):
+        - [0]    cpu_wr_en
+        - [15:0] cpu_addr
+        - [7:0]  cpu_data_out (registered read from VRAM)
+        - [7:0]  cpu_data_in  (write to VRAM)
+        - Recommended 8-bit MMIO wrapper:
+            - 0x00: cpu_addr[7:0]
+            - 0x01: cpu_addr[15:8]
+            - 0x02: data (auto-increments latched 16-bit address on read/write)
+
+Theory of operation:
+    - Scanout reads from the active line buffer, ping-ponging between buffers 0 and 1
+        - 2x pixel doubling in X and Y: 512x448 active area (256x224 logical), black border outside
+        - At the end of each odd VGA scanline (vga_x >= 512), scanout flips scan_line_no and pulses
+          scan_line_strobe for 1 vga_clk cycle
+        - Renderer has 3,200 vga_clk cycles (1,600 dot clocks across 2 VGA lines) to build the next line
+    - On reset, rnd_target_y starts at 0 and increments to 1 on the first BG pass, wrapping 223 -> 0
+    - Painter's-order pipeline (2 reusable FSMs alternating across 4 passes per scanline):
+        1. BG tiles      (rnd_bg_fsm,  rnd_in_fg == 0)     : draws 33x29 scrolled map, or fills BG default color if disabled
+        2. Sprite layer1 (rnd_spr_fsm, rnd_in_layer2 == 0) : draws layer-0 sprites (0..63, higher index overwrites lower)
+        3. FG tiles      (rnd_bg_fsm,  rnd_in_fg == 1)     : draws 33x29 scrolled map, skips 0xE3 transparent pixels (no-op if disabled)
+        4. Sprite layer2 (rnd_spr_fsm, rnd_in_layer2 == 1) : draws layer-1 sprites, then waits in FSM_RETIRE for scan_line_strobe
+    - Saturated add/sub to the entire frame is supported by the sat_add/sat_sub vectors
+    at 0x2909/0x290A.  These do a saturated add/sub to the entire frame in 3.3.2 vector
+    space.  This is useful for fading and tinting the entire display.  Bit [4] of
+    the layer control tell the engine whether it should do sat_add first followed
+    by sat_sub (1), or the reverse (0).
 */
 
 // Transparent pixel color
@@ -69,6 +106,8 @@ Specs:
 #define VRAM_BG_DEF_COLOR       0x2902u
 #define VRAM_BG_OFF_X           0x2903u
 #define VRAM_BG_OFF_Y           0x2904u
+#define VRAM_BG_SAT_ADD         0x2909u // full frame saturated 3.3.2 add vector 
+#define VRAM_BG_SAT_SUB         0x290Au // full frame saturated 3.3.2 sub vector
 #define VRAM_FG_FINE_SCROLL     0x2905u
 #define VRAM_FG_DEF_COLOR       0x2906u
 #define VRAM_FG_OFF_X           0x2907u
@@ -129,6 +168,7 @@ Specs:
 #define LAYER_SPR1_EN           0x02u
 #define LAYER_FG_EN             0x04u
 #define LAYER_SPR2_EN           0x08u
+#define LAYER_SAT_ORDER         0x10u // (1) == sat add then sat sub (0 reverse)
 #define LAYER_ALL_EN            (LAYER_BG_EN | LAYER_SPR1_EN | LAYER_FG_EN | LAYER_SPR2_EN)
 
 /* Fine scroll (VRAM_BG_FINE_SCROLL / VRAM_FG_FINE_SCROLL): [5:3] Y, [2:0] X */
