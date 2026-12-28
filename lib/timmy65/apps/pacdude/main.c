@@ -20,7 +20,6 @@
 #endif
 
 #define VRAM_SIZE               20480u
-#define TRANSPARENT_PIXEL       0xE3u
 
 /* Maze geometry: 28x27 tiles centered on 32x28 visible screen (row 0 = HUD) */
 #define MAZE_W                  28u
@@ -898,7 +897,7 @@ static void flush_oam(uint8_t frame)
         TILE_DATA = OAM0_PACK(1u, art);
         TILE_DATA = sx;
         TILE_DATA = sy;
-        TILE_DATA = OAM3_PACK(0u, fx, fy, 1u);
+        TILE_DATA = OAM3_PACK(0u, fx, fy, 0u, 0u, 1u);
     } else {
         TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
     }
@@ -927,7 +926,7 @@ static void flush_oam(uint8_t frame)
             TILE_DATA = OAM0_PACK(1u, art);
             TILE_DATA = sx;
             TILE_DATA = sy;
-            TILE_DATA = OAM3_PACK(0u, fx, 0u, 1u);
+            TILE_DATA = OAM3_PACK(0u, fx, 0u, 0u, 0u, 1u);
         } else {
             TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
         }
