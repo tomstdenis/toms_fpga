@@ -27,4 +27,5 @@ clean:
 	make -C dualcore_demo clean
 	make -C dualcore_maze clean
 	make -C tank clean
+	make -C rocks clean
 	rm -f *.o
