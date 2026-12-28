@@ -320,7 +320,7 @@ static void rebuild_fg_map(void) {
 
 static void write_oam_slot(uint8_t slot, uint8_t art, int16_t x, int16_t y,
                            uint8_t size16, uint8_t flip, uint8_t layer2) {
-    uint8_t oam3 = OAM3_PACK(size16, (flip & 1u), ((flip >> 1) & 1u), layer2);
+    uint8_t oam3 = OAM3_PACK(size16, (flip & 1u), ((flip >> 1) & 1u), 0, 0, layer2);
     if (x < 0) oam3 |= OAM3_X8_BIT;
     if (y < 0) oam3 |= OAM3_Y8_BIT;
 

@@ -1417,7 +1417,7 @@ static void build_oam(void) {
         oam_buf[(slot << 2) + 0u] = OAM0_PACK(1u, spr_idx);
         oam_buf[(slot << 2) + 1u] = (uint8_t)(t->x >> 8);
         oam_buf[(slot << 2) + 2u] = (uint8_t)(t->y >> 8);
-        oam_buf[(slot << 2) + 3u] = OAM3_PACK(1u, fx, fy, 0u);
+        oam_buf[(slot << 2) + 3u] = OAM3_PACK(1u, fx, fy, 0u, 0u, 0u);
         slot++;
     }
 
@@ -1426,7 +1426,7 @@ static void build_oam(void) {
         oam_buf[(slot << 2) + 0u] = OAM0_PACK(1u, SPR_PICKUP_HP);
         oam_buf[(slot << 2) + 1u] = pickup.x;
         oam_buf[(slot << 2) + 2u] = pickup.y;
-        oam_buf[(slot << 2) + 3u] = OAM3_PACK(0u, 0u, 0u, 0u);
+        oam_buf[(slot << 2) + 3u] = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 0u);
         slot++;
     }
 
@@ -1436,7 +1436,7 @@ static void build_oam(void) {
         oam_buf[(slot << 2) + 0u] = OAM0_PACK(1u, bullets[i].spr_idx);
         oam_buf[(slot << 2) + 1u] = (uint8_t)((bullets[i].x >> 8) - 4u);
         oam_buf[(slot << 2) + 2u] = (uint8_t)((bullets[i].y >> 8) - 4u);
-        oam_buf[(slot << 2) + 3u] = OAM3_PACK(0u, 0u, 0u, 1u);
+        oam_buf[(slot << 2) + 3u] = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 1u);
         slot++;
     }
 
@@ -1450,12 +1450,12 @@ static void build_oam(void) {
             oam_buf[(slot << 2) + 0u] = OAM0_PACK(1u, SPR_EXPLODE_BASE + (frame << 2));
             oam_buf[(slot << 2) + 1u] = e->x;
             oam_buf[(slot << 2) + 2u] = e->y;
-            oam_buf[(slot << 2) + 3u] = OAM3_PACK(1u, (frame & 1u), 0u, 1u);
+            oam_buf[(slot << 2) + 3u] = OAM3_PACK(1u, (frame & 1u), 0u, 0u, 0u, 1u);
         } else {
             oam_buf[(slot << 2) + 0u] = OAM0_PACK(1u, SPR_SPARK);
             oam_buf[(slot << 2) + 1u] = e->x;
             oam_buf[(slot << 2) + 2u] = e->y;
-            oam_buf[(slot << 2) + 3u] = OAM3_PACK(0u, (e->timer & 1u), 0u, 1u);
+            oam_buf[(slot << 2) + 3u] = OAM3_PACK(0u, (e->timer & 1u), 0u, 0u, 0u, 1u);
         }
         slot++;
     }

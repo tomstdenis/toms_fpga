@@ -165,7 +165,7 @@ static void c64_update_cursor(uint8_t visible) {
     TILE_DATA = OAM0_PACK(visible, 0u);
     TILE_DATA = (uint8_t)((BORDER_X + con_x) * 8u);
     TILE_DATA = (uint8_t)((BORDER_Y + con_y) * 8u);
-    TILE_DATA = OAM3_PACK(0u, 0u, 0u, 1u); /* 8x8, Layer 2 (in front of FG) */
+    TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 1u); /* 8x8, Layer 2 (in front of FG) */
 }
 
 static void c64_clear_screen(void) {

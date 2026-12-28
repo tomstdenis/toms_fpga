@@ -16,6 +16,8 @@ OBJS    ?= main.o ../lib/timmy65.a
 
 .PHONY: all woz clean
 
+default: woz
+
 ../lib/timmy65.a:
 	make -C ../lib
 

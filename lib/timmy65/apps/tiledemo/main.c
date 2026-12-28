@@ -2,7 +2,6 @@
 #include "timmy65.h"
 
 #define VRAM_SIZE               20480u  /* 0x0000..0x4FFF */
-#define TRANSPARENT_PIXEL       0xE3u
 
 static void uart_puts(const char *s)
 {
