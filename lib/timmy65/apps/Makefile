@@ -28,4 +28,5 @@ clean:
 	make -C dualcore_maze clean
 	make -C tank clean
 	make -C rocks clean
+	make -C tiletest clean
 	rm -f *.o
