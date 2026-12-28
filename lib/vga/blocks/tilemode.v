@@ -12,12 +12,13 @@ Specs:
     - upto 64 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
         - sprite OAM bytes (4 bytes per sprite):
             byte 0: [7] = enable, [6:0] = art index (0..127)
-            byte 1: [7:0] = X position (0..255, right-edge clamped at 255)
-            byte 2: [7:0] = Y position (0..223, bottom-edge clipped at 223)
+            byte 1: [7:0] = X position (-256..255)
+            byte 2: [7:0] = Y position (-256..255)
             byte 3: [0]   = size: 0 = 8x8, 1 = 16x16
                     [1]   = X flip
                     [2]   = Y flip
-                    [4:3] = reserved (future left/top clipping)
+                    [3]   = "X8", 9'th bit of X position (signed)
+                    [4]   = "Y8", 9'th bit of Y position (signed)
                     [5]   = layer select: 0 = sprite layer 1 (behind FG), 1 = sprite layer 2 (in front of FG)
                     [7:6] = unused
     - 20 KB of VRAM (0x0000..0x4FFF):

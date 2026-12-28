@@ -15,12 +15,13 @@ Specs:
     - upto 64 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
         - sprite OAM bytes (4 bytes per sprite):
             byte 0: [7] = enable, [6:0] = art index (0..127)
-            byte 1: [7:0] = X position (0..255, right-edge clamped at 255)
-            byte 2: [7:0] = Y position (0..223, bottom-edge clipped at 223)
+            byte 1: [7:0] = X position (-256..255)
+            byte 2: [7:0] = Y position (-256..255)
             byte 3: [0]   = size: 0 = 8x8, 1 = 16x16
                     [1]   = X flip
                     [2]   = Y flip
-                    [4:3] = reserved (future left/top clipping)
+                    [3]   = "X8", 9'th bit of X position (signed)
+                    [4]   = "Y8", 9'th bit of Y position (signed)
                     [5]   = layer select: 0 = sprite layer 1 (behind FG), 1 = sprite layer 2 (in front of FG)
                     [7:6] = unused
     - 20 KB of VRAM (0x0000..0x4FFF):
@@ -52,6 +53,9 @@ Specs:
             - 16x16 sprites occupy 256 contiguous bytes (16 rows x 16 bytes, row-major)
             - Note: 16x16 indices 125..127 are not currently wrap-masked and will overrun 0x4FFF
 */
+
+// Transparent pixel color
+#define TRANSPARENT_PIXEL       0xE3
 
 // VRAM addresses for the tilemode engine
 // only accessible via the TILE_* registers
@@ -85,21 +89,26 @@ Specs:
  *   [0]   size (0 = 8x8, 1 = 16x16)
  *   [1]   X flip
  *   [2]   Y flip
- *   [4:3] reserved
+ *   [3]   X8 (9th bit of X position)
+ *   [4]   Y8 (9th bit of Y position)
  *   [5]   layer (0 = sprite layer 1, 1 = sprite layer 2)
  */
 #define OAM3_SIZE_8X8           0x00u
 #define OAM3_SIZE_16X16         0x01u
 #define OAM3_FLIP_X             0x02u
 #define OAM3_FLIP_Y             0x04u
+#define OAM3_X8                 0x08u
+#define OAM3_Y8                 0x10u
 #define OAM3_LAYER1             0x00u
 #define OAM3_LAYER2             0x20u
 
-#define OAM3_PACK(size16, fx, fy, layer2) \
+#define OAM3_PACK(size16, fx, fy, x8, y8, layer2) \
     ((uint8_t)( \
         (((size16) ? 1u : 0u) << 0) | \
         (((fx)     ? 1u : 0u) << 1) | \
         (((fy)     ? 1u : 0u) << 2) | \
+        (((x8)     ? 1u : 0u) << 3) | \
+        (((y8)     ? 1u : 0u) << 4) | \
         (((layer2) ? 1u : 0u) << 5) ))
 
 /* OAM slot base address helper (64 slots: 0..63, stride 4) */
