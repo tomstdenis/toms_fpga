@@ -409,7 +409,6 @@ module tilemode #(
     reg        [4:0] rnd_spr_x_skip;
     reg        [4:0] rnd_spr_draw_max;
 
-    // Update your SPR combinational block
     always @(*) begin
         bit_spr_enable = rnd_spr_oam0[7];
         bit_spr_index  = rnd_spr_oam0[6:0];
