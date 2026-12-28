@@ -316,8 +316,15 @@ module cpu_65c02
     reg [15:0] tci_mul_tmp;
 
     // main core
+    reg int_is_irq; // 0==nmi, 1==irq
+    reg nmi_prev;
+    reg nmi_pending;
     always @(posedge clk) begin
         phase <= ~phase;
+        nmi_prev <= nmi_n;
+        if (nmi_prev & ~nmi_n) begin
+            nmi_pending <= 1'b1;
+        end
 
         // latch the opcode in cycle 0.0
         if (~phase && bus_cycle == 0) begin
@@ -331,12 +338,14 @@ module cpu_65c02
             bus_oe    <= 1'b0;
             rmw_cycle <= 0;
             irq_cycle <= 0;
-            if (irq_cycle > 0 || (bus_cycle == 0 && (~irq_n & ~cpu_SR[FLAGS_I]))) begin
+            if (irq_cycle > 0 || (bus_cycle == 0 && (nmi_pending | (~irq_n & ~cpu_SR[FLAGS_I])))) begin
                 // we're in the middle of fetching an IRQ vector
                 irq_cycle <= irq_cycle + 1'b1;
                 case (irq_cycle)
                 0: begin // PC to push on stack
-                    opcode_addr     <= cpu_PC; // - 1'b1;
+                    opcode_addr     <= cpu_PC;
+                    int_is_irq      <= ~nmi_pending;  // nmi being high means we got here on ~irq_n
+                    nmi_pending     <= 1'b0;
                 end
                 1: begin // put hi PC on stack
                     bus_din         <= opcode_addr[15:8];
@@ -359,7 +368,7 @@ module cpu_65c02
                     cpu_SR[FLAGS_D] <= 1'b0; // IRQ should clear D flag
                 end
                 4: begin // fetch lo byte of vector
-                    bus_addr        <= IRQ_VECTOR;
+                    bus_addr        <= int_is_irq ? IRQ_VECTOR : NMI_VECTOR;
                     bus_oe          <= 1'b1;
                 end
                 5: begin // latch lo byte, fetch hi
@@ -750,9 +759,9 @@ module cpu_65c02
 //                    8'hF1: begin rhs_indy();   retire_sbc(); end // SBC ($oper),Y
 
                 // **** FLAGS SET ****
-                    8'h38: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_C] <= 1; fetch_next(); end; end
-                    8'hF8: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_D] <= 1; fetch_next(); end; end
-                    8'h78: begin if (bus_cycle == 1) begin cpu_SR[FLAGS_I] <= 1; fetch_next(); end; end
+                    8'h38: begin cpu_SR[FLAGS_C] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
+                    8'hF8: begin cpu_SR[FLAGS_D] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
+                    8'h78: begin cpu_SR[FLAGS_I] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
 
                 // **** STORES ****
 //                    8'h92: begin addr_zp_ind(); retire_store(0, cpu_A); end // STA ($zp)
@@ -824,6 +833,9 @@ module cpu_65c02
             bus_din         <= 8'h00;
             phase           <= 1'b1;
             irq_cycle       <= 0;
+            int_is_irq      <= 1'b0;
+            nmi_pending     <= 1'b0;
+            nmi_prev        <= 1'b1;
             rmw_cycle       <= 0;
             bbr_tmp         <= 8'h00;
             addr_type       <= 0;

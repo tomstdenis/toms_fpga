@@ -1,6 +1,6 @@
 /*
  * Timmy65 Atari 2600-style Asteroids
- * Target: 65C02 (cc65) + Timmy65 Tilemode Engine
+ * Target: 65C02 (cc65) + Timmy65 Tilemode Engine (with X8/Y8 top/left clipping)
  *
  * Controls (NES Controller on NES_BANK):
  *   LEFT / RIGHT   : Rotate ship (16 directions)
@@ -19,10 +19,14 @@
  * ============================================================================ */
 #define NES_BANK        3u
 
-/* Playfield bounds (pixels, leaving row 0 y=0..7 for HUD) */
+/* OAM Byte 3 signed top/left clipping bits */
+#define OAM3_X8_BIT     0x08u
+#define OAM3_Y8_BIT     0x10u
+
+/* Playfield bounds (full 256x224; HUD floats on FG above Layer 1 sprites) */
 #define SCREEN_W        256
 #define SCREEN_H        224
-#define PLAY_Y_MIN      8
+#define PLAY_Y_MIN      0
 #define PLAY_Y_MAX      224
 #define PLAY_H          (PLAY_Y_MAX - PLAY_Y_MIN)
 
@@ -480,7 +484,7 @@ static void load_spr8(uint8_t slot, const uint8_t *p0, const uint8_t *p1,
         b0 = p0[y];
         b1 = p1[y];
         for (x = 0; x < 8u; ++x) {
-            uint8_t c = (uint8_t)(((b0 & 0x80u) ? 1u : 0u) |
+            uint8_t c = (uint8_t)(((b0 & 0x8000u >> 8) ? 1u : 0u) |
                                   ((b1 & 0x80u) ? 2u : 0u));
             TILE_DATA = pal[c];
             b0 <<= 1;
@@ -560,7 +564,7 @@ static void load_all_art(void) {
         load_ship_rotated((uint8_t)(SPR_SHIP_BASE + (i << 2)),     i, 0u, pal_ship);
         load_ship_rotated((uint8_t)(SPR_SHIP_THR_BASE + (i << 2)), i, 1u, pal_ship);
     }
-    
+
     /* 2. Large asteroids (4 colorful Atari variants) */
     load_spr16(SPR_ROCK_L_BASE + 0u,  rock_l_p0[0], rock_l_p1[0], (const uint16_t *)0, pal_rock0);
     load_spr16(SPR_ROCK_L_BASE + 4u,  rock_l_p0[1], rock_l_p1[1], (const uint16_t *)0, pal_rock1);
@@ -780,23 +784,34 @@ static void init_starfield_bg(void) {
 }
 
 /* ============================================================================
- * OAM Shadow Buffer Helpers
+ * OAM Shadow Buffer Helpers (with X8/Y8 signed top/left clipping)
  * ============================================================================ */
 static void oam_begin(void) {
     oam_idx = 0u;
 }
 
-static void oam_push(uint8_t art, uint8_t x, uint8_t y, uint8_t size16,
+static void oam_push(uint8_t art, int16_t x, int16_t y, uint8_t size16,
                      uint8_t fx, uint8_t fy) {
-    uint8_t off;
+    int16_t dim;
+    uint8_t off, oam3;
+
     if (oam_idx >= 64u) {
         return;
     }
+    dim = size16 ? 16 : 8;
+    if (x <= -dim || x >= SCREEN_W || y <= -dim || y >= SCREEN_H) {
+        return;
+    }
+
+    oam3 = OAM3_PACK(size16, fx, fy, 0u); /* Layer 1 (behind FG HUD/Pause) */
+    if (x < 0) oam3 |= OAM3_X8_BIT;
+    if (y < 0) oam3 |= OAM3_Y8_BIT;
+
     off = (uint8_t)(oam_idx << 2);
     oam_buf[off + 0u] = OAM0_PACK(1u, art);
-    oam_buf[off + 1u] = x;
-    oam_buf[off + 2u] = y;
-    oam_buf[off + 3u] = OAM3_PACK(size16, fx, fy, 0u); /* Layer 1 (behind FG HUD/Pause) */
+    oam_buf[off + 1u] = (uint8_t)(x & 0xFF);
+    oam_buf[off + 2u] = (uint8_t)(y & 0xFF);
+    oam_buf[off + 3u] = oam3;
     ++oam_idx;
 }
 
@@ -907,7 +922,7 @@ static void start_wave(uint8_t w) {
 
 static void reset_player(void) {
     plr_x         = 128 << FP_SHIFT;
-    plr_y         = 116 << FP_SHIFT;
+    plr_y         = 112 << FP_SHIFT;
     plr_vx        = 0;
     plr_vy        = 0;
     plr_ang       = 0u;
@@ -1075,7 +1090,7 @@ static void update_ufo(void) {
         } else {
             uint8_t from_left = rng8() & 1u;
             ufo_active     = 1u;
-            ufo_x          = from_left ? (4 << FP_SHIFT) : (250 << FP_SHIFT);
+            ufo_x          = from_left ? (-8 << FP_SHIFT) : (264 << FP_SHIFT);
             ufo_y          = (int16_t)((32u + (rng8() % 160u)) << FP_SHIFT);
             ufo_vx         = from_left ? 18 : -18;
             ufo_vy         = 0;
@@ -1088,8 +1103,8 @@ static void update_ufo(void) {
     ufo_x += ufo_vx;
     ufo_y += ufo_vy;
 
-    /* Leave screen horizontally */
-    if (ufo_x < 0 || ufo_x >= (256 << FP_SHIFT)) {
+    /* Leave screen smoothly past left/right clip bounds */
+    if (ufo_x < (-10 << FP_SHIFT) || ufo_x > (266 << FP_SHIFT)) {
         ufo_active      = 0u;
         ufo_spawn_timer = (uint16_t)(420u + (rng8() & 0x7Fu));
         return;
@@ -1260,15 +1275,8 @@ static void update_world(void) {
 }
 
 /* ============================================================================
- * Sprite Rendering (into Shadow OAM)
+ * Sprite Rendering (into Shadow OAM, using HW X8/Y8 top/left clipping)
  * ============================================================================ */
-static uint8_t clamp_spr_y(int16_t cy, uint8_t half) {
-    int16_t sy = cy - (int16_t)half;
-    if (sy < PLAY_Y_MIN) sy = PLAY_Y_MIN;
-    if (sy > 223) sy = 223;
-    return (uint8_t)sy;
-}
-
 static void render_sprites(void) {
     uint8_t i;
 
@@ -1281,26 +1289,28 @@ static void render_sprites(void) {
             uint8_t art  = (uint8_t)((plr_thrusting && (frame_cnt & 2u))
                                      ? (SPR_SHIP_THR_BASE + (base << 2))
                                      : (SPR_SHIP_BASE + (base << 2)));
-            uint8_t sx = (uint8_t)(((plr_x >> FP_SHIFT) - 8) & 0xFF);
-            uint8_t sy = clamp_spr_y(plr_y >> FP_SHIFT, 8u);
-            oam_push(art, sx, sy, 1u, ship_ang_fx[plr_ang], ship_ang_fy[plr_ang]);
+            oam_push(art,
+                     (plr_x >> FP_SHIFT) - 8,
+                     (plr_y >> FP_SHIFT) - 8,
+                     1u, ship_ang_fx[plr_ang], ship_ang_fy[plr_ang]);
         }
     }
 
     /* UFO */
     if (ufo_active) {
         uint8_t art = (frame_cnt & 8u) ? SPR_UFO_1 : SPR_UFO_0;
-        uint8_t sx  = (uint8_t)(((ufo_x >> FP_SHIFT) - 8) & 0xFF);
-        uint8_t sy  = clamp_spr_y(ufo_y >> FP_SHIFT, 8u);
-        oam_push(art, sx, sy, 1u, 0u, 0u);
+        oam_push(art,
+                 (ufo_x >> FP_SHIFT) - 8,
+                 (ufo_y >> FP_SHIFT) - 8,
+                 1u, 0u, 0u);
     }
 
     /* Player shots */
     for (i = 0; i < MAX_SHOTS; ++i) {
         if (!shots[i].active) continue;
         oam_push(SPR_SHOT_PLR,
-                 (uint8_t)(((shots[i].x >> FP_SHIFT) - 4) & 0xFF),
-                 clamp_spr_y(shots[i].y >> FP_SHIFT, 4u),
+                 (shots[i].x >> FP_SHIFT) - 4,
+                 (shots[i].y >> FP_SHIFT) - 4,
                  0u, 0u, 0u);
     }
 
@@ -1308,8 +1318,8 @@ static void render_sprites(void) {
     for (i = 0; i < MAX_UFO_SHOTS; ++i) {
         if (!ufo_shots[i].active) continue;
         oam_push(SPR_SHOT_UFO,
-                 (uint8_t)(((ufo_shots[i].x >> FP_SHIFT) - 4) & 0xFF),
-                 clamp_spr_y(ufo_shots[i].y >> FP_SHIFT, 4u),
+                 (ufo_shots[i].x >> FP_SHIFT) - 4,
+                 (ufo_shots[i].y >> FP_SHIFT) - 4,
                  0u, 0u, 0u);
     }
 
@@ -1320,38 +1330,39 @@ static void render_sprites(void) {
             uint8_t art = (sparks[i].timer > 12u) ? SPR_EXP_0 :
                           ((sparks[i].timer > 6u) ? SPR_EXP_1 : SPR_EXP_2);
             oam_push(art,
-                     (uint8_t)(((sparks[i].x >> FP_SHIFT) - 8) & 0xFF),
-                     clamp_spr_y(sparks[i].y >> FP_SHIFT, 8u),
+                     (sparks[i].x >> FP_SHIFT) - 8,
+                     (sparks[i].y >> FP_SHIFT) - 8,
                      1u, 0u, 0u);
         } else {
             oam_push(SPR_SPARK,
-                     (uint8_t)(((sparks[i].x >> FP_SHIFT) - 4) & 0xFF),
-                     clamp_spr_y(sparks[i].y >> FP_SHIFT, 4u),
+                     (sparks[i].x >> FP_SHIFT) - 4,
+                     (sparks[i].y >> FP_SHIFT) - 4,
                      0u, 0u, 0u);
         }
     }
 
     /* Asteroids */
     for (i = 0; i < MAX_ROCKS; ++i) {
-        uint8_t v, art, sz16, half;
+        uint8_t v, art, sz16;
+        int16_t half;
         if (!rocks[i].active) continue;
         v = rocks[i].variant;
         if (rocks[i].size == 3u) {
             art  = (uint8_t)(SPR_ROCK_L_BASE + ((v & 3u) << 2));
             sz16 = 1u;
-            half = 8u;
+            half = 8;
         } else if (rocks[i].size == 2u) {
             art  = (uint8_t)(SPR_ROCK_M_BASE + ((v % 3u) << 2));
             sz16 = 1u;
-            half = 8u;
+            half = 8;
         } else {
             art  = (uint8_t)(SPR_ROCK_S_BASE + (v % 3u));
             sz16 = 0u;
-            half = 4u;
+            half = 4;
         }
         oam_push(art,
-                 (uint8_t)(((rocks[i].x >> FP_SHIFT) - (int16_t)half) & 0xFF),
-                 clamp_spr_y(rocks[i].y >> FP_SHIFT, half),
+                 (rocks[i].x >> FP_SHIFT) - half,
+                 (rocks[i].y >> FP_SHIFT) - half,
                  sz16, (uint8_t)((v >> 2) & 1u), (uint8_t)((v >> 3) & 1u));
     }
 }

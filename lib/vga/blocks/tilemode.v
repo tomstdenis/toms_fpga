@@ -397,7 +397,19 @@ module tilemode #(
     reg        bit_spr_y8;
     reg        bit_spr_layer;
 
-    // drive bits
+    reg signed [9:0] spr_y_top;
+    reg signed [9:0] spr_y_bottom;
+    reg signed [9:0] target_y_s;
+    reg signed [9:0] spr_row_s;
+    reg signed [9:0] spr_x_left;
+    reg signed [9:0] spr_x_right;
+    reg        [4:0] spr_x_skip;      // how many source columns to skip on the left (0..15)
+    reg        [4:0] spr_x_draw_max;  // how many visible columns to draw (0..16)
+    reg signed [9:0] rnd_spr_x_cur;
+    reg        [4:0] rnd_spr_x_skip;
+    reg        [4:0] rnd_spr_draw_max;
+
+    // Update your SPR combinational block
     always @(*) begin
         bit_spr_enable = rnd_spr_oam0[7];
         bit_spr_index  = rnd_spr_oam0[6:0];
@@ -408,6 +420,28 @@ module tilemode #(
         bit_spr_x8     = rnd_spr_oam3[3];
         bit_spr_y8     = rnd_spr_oam3[4];
         bit_spr_layer  = rnd_spr_oam3[5];
+
+        spr_y_top      = $signed({{2{bit_spr_y8}}, rnd_spr_oam2});
+        spr_y_bottom   = spr_y_top + $signed({5'b0, bit_spr_dim});
+        target_y_s     = $signed({2'b00, rnd_target_y});
+        spr_row_s      = target_y_s - spr_y_top;
+
+        spr_x_left     = $signed({{2{bit_spr_x8}}, rnd_spr_oam1});
+        spr_x_right    = spr_x_left + $signed({5'b0, bit_spr_dim});
+
+        if ((spr_x_right <= 10'sd0) || (spr_x_left >= 10'sd256)) begin
+            rnd_spr_x_skip   = 5'd0;
+            rnd_spr_draw_max = 5'd0;
+        end else begin
+            rnd_spr_x_skip   = (spr_x_left < 10'sd0) ? (-spr_x_left[4:0]) : 5'd0;
+            if (spr_x_right > 10'sd256) begin
+                rnd_spr_draw_max = 10'sd256 - spr_x_left;
+            end else if (spr_x_left < 10'sd0) begin
+                rnd_spr_draw_max = spr_x_right[4:0]; // bit_spr_dim - rnd_spr_x_skip
+            end else begin
+                rnd_spr_draw_max = bit_spr_dim;
+            end
+        end
     end
 
     // CUR FSM regs
@@ -612,6 +646,7 @@ module tilemode #(
     end
     endtask
 
+    // Complete rnd_spr_fsm task
     task rnd_spr_fsm;
     input active;
     localparam
@@ -619,106 +654,113 @@ module tilemode #(
         FSM_DRAW_SPRITE = 1,
         FSM_NEXT_SPRITE = 2,
         FSM_RETIRE      = 3;
+    reg [15:0] spr_row_base;
     begin
         if (active) begin
             rnd_spr_cnt <= rnd_spr_cnt + 1'b1;
             case (rnd_spr_fsm_state)
-            FSM_INIT: begin // fetch next OAM
+            FSM_INIT: begin
                 case (rnd_spr_cnt)
-                0: begin // address first byte of OAM
+                0: begin
                     if ((rnd_in_layer2 & ~bit_bg_layer_spr2_enable) ||
                         (~rnd_in_layer2 & ~bit_bg_layer_spr1_enable)) begin
-                        // SPRITE layer disabled
                         rnd_spr_fsm_state <= FSM_RETIRE;
                     end
                     rnd_spr_addr <= VRAM_ADDR_SPR_OAM + {rnd_spr_cur_sprite, 2'b00};
                 end
-                1: begin // address second OAM byte
+                1: begin
                     rnd_spr_addr <= rnd_spr_addr + 1'b1;
                 end
-                2: begin // latch oam0 address third byte
+                2: begin
                     rnd_spr_oam0 <= rnd_data_out;
                     rnd_spr_addr <= rnd_spr_addr + 1'b1;
-                    // if disabled jump to next sprite
                     if (~rnd_data_out[7]) begin
-                        rnd_spr_cnt <= 0;
+                        rnd_spr_cnt       <= 0;
                         rnd_spr_fsm_state <= FSM_NEXT_SPRITE;
                     end
                 end
-                3: begin // latch oam1 address fourth byte
+                3: begin
                     rnd_spr_oam1 <= rnd_data_out;
                     rnd_spr_addr <= rnd_spr_addr + 1'b1;
                 end
-                4: begin // latch oam2
+                4: begin
                     rnd_spr_oam2 <= rnd_data_out;
                 end
-                5: begin // latch oam3
+                5: begin
                     rnd_spr_oam3      <= rnd_data_out;
                     rnd_spr_fsm_state <= FSM_DRAW_SPRITE;
                     rnd_spr_cnt       <= 0;
                 end
                 endcase
             end
+
             FSM_DRAW_SPRITE: begin
-                // TODO: for now we're dropping the X[8]/Y[8] functionality...
                 case (rnd_spr_cnt)
-                0: begin // sort out does rnd_target_y intersect the sprite bounding box
-                    // drop sprites not for this layer
+                0: begin
                     if (rnd_in_layer2 != bit_spr_layer) begin
                         rnd_spr_fsm_state <= FSM_NEXT_SPRITE;
+                    end else if ((target_y_s >= spr_y_top) &&
+                               (target_y_s < spr_y_bottom) &&
+                               (rnd_spr_draw_max != 5'd0)) begin
+                        rnd_spr_start_line <= bit_spr_flip_y ?
+                            (bit_spr_dim - spr_row_s[4:0] - 5'd1) :
+                            spr_row_s[4:0];
+                        rnd_spr_x_cur    <= (spr_x_left < 10'sd0) ? 10'sd0 : spr_x_left;
+                        rnd_spr_draw_cnt <= 5'd0;
+                    end else begin
+                        rnd_spr_fsm_state <= FSM_NEXT_SPRITE;
+                    end
+                end
+                1: begin
+                    spr_row_base = VRAM_ADDR_SPR_ART +
+                        {bit_spr_index, 6'b000000} +
+                        (bit_spr_size ? {rnd_spr_start_line, 4'b0000}
+                                      : {rnd_spr_start_line, 3'b000});
+                    rnd_spr_addr <= spr_row_base +
+                        (bit_spr_flip_x ? (bit_spr_dim - 5'd1 - rnd_spr_x_skip)
+                                        : rnd_spr_x_skip);
+                end
+                2: begin
+                    // Wait 1 cycle for registered VRAM read; advance art addr for pixel 1
+                    rnd_spr_addr <= bit_spr_flip_x ? (rnd_spr_addr - 16'd1)
+                                                   : (rnd_spr_addr + 16'd1);
+                end
+                3: begin
+                    // Advance art addr for subsequent pixel
+                    rnd_spr_addr <= bit_spr_flip_x ? (rnd_spr_addr - 16'd1)
+                                                   : (rnd_spr_addr + 16'd1);
+
+                    // Write visible scanout pixel (clamped to 0..255)
+                    if ((rnd_spr_x_cur >= 10'sd0) && (rnd_spr_x_cur < 10'sd256)) begin
+                        rnd_scan_addr    <= rnd_spr_x_cur[7:0];
+                        rnd_scan_data_in <= rnd_data_out;
+                        rnd_scan_wr_en   <= (rnd_data_out == TRANSPARENT_PIXEL) ? 1'b0 : 1'b1;
                     end
 
-                    if (rnd_target_y >= rnd_spr_oam2 && rnd_target_y < ({1'b0, rnd_spr_oam2} + bit_spr_dim)) begin
-                        // inside the bounding box
-                        rnd_spr_start_line <= bit_spr_flip_y ? 
-                            (bit_spr_dim - (rnd_target_y - rnd_spr_oam2) - 1) :     // Y flipped
-                            (rnd_target_y - rnd_spr_oam2);
-                    end else begin
-                        // outside bounding box
-                        rnd_spr_fsm_state <= FSM_NEXT_SPRITE;
-                    end
-                    rnd_scan_addr <= rnd_spr_oam1 - 1'b1; // start write address                  
-                end
-                1: begin // at this point we have the start_line let's figure out the sprite pixel address
-                    rnd_spr_addr <= VRAM_ADDR_SPR_ART +
-                        {bit_spr_index, 6'b000000} + 
-                        (bit_spr_size ? {rnd_spr_start_line, 4'b0000} : {rnd_spr_start_line, 3'b000}) +
-                        (bit_spr_flip_x ? (bit_spr_dim - 1'b1) : 0);
-                    rnd_spr_draw_cnt <= 0;
-                end
-                2: begin // waiting on first pixel data 
-                    rnd_spr_addr <= bit_spr_flip_x ? (rnd_spr_addr - 1'b1) : (rnd_spr_addr + 1'b1);
-                end
-                3: begin // write data out
-                    rnd_spr_draw_cnt <= rnd_spr_draw_cnt + 1'b1;
-                    rnd_spr_addr     <= bit_spr_flip_x ? (rnd_spr_addr - 1'b1) : (rnd_spr_addr + 1'b1);
-                    rnd_scan_addr    <= rnd_scan_addr + 1'b1;
-                    rnd_scan_data_in <= rnd_data_out;
-                    // mask transparent pixels and only draw pixels for this layer
-                    rnd_scan_wr_en   <= (rnd_data_out == TRANSPARENT_PIXEL) ? 1'b0 : 1'b1;
-                    if (rnd_scan_addr == 8'hFE || rnd_spr_draw_cnt == (bit_spr_dim - 1'b1)) begin
-                        // last pixel
+                    rnd_spr_x_cur    <= rnd_spr_x_cur + 10'sd1;
+                    rnd_spr_draw_cnt <= rnd_spr_draw_cnt + 5'd1;
+
+                    if ((rnd_spr_draw_cnt == (rnd_spr_draw_max - 5'd1)) ||
+                        (rnd_spr_x_cur == 10'sd255)) begin
                         rnd_spr_fsm_state <= FSM_NEXT_SPRITE;
                     end else begin
-                        // stay in this state
-                        rnd_spr_cnt       <= rnd_spr_cnt;
+                        rnd_spr_cnt <= rnd_spr_cnt;
                     end
                 end
                 endcase
             end
-            FSM_NEXT_SPRITE: begin // move to the next sprite
+
+            FSM_NEXT_SPRITE: begin
                 rnd_spr_cur_sprite <= rnd_spr_cur_sprite + 1'b1;
                 if (rnd_spr_cur_sprite == (MAX_SPRITES - 1)) begin
-                    // we're done
                     rnd_spr_fsm_state <= FSM_RETIRE;
                 end else begin
                     rnd_spr_fsm_state <= FSM_INIT;
                     rnd_spr_cnt       <= 0;
-                end                    
+                end
             end
+
             FSM_RETIRE: begin
-                // jump to next render FSM if we're in sprite layer 1 OR
-                // we're in sprite layer2 and received the line strobe
                 if (~rnd_in_layer2 | (rnd_in_layer2 & scan_line_strobe)) begin
                     rnd_active_fsm     <= {rnd_active_fsm[0], rnd_active_fsm[1]};
                     rnd_spr_addr       <= 16'h0000;
@@ -729,11 +771,14 @@ module tilemode #(
                     rnd_spr_oam1       <= 8'h00;
                     rnd_spr_oam2       <= 8'h00;
                     rnd_spr_oam3       <= 8'h00;
+                    rnd_spr_x_cur      <= 10'sd0;
+                    rnd_spr_draw_cnt   <= 5'd0;
                     rnd_in_layer2      <= ~rnd_in_layer2;
                 end
             end
             endcase
         end
+
         if (~rst_n) begin
             rnd_spr_addr       <= 16'h0000;
             rnd_spr_cur_sprite <= 0;
@@ -743,6 +788,8 @@ module tilemode #(
             rnd_spr_oam1       <= 8'h00;
             rnd_spr_oam2       <= 8'h00;
             rnd_spr_oam3       <= 8'h00;
+            rnd_spr_x_cur      <= 10'sd0;
+            rnd_spr_draw_cnt   <= 5'd0;
         end
     end
     endtask

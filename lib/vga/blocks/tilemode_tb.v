@@ -106,12 +106,13 @@ module tilemode_tb;
         sprite_set_oam(     1,     1,     0,   108, 100,    0,  1,  0);
         sprite_set_oam(     1,     2,     0,   116, 100,    0,  0,  1);
         sprite_set_oam(     1,     3,     0,   124, 100,    0,  1,  1);
-        sprite_set_oam(     1,     4,     0,   508, 100,    0,  0,  0);
+        sprite_set_oam(     1,     4,     0,   252, 100,    0,  0,  0);
+        sprite_set_oam(     1,     5,     0,   -4,   -4,    0,  0,  0);
 
-        sprite_set_oam(     1,     5,     1,   100, 120,    1,  0,  0);
-        sprite_set_oam(     1,     6,     1,   116, 120,    1,  1,  0);
-        sprite_set_oam(     1,     7,     1,   132, 120,    1,  0,  1);
-        sprite_set_oam(     1,     8,     1,   148, 120,    1,  1,  1);
+        sprite_set_oam(     1,     6,     1,   100, 120,    1,  0,  0);
+        sprite_set_oam(     1,     7,     1,   116, -7,    1,  1,  0);
+        sprite_set_oam(     1,     8,     1,   -8,  120,    1,  0,  1);
+        sprite_set_oam(     1,     9,     1,   252, 120,    1,  1,  1);
 `endif
 
         //              entry, size
@@ -301,8 +302,8 @@ module tilemode_tb;
     input enable;
     input [5:0] entry;
     input [6:0] index;
-    input [7:0] X;
-    input [7:0] Y;
+    input [8:0] X;
+    input [8:0] Y;
     input size;
     input X_flip;
     input Y_flip;
@@ -312,7 +313,7 @@ module tilemode_tb;
         vram_poke(addr + 0, {enable, index});
         vram_poke(addr + 1, X);
         vram_poke(addr + 2, Y);
-        vram_poke(addr + 3, {5'b0, Y_flip, X_flip, size});
+        vram_poke(addr + 3, {3'b000, Y[8], X[8], Y_flip, X_flip, size});
     end
     endtask
 
