@@ -803,7 +803,7 @@ static void oam_push(uint8_t art, int16_t x, int16_t y, uint8_t size16,
         return;
     }
 
-    oam3 = OAM3_PACK(size16, fx, fy, 0u); /* Layer 1 (behind FG HUD/Pause) */
+    oam3 = OAM3_PACK(size16, fx, fy, 0, 0, 0u); /* Layer 1 (behind FG HUD/Pause) */
     if (x < 0) oam3 |= OAM3_X8_BIT;
     if (y < 0) oam3 |= OAM3_Y8_BIT;
 

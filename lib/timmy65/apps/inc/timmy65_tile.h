@@ -41,11 +41,11 @@ Specs:
                              [7:5] = unused
         - 0x2901         - BG fine scroll: [2:0] = X scroll (0..7), [5:3] = Y scroll (0..7), [7:6] = unused
         - 0x2902         - BG default color (drawn for transparent BG pixels or when BG is disabled)
-        - 0x2903         - BG coarse tile offset X: [4:0] (0..32)
+        - 0x2903         - BG coarse tile offset X: [5:0] (0..32)
         - 0x2904         - BG coarse tile offset Y: [4:0] (0..28)
         - 0x2905         - FG fine scroll: [2:0] = X scroll (0..7), [5:3] = Y scroll (0..7), [7:6] = unused
         - 0x2906         - FG default color (fetched by FSM, unused on write since FG transparent pixels are skipped)
-        - 0x2907         - FG coarse tile offset X: [4:0] (0..32)
+        - 0x2907         - FG coarse tile offset X: [5:0] (0..32)
         - 0x2908         - FG coarse tile offset Y: [4:0] (0..28)
         - 0x2909         - Full Frame Saturated add 332 vector (8'h00 == NOP)
         - 0x290A         - Full Frame Saturated sub 332 vector (8'h00 == NOP)

@@ -1,20 +1,24 @@
 /*
  * Timmy65 Tilemode Interactive Test & Demo
- * Target: 65C02 (cc65) + Timmy65 Tilemode Engine (with X8/Y8 clipping & SAT add/sub)
+ * Target: 65C02 (cc65) + Timmy65 Tilemode Engine (X8/Y8 clipping, SAT add/sub, Display ON/OFF)
  *
  * Controls (NES Controller on NES_BANK):
- *   SELECT         : Cycle target (BG -> SPR1 -> FG -> SPR2 -> SAT)
+ *   SELECT         : Cycle target (BG -> SPR1 -> FG -> SPR2 -> SAT -> DISP)
  *   D-PAD          : BG/FG/SPR = Scroll or move (supports negative X/Y)
  *                    SAT       = LEFT/RIGHT step sat_add, UP/DOWN step sat_sub
  *   START          : BG/FG/SPR = Toggle active layer ON/OFF
  *                    SAT       = Toggle order (ADD->SUB vs SUB->ADD)
+ *                    DISP      = Toggle display ON/OFF (VIDEO_CTRL[1])
  *   A              : BG/FG/SPR = Cycle X/Y flip (NONE -> X -> Y -> XY)
  *                    SAT       = Next sat_add preset
+ *                    DISP      = Toggle display ON/OFF
  *   B              : SPR1/SPR2 = Toggle 8x8 / 16x16
  *                    BG        = Cycle BG_DEF_COLOR
  *                    FG        = Toggle FG tile density
  *                    SAT       = Next sat_sub preset
+ *                    DISP      = Toggle display ON/OFF
  *   SELECT + START : Quit to text mode (or 'q' / 'Q' over UART)
+ *   UART 'd' / 'D' : Toggle display ON/OFF at any time
  */
 
 #include <stdint.h>
@@ -59,7 +63,8 @@
 #define TGT_FG              2u
 #define TGT_SPR2            3u
 #define TGT_SAT             4u
-#define TGT_COUNT           5u
+#define TGT_DISP            5u
+#define TGT_COUNT           6u
 
 #define SAT_PRESET_COUNT    12u
 
@@ -68,6 +73,7 @@
  * ============================================================================ */
 static uint8_t target;
 static uint8_t layer_ctrl;
+static uint8_t display_off;
 
 /* BG state */
 static uint16_t bg_sx, bg_sy;     /* 0..263, 0..231 */
@@ -162,31 +168,35 @@ static void wait_vsync(void) {
     INT_PENDING = INT_VGA_VSYNC_MASK;
 }
 
+static void delay_frame_approx(void) {
+    volatile uint16_t d;
+    for (d = 0; d < 8000u; ++d) {
+    }
+}
+
+static void apply_video_ctrl(void) {
+    VIDEO_CTRL = (uint8_t)(VIDEO_CTRL_TILEMODE_MASK |
+                           (display_off ? VIDEO_CTRL_DISPLAYOFF_MASK : 0u));
+}
+
 static uint8_t btn_edge(uint16_t mask) {
     return ((pad1_state & mask) && !(pad1_prev & mask)) ? 1u : 0u;
 }
 
-static uint8_t check_quit(void) {
-    if ((pad1_state & (NES_BTN_SELECT | NES_BTN_START)) ==
-        (NES_BTN_SELECT | NES_BTN_START)) {
-        return 1u;
-    }
-    if (UART_STATUS & UART_STATUS_RX_READY) {
-        uint8_t c = UART_DATA;
-        if (c == 'q' || c == 'Q') {
-            return 1u;
-        }
-    }
-    return 0u;
-}
-
 static void print_status(void) {
-    static const char *names[TGT_COUNT] = { "BG  ", "SPR1", "FG  ", "SPR2", "SAT " };
+    static const char *names[TGT_COUNT] = { "BG  ", "SPR1", "FG  ", "SPR2", "SAT ", "DISP" };
     static const char *flips[4] = { "NONE", "X", "Y", "XY" };
 
     uart_puts("[");
     uart_puts(names[target]);
     uart_puts("] ");
+
+    if (target == TGT_DISP) {
+        uart_puts("DISPLAY=");
+        uart_puts(display_off ? "OFF" : "ON");
+        uart_puts("\r\n");
+        return;
+    }
 
     if (target == TGT_SAT) {
         uart_puts("ORDER=");
@@ -416,8 +426,9 @@ static void sync_hw_regs(void) {
 int main(void) {
     uint8_t i;
 
-    target     = TGT_SAT;
-    layer_ctrl = (uint8_t)(LAYER_ALL_EN | LAYER_SAT_ORDER_BIT);
+    target      = TGT_DISP;
+    layer_ctrl  = (uint8_t)(LAYER_ALL_EN | LAYER_SAT_ORDER_BIT);
+    display_off = 0u;
 
     bg_sx = 0u; bg_sy = 0u; bg_flip = 0u; bg_def_idx = 0u;
     fg_sx = 0u; fg_sy = 0u; fg_flip = 0u; fg_dense   = 0u;
@@ -429,7 +440,7 @@ int main(void) {
     sat_sub_idx = 0u;
 
     controller_init(NES_BANK);
-    VIDEO_CTRL = 1u;
+    apply_video_ctrl();
 
     load_assets();
     rebuild_bg_map();
@@ -445,8 +456,8 @@ int main(void) {
     sync_hw_regs();
 
     uart_puts("\r\n=== TIMMY65 TILEMODE DEMO ===\r\n");
-    uart_puts("SELECT: Target (BG/SPR1/FG/SPR2/SAT) | START: Enable/SAT Order\r\n");
-    uart_puts("A: Flip / SAT_ADD | B: Size/Def/Dense / SAT_SUB | SEL+ST or 'q': Quit\r\n");
+    uart_puts("SELECT: Target (BG/SPR1/FG/SPR2/SAT/DISP) | START: Enable/Order/Disp\r\n");
+    uart_puts("A: Flip/SAT_ADD/Disp | B: Opt/SAT_SUB/Disp | 'd': Disp | SEL+ST/'q': Quit\r\n");
     print_status();
 
     INT_PENDING = INT_VGA_VSYNC_MASK;
@@ -454,12 +465,31 @@ int main(void) {
     while (1) {
         uint8_t dirty_status = 0u;
 
-        wait_vsync();
+        if (display_off) {
+            delay_frame_approx();
+        } else {
+            wait_vsync();
+        }
         sync_hw_regs();
 
         controller_poll_update(NES_BANK);
-        if (check_quit()) {
+        if ((pad1_state & (NES_BTN_SELECT | NES_BTN_START)) ==
+            (NES_BTN_SELECT | NES_BTN_START)) {
             break;
+        }
+
+        /* UART commands: 'q'/'Q' = quit, 'd'/'D' = toggle display */
+        if (UART_STATUS & UART_STATUS_RX_READY) {
+            uint8_t c = UART_DATA;
+            if (c == 'q' || c == 'Q') {
+                break;
+            }
+            if (c == 'd' || c == 'D') {
+                display_off ^= 1u;
+                apply_video_ctrl();
+                uart_puts("[DISP] DISPLAY=");
+                uart_puts(display_off ? "OFF\r\n" : "ON\r\n");
+            }
         }
 
         /* SELECT: cycle target */
@@ -471,13 +501,18 @@ int main(void) {
             dirty_status = 1u;
         }
 
-        /* START: toggle layer enable (bits 0..3) or sat_order (bit 4) */
+        /* START: toggle layer enable (bits 0..3), sat_order (bit 4), or display */
         if (btn_edge(NES_BTN_START)) {
-            layer_ctrl ^= (uint8_t)(1u << target);
+            if (target == TGT_DISP) {
+                display_off ^= 1u;
+                apply_video_ctrl();
+            } else {
+                layer_ctrl ^= (uint8_t)(1u << target);
+            }
             dirty_status = 1u;
         }
 
-        /* A: cycle X/Y flip, or next sat_add preset */
+        /* A: cycle X/Y flip, next sat_add preset, or toggle display */
         if (btn_edge(NES_BTN_A)) {
             if (target == TGT_BG) {
                 bg_flip = (uint8_t)((bg_flip + 1u) & 3u);
@@ -490,6 +525,9 @@ int main(void) {
                 if (sat_add_idx >= SAT_PRESET_COUNT) {
                     sat_add_idx = 0u;
                 }
+            } else if (target == TGT_DISP) {
+                display_off ^= 1u;
+                apply_video_ctrl();
             } else {
                 uint8_t s = (target == TGT_SPR1) ? 0u : 1u;
                 spr_flip[s] = (uint8_t)((spr_flip[s] + 1u) & 3u);
@@ -497,7 +535,7 @@ int main(void) {
             dirty_status = 1u;
         }
 
-        /* B: context option (size / def color / density / next sat_sub) */
+        /* B: context option (size / def color / density / next sat_sub / display) */
         if (btn_edge(NES_BTN_B)) {
             if (target == TGT_BG) {
                 bg_def_idx = (uint8_t)((bg_def_idx + 1u) % 3u);
@@ -509,6 +547,9 @@ int main(void) {
                 if (sat_sub_idx >= SAT_PRESET_COUNT) {
                     sat_sub_idx = 0u;
                 }
+            } else if (target == TGT_DISP) {
+                display_off ^= 1u;
+                apply_video_ctrl();
             } else {
                 uint8_t s = (target == TGT_SPR1) ? 0u : 1u;
                 spr_size16[s] ^= 1u;
@@ -544,7 +585,7 @@ int main(void) {
                 sat_sub_idx = (sat_sub_idx == 0u) ? (uint8_t)(SAT_PRESET_COUNT - 1u) : (uint8_t)(sat_sub_idx - 1u);
                 dirty_status = 1u;
             }
-        } else {
+        } else if (target == TGT_SPR1 || target == TGT_SPR2) {
             uint8_t s = (target == TGT_SPR1) ? 0u : 1u;
             if (pad1_state & NES_BTN_LEFT)  { if (spr_x[s] > -16) --spr_x[s]; }
             if (pad1_state & NES_BTN_RIGHT) { if (spr_x[s] < 256) ++spr_x[s]; }

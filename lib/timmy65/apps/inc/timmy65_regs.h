@@ -191,7 +191,7 @@
  * When VIDEO_CTRL[0] is 0 the SoC is in text mode and renders out of the CPU addressable
  * region VGA_MEM_BASE..VGA_MEM_END
  * 
- * When VIDEO_CTRL[1] is 1 the SoC is in tile mode, the VGA_MEM region is free for spare
+ * When VIDEO_CTRL[0] is 1 the SoC is in tile mode, the VGA_MEM region is free for spare
  * memory and access to the tile mode VRAM is through the TILE_ADDR_LO/HI and TILE_DATA
  * registers.  The TILE_ADDR_STRIDE register allows a post-increment of variable size
  * to TILE_ADDR after each read or write.  
@@ -202,6 +202,11 @@
  * allow efficient writing of a new column of tilemap data.
  * ============================================================================ */
 #define VIDEO_CTRL       MMIO_REG(VIDEO_CTRL_ADDR)
+#define VIDEO_CTRL_TILEMODE        0  // 0==text, 1==tilemode
+#define VIDEO_CTRL_DISPLAYOFF      1  // set high to turn off display
+#define VIDEO_CTRL_TILEMODE_MASK   (1u << VIDEO_CTRL_TILEMODE)
+#define VIDEO_CTRL_DISPLAYOFF_MASK (1u << VIDEO_CTRL_DISPLAYOFF)
+
 #define TILE_ADDR_LO     MMIO_REG(TILE_ADDR_LO_ADDR)
 #define TILE_ADDR_HI     MMIO_REG(TILE_ADDR_HI_ADDR)
 #define TILE_ADDR_STRIDE MMIO_REG(TILE_ADDR_STRIDE_ADDR)

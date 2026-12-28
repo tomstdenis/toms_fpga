@@ -29,4 +29,5 @@ clean:
 	make -C tank clean
 	make -C rocks clean
 	make -C tiletest clean
+	make -C walk clean
 	rm -f *.o
