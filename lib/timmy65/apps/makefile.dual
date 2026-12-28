@@ -21,6 +21,8 @@ OBJS2    ?= main2.o ../lib/crt0.o
 
 .PHONY: all woz clean
 
+default: woz
+
 ../lib/timmy65.a ../lib/crt0.o:
 	make -C ../lib
 
