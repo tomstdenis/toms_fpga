@@ -239,6 +239,22 @@ module tilemode #(
         rnd_data_out = rnd_hi_sel_r ? rnd_hi_q : rnd_lo_q;
     end
 
+/* V2 ideas:
+  - Have two scanout SDP buffers (rename to buf for sanity...)
+  - rnd_buf_wr_addr/rnd_buf_wr_data/rnd_buf_wr_en: render write
+  - rnd_buf_rd_addr/rnd_buf_rd_data              : render read
+  - scan_buf_rd_addr/scan_buf_rd_data            : scan read
+
+  renames:
+     rnd_scan_addr      -> rnd_buf_wr_addr
+     rnd_scan_data_in   -> rnd_buf_wr_data
+     rnd_scan_wr_en     -> rnd_buf_wr_en
+
+     scan_scan_addr     -> scan_buf_rd_addr
+     scan_scan_data_out -> scan_buf_rd_data
+
+  Use scan_line_no as a mux to move signals from one BRAM to another.
+*/
 // SCANOUT buffer 2KB
     reg [7:0]  scanout[0:2047];
     reg [7:0]  rnd_scan_addr;           // render port (write)
