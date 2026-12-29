@@ -28,7 +28,7 @@
 #define WORLD_TH   (WORLD_MH * 2)
 #define CAM_MAX_X  (WORLD_MW * 16 - SCREEN_W)
 #define CAM_MAX_Y  (WORLD_MH * 16 - SCREEN_H)
-#define NPCS       8
+#define NPCS       16
 #define ACTORS     (NPCS + 1)          /* actor 0 is the player */
 #define OAM_USED   (ACTORS + 2)        /* + butterfly + speech bubble */
 
