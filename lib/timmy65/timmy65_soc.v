@@ -634,4 +634,5 @@ endmodule
 `include "comms/uart/tx_uart.v"
 `include "comms/uart/uart.v"
 `include "vga/blocks/textmode.v"
-`include "vga/blocks/tilemode.v"
+//`include "vga/blocks/tilemode.v"
+`include "vga/blocks/tilemode_v2.v"

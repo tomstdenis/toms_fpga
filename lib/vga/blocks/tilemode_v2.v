@@ -2,6 +2,13 @@
 
 Changes over v1:
     - Two scan buffers with nets renamed
+    - New FG tile attribute array (all 00's would do V1 behaviour)
+    - New bits in OAM3 controls compositing
+    - FG and SPR layers support new compositing rules controlled by 2 bits
+        - 2'b00: copy source to dest
+        - 2'b01: 50/50 blend of source/dest
+        - 2'b10: Saturated 3.3.2 addition of source (art) to dest (buffer)
+        - 2'b11: Saturated 3.3.2 subtraction of source (art) from dest (buffer)
 
 Overview: 8x8 tile + 8x8/16x16 sprite render on a 256x224 surface with 2x pixel doubling
 to fill a 512x448 region of a 640x480 VGA scanout.
@@ -12,8 +19,8 @@ Specs:
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
     - 33x29 tile scrollable + offsetable foreground (1 byte per tile)
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
-        - attribute byte: [1:0] = effect { copy=00, 50/50 blend, sat_add, sat_sub=11 }
-                          [7:2] = unused
+        - [NEW IN V2] attribute byte: [1:0] = effect { copy=00, 50/50 blend, sat_add, sat_sub=11 }
+                                      [7:2] = unused
     - upto 64 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
         - sprite OAM bytes (4 bytes per sprite):
             byte 0: [7] = enable, [6:0] = art index (0..127)
@@ -25,7 +32,7 @@ Specs:
                     [3]   = "X8", 9'th bit of X position (signed)
                     [4]   = "Y8", 9'th bit of Y position (signed)
                     [5]   = layer select: 0 = sprite layer 1 (behind FG), 1 = sprite layer 2 (in front of FG)
-                    [7:6] = { copy=00, 50/50 blend, sat_add, sat_sub=11 }
+                    [7:6] = [NEW in V2] { copy=00, 50/50 blend, sat_add, sat_sub=11 }
     - 20 KB of VRAM (0x0000..0x4FFF):
         - 0x0000..0x0FFF - FG tile art (64 x 8x8 images, 64 bytes each, row-major)
         - 0x1000..0x1FFF - BG tile art (64 x 8x8 images, 64 bytes each, row-major)

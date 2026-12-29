@@ -1,23 +1,29 @@
 /*
- * Timmy65 Tilemode Interactive Test & Demo
- * Target: 65C02 (cc65) + Timmy65 Tilemode Engine (X8/Y8 clipping, SAT add/sub, Display ON/OFF)
+ * Timmy65 Tilemode v2 Interactive Test & Demo
+ * Target: 65C02 (cc65) + Timmy65 Tilemode v2 Engine
+ *         (X8/Y8 clipping, FG/SPR compositing, SAT add/sub, Display ON/OFF)
  *
  * Controls (NES Controller on NES_BANK):
- *   SELECT         : Cycle target (BG -> SPR1 -> FG -> SPR2 -> SAT -> DISP)
+ *   SELECT         : Cycle target (BG -> SPR1 -> FG -> SPR2 -> SAT -> COMP -> DISP)
  *   D-PAD          : BG/FG/SPR = Scroll or move (supports negative X/Y)
  *                    SAT       = LEFT/RIGHT step sat_add, UP/DOWN step sat_sub
+ *                    COMP      = LEFT/RIGHT step FG comp, UP=SPR1 comp, DOWN=SPR2 comp
  *   START          : BG/FG/SPR = Toggle active layer ON/OFF
  *                    SAT       = Toggle order (ADD->SUB vs SUB->ADD)
+ *                    COMP      = Cycle FG compositing (COPY/BLEND/SATADD/SATSUB/MIXED)
  *                    DISP      = Toggle display ON/OFF (VIDEO_CTRL[1])
  *   A              : BG/FG/SPR = Cycle X/Y flip (NONE -> X -> Y -> XY)
  *                    SAT       = Next sat_add preset
+ *                    COMP      = Cycle SPR1 compositing (COPY/BLEND/SATADD/SATSUB)
  *                    DISP      = Toggle display ON/OFF
  *   B              : SPR1/SPR2 = Toggle 8x8 / 16x16
  *                    BG        = Cycle BG_DEF_COLOR
  *                    FG        = Toggle FG tile density
  *                    SAT       = Next sat_sub preset
+ *                    COMP      = Cycle SPR2 compositing (COPY/BLEND/SATADD/SATSUB)
  *                    DISP      = Toggle display ON/OFF
  *   SELECT + START : Quit to text mode (or 'q' / 'Q' over UART)
+ *   UART 'c' / 'C' : Cycle compositing for active target (FG / SPR1 / SPR2)
  *   UART 'd' / 'D' : Toggle display ON/OFF at any time
  */
 
@@ -29,12 +35,8 @@
  * ============================================================================ */
 #define NES_BANK            3u
 
-#define OAM3_X8_BIT         0x08u
-#define OAM3_Y8_BIT         0x10u
-#define LAYER_SAT_ORDER_BIT 0x10u   /* 0x2900[4]: 1 = add->sub, 0 = sub->add */
-
 /* RGB332 Colors (0xE3 = hardware transparent) */
-#define COL_TRANS           0xE3u
+#define COL_TRANS           TRANSPARENT_PIXEL
 #define COL_BLACK           0x00u
 #define COL_NAVY            0x02u
 #define COL_DBLUE           0x06u
@@ -57,14 +59,20 @@
 #define ART_SPR1_16         4u
 #define ART_SPR2_16         8u
 
-/* Target IDs */
+/* Target IDs (0..4 map 1:1 to layer_ctrl bits 0..4) */
 #define TGT_BG              0u
 #define TGT_SPR1            1u
 #define TGT_FG              2u
 #define TGT_SPR2            3u
 #define TGT_SAT             4u
-#define TGT_DISP            5u
-#define TGT_COUNT           6u
+#define TGT_COMP            5u
+#define TGT_DISP            6u
+#define TGT_COUNT           7u
+
+/* Compositing mode counts */
+#define COMP_SPR_COUNT      4u      /* COPY, BLEND, SATADD, SATSUB */
+#define COMP_FG_MIXED       4u      /* Per-tile (x + y) & 3 test pattern */
+#define COMP_FG_COUNT       5u
 
 #define SAT_PRESET_COUNT    12u
 
@@ -84,18 +92,38 @@ static uint8_t  bg_def_idx;
 static uint16_t fg_sx, fg_sy;     /* 0..263, 0..231 */
 static uint8_t  fg_flip;          /* bit0=fx, bit1=fy */
 static uint8_t  fg_dense;
+static uint8_t  fg_comp;          /* 0..3 = uniform mode, 4 = mixed */
 
 /* Sprite Layer 1 & Layer 2 state */
 static int16_t  spr_x[2];
 static int16_t  spr_y[2];
 static uint8_t  spr_flip[2];      /* bit0=fx, bit1=fy */
 static uint8_t  spr_size16[2];    /* 0=8x8, 1=16x16 */
+static uint8_t  spr_comp[2];      /* 0..3 */
 
 /* Saturated add/sub state */
 static uint8_t  sat_add_idx;
 static uint8_t  sat_sub_idx;
 
 static const uint8_t bg_def_colors[3] = { COL_NAVY, COL_DRED, COL_BLACK };
+
+static const uint8_t fg_attr_bits[4] = {
+    TILE_ATTR_COMP_COPY,
+    TILE_ATTR_COMP_BLEND,
+    TILE_ATTR_COMP_SATADD,
+    TILE_ATTR_COMP_SATSUB
+};
+
+static const uint8_t oam_comp_bits[4] = {
+    OAM3_COMP_COPY,
+    OAM3_COMP_BLEND,
+    OAM3_COMP_SATADD,
+    OAM3_COMP_SATSUB
+};
+
+static const char *comp_names[COMP_FG_COUNT] = {
+    "COPY", "BLEND", "SATADD", "SATSUB", "MIXED"
+};
 
 static const uint8_t sat_presets[SAT_PRESET_COUNT] = {
     0x00u,  /* NOP (0,0,0) */
@@ -184,7 +212,9 @@ static uint8_t btn_edge(uint16_t mask) {
 }
 
 static void print_status(void) {
-    static const char *names[TGT_COUNT] = { "BG  ", "SPR1", "FG  ", "SPR2", "SAT ", "DISP" };
+    static const char *names[TGT_COUNT] = {
+        "BG  ", "SPR1", "FG  ", "SPR2", "SAT ", "COMP", "DISP"
+    };
     static const char *flips[4] = { "NONE", "X", "Y", "XY" };
 
     uart_puts("[");
@@ -198,9 +228,20 @@ static void print_status(void) {
         return;
     }
 
+    if (target == TGT_COMP) {
+        uart_puts("FG=");
+        uart_puts(comp_names[fg_comp]);
+        uart_puts(" SPR1=");
+        uart_puts(comp_names[spr_comp[0]]);
+        uart_puts(" SPR2=");
+        uart_puts(comp_names[spr_comp[1]]);
+        uart_puts("\r\n");
+        return;
+    }
+
     if (target == TGT_SAT) {
         uart_puts("ORDER=");
-        uart_puts((layer_ctrl & LAYER_SAT_ORDER_BIT) ? "ADD->SUB" : "SUB->ADD");
+        uart_puts((layer_ctrl & LAYER_SAT_ORDER) ? "ADD->SUB" : "SUB->ADD");
         uart_puts(" ADD=0x");
         uart_put_hex8(sat_presets[sat_add_idx]);
         uart_putc_blocking('(');
@@ -234,6 +275,8 @@ static void print_status(void) {
         uart_puts(flips[fg_flip & 3u]);
         uart_puts(" DENSE=");
         uart_putc_blocking(fg_dense ? '1' : '0');
+        uart_puts(" COMP=");
+        uart_puts(comp_names[fg_comp]);
     } else {
         uint8_t s = (target == TGT_SPR1) ? 0u : 1u;
         uart_puts(" POS=(");
@@ -244,6 +287,8 @@ static void print_status(void) {
         uart_puts(flips[spr_flip[s] & 3u]);
         uart_puts(" SIZE=");
         uart_puts(spr_size16[s] ? "16x16" : "8x8");
+        uart_puts(" COMP=");
+        uart_puts(comp_names[spr_comp[s]]);
     }
     uart_puts("\r\n");
 }
@@ -352,7 +397,7 @@ static void load_assets(void) {
 }
 
 /* ============================================================================
- * Tilemap & Hardware Register Updates
+ * Tilemap, Attribute Map & Hardware Register Updates
  * ============================================================================ */
 static void rebuild_bg_map(void) {
     uint8_t y, x;
@@ -383,11 +428,31 @@ static void rebuild_fg_map(void) {
     }
 }
 
+static void rebuild_fg_attr(void) {
+    uint8_t y, x;
+
+    vram_set_addr(VRAM_FG_TILE_ATTR, 1u);
+    for (y = 0; y < 29u; ++y) {
+        for (x = 0; x < 33u; ++x) {
+            if (fg_comp == COMP_FG_MIXED) {
+                TILE_DATA = fg_attr_bits[(x + y) & 3u];
+            } else {
+                TILE_DATA = fg_attr_bits[fg_comp & 3u];
+            }
+        }
+    }
+}
+
 static void write_oam_slot(uint8_t slot, uint8_t art, int16_t x, int16_t y,
-                           uint8_t size16, uint8_t flip, uint8_t layer2) {
-    uint8_t oam3 = OAM3_PACK(size16, (flip & 1u), ((flip >> 1) & 1u), 0, 0, layer2);
-    if (x < 0) oam3 |= OAM3_X8_BIT;
-    if (y < 0) oam3 |= OAM3_Y8_BIT;
+                           uint8_t size16, uint8_t flip, uint8_t layer2,
+                           uint8_t comp) {
+    uint8_t oam3 = OAM3_PACK(size16,
+                             (flip & 1u),
+                             ((flip >> 1) & 1u),
+                             (x < 0),
+                             (y < 0),
+                             layer2,
+                             oam_comp_bits[comp & 3u]);
 
     vram_set_addr(OAM_SLOT_ADDR(slot), 1u);
     TILE_DATA = OAM0_PACK(1u, art);
@@ -408,16 +473,16 @@ static void sync_hw_regs(void) {
     TILE_DATA = COL_TRANS;
     TILE_DATA = (uint8_t)(fg_sx >> 3);
     TILE_DATA = (uint8_t)(fg_sy >> 3);
-    TILE_DATA = sat_presets[sat_add_idx];   /* 0x2909: VRAM_ADDR_BG_SAT_ADD */
-    TILE_DATA = sat_presets[sat_sub_idx];   /* 0x290A: VRAM_ADDR_BG_SAT_SUB */
+    TILE_DATA = sat_presets[sat_add_idx];   /* 0x2909: VRAM_BG_SAT_ADD */
+    TILE_DATA = sat_presets[sat_sub_idx];   /* 0x290A: VRAM_BG_SAT_SUB */
 
     /* Update OAM slot 0 (SPR1) and slot 1 (SPR2) */
     write_oam_slot(0u,
                    spr_size16[0] ? ART_SPR1_16 : ART_SPR1_8,
-                   spr_x[0], spr_y[0], spr_size16[0], spr_flip[0], 0u);
+                   spr_x[0], spr_y[0], spr_size16[0], spr_flip[0], 0u, spr_comp[0]);
     write_oam_slot(1u,
                    spr_size16[1] ? ART_SPR2_16 : ART_SPR2_8,
-                   spr_x[1], spr_y[1], spr_size16[1], spr_flip[1], 1u);
+                   spr_x[1], spr_y[1], spr_size16[1], spr_flip[1], 1u, spr_comp[1]);
 }
 
 /* ============================================================================
@@ -426,15 +491,15 @@ static void sync_hw_regs(void) {
 int main(void) {
     uint8_t i;
 
-    target      = TGT_DISP;
-    layer_ctrl  = (uint8_t)(LAYER_ALL_EN | LAYER_SAT_ORDER_BIT);
+    target      = TGT_COMP;
+    layer_ctrl  = (uint8_t)(LAYER_ALL_EN | LAYER_SAT_ORDER);
     display_off = 0u;
 
     bg_sx = 0u; bg_sy = 0u; bg_flip = 0u; bg_def_idx = 0u;
-    fg_sx = 0u; fg_sy = 0u; fg_flip = 0u; fg_dense   = 0u;
+    fg_sx = 0u; fg_sy = 0u; fg_flip = 0u; fg_dense   = 0u; fg_comp = 0u;
 
-    spr_x[0] = 64;  spr_y[0] = 64;  spr_flip[0] = 0u; spr_size16[0] = 1u;
-    spr_x[1] = 120; spr_y[1] = 96;  spr_flip[1] = 0u; spr_size16[1] = 1u;
+    spr_x[0] = 64;  spr_y[0] = 64;  spr_flip[0] = 0u; spr_size16[0] = 1u; spr_comp[0] = 0u;
+    spr_x[1] = 120; spr_y[1] = 96;  spr_flip[1] = 0u; spr_size16[1] = 1u; spr_comp[1] = 0u;
 
     sat_add_idx = 0u;
     sat_sub_idx = 0u;
@@ -445,6 +510,7 @@ int main(void) {
     load_assets();
     rebuild_bg_map();
     rebuild_fg_map();
+    rebuild_fg_attr();
 
     /* Clear all 64 OAM slots */
     vram_set_addr(VRAM_SPR_OAM, 1u);
@@ -455,9 +521,9 @@ int main(void) {
 
     sync_hw_regs();
 
-    uart_puts("\r\n=== TIMMY65 TILEMODE DEMO ===\r\n");
-    uart_puts("SELECT: Target (BG/SPR1/FG/SPR2/SAT/DISP) | START: Enable/Order/Disp\r\n");
-    uart_puts("A: Flip/SAT_ADD/Disp | B: Opt/SAT_SUB/Disp | 'd': Disp | SEL+ST/'q': Quit\r\n");
+    uart_puts("\r\n=== TIMMY65 TILEMODE V2 DEMO ===\r\n");
+    uart_puts("SELECT: Target (BG/SPR1/FG/SPR2/SAT/COMP/DISP) | START: Enable/Order/FG Comp/Disp\r\n");
+    uart_puts("A: Flip/SAT_ADD/SPR1 Comp | B: Opt/SAT_SUB/SPR2 Comp | 'c': Comp | 'd': Disp | SEL+ST/'q': Quit\r\n");
     print_status();
 
     INT_PENDING = INT_VGA_VSYNC_MASK;
@@ -478,7 +544,7 @@ int main(void) {
             break;
         }
 
-        /* UART commands: 'q'/'Q' = quit, 'd'/'D' = toggle display */
+        /* UART commands: 'q'/'Q' = quit, 'd'/'D' = display, 'c'/'C' = cycle comp */
         if (UART_STATUS & UART_STATUS_RX_READY) {
             uint8_t c = UART_DATA;
             if (c == 'q' || c == 'Q') {
@@ -489,6 +555,19 @@ int main(void) {
                 apply_video_ctrl();
                 uart_puts("[DISP] DISPLAY=");
                 uart_puts(display_off ? "OFF\r\n" : "ON\r\n");
+            }
+            if (c == 'c' || c == 'C') {
+                if (target == TGT_FG || target == TGT_COMP) {
+                    fg_comp = (fg_comp + 1u >= COMP_FG_COUNT) ? 0u : (uint8_t)(fg_comp + 1u);
+                    rebuild_fg_attr();
+                    dirty_status = 1u;
+                } else if (target == TGT_SPR1) {
+                    spr_comp[0] = (uint8_t)((spr_comp[0] + 1u) & 3u);
+                    dirty_status = 1u;
+                } else if (target == TGT_SPR2) {
+                    spr_comp[1] = (uint8_t)((spr_comp[1] + 1u) & 3u);
+                    dirty_status = 1u;
+                }
             }
         }
 
@@ -501,18 +580,21 @@ int main(void) {
             dirty_status = 1u;
         }
 
-        /* START: toggle layer enable (bits 0..3), sat_order (bit 4), or display */
+        /* START: toggle layer enable (0..3), sat_order (4), FG comp (5), or display (6) */
         if (btn_edge(NES_BTN_START)) {
             if (target == TGT_DISP) {
                 display_off ^= 1u;
                 apply_video_ctrl();
+            } else if (target == TGT_COMP) {
+                fg_comp = (fg_comp + 1u >= COMP_FG_COUNT) ? 0u : (uint8_t)(fg_comp + 1u);
+                rebuild_fg_attr();
             } else {
                 layer_ctrl ^= (uint8_t)(1u << target);
             }
             dirty_status = 1u;
         }
 
-        /* A: cycle X/Y flip, next sat_add preset, or toggle display */
+        /* A: cycle X/Y flip, next sat_add preset, SPR1 comp, or toggle display */
         if (btn_edge(NES_BTN_A)) {
             if (target == TGT_BG) {
                 bg_flip = (uint8_t)((bg_flip + 1u) & 3u);
@@ -525,6 +607,8 @@ int main(void) {
                 if (sat_add_idx >= SAT_PRESET_COUNT) {
                     sat_add_idx = 0u;
                 }
+            } else if (target == TGT_COMP) {
+                spr_comp[0] = (uint8_t)((spr_comp[0] + 1u) & 3u);
             } else if (target == TGT_DISP) {
                 display_off ^= 1u;
                 apply_video_ctrl();
@@ -535,7 +619,7 @@ int main(void) {
             dirty_status = 1u;
         }
 
-        /* B: context option (size / def color / density / next sat_sub / display) */
+        /* B: context option (size / def color / density / sat_sub / SPR2 comp / display) */
         if (btn_edge(NES_BTN_B)) {
             if (target == TGT_BG) {
                 bg_def_idx = (uint8_t)((bg_def_idx + 1u) % 3u);
@@ -547,6 +631,8 @@ int main(void) {
                 if (sat_sub_idx >= SAT_PRESET_COUNT) {
                     sat_sub_idx = 0u;
                 }
+            } else if (target == TGT_COMP) {
+                spr_comp[1] = (uint8_t)((spr_comp[1] + 1u) & 3u);
             } else if (target == TGT_DISP) {
                 display_off ^= 1u;
                 apply_video_ctrl();
@@ -557,7 +643,7 @@ int main(void) {
             dirty_status = 1u;
         }
 
-        /* D-PAD: move, scroll, or step SAT presets */
+        /* D-PAD: move, scroll, step SAT presets, or step COMP modes */
         if (target == TGT_BG) {
             if (pad1_state & NES_BTN_LEFT)  bg_sx = (bg_sx == 0u)   ? 263u : (bg_sx - 1u);
             if (pad1_state & NES_BTN_RIGHT) bg_sx = (bg_sx == 263u) ? 0u   : (bg_sx + 1u);
@@ -583,6 +669,25 @@ int main(void) {
             }
             if (btn_edge(NES_BTN_DOWN)) {
                 sat_sub_idx = (sat_sub_idx == 0u) ? (uint8_t)(SAT_PRESET_COUNT - 1u) : (uint8_t)(sat_sub_idx - 1u);
+                dirty_status = 1u;
+            }
+        } else if (target == TGT_COMP) {
+            if (btn_edge(NES_BTN_RIGHT)) {
+                fg_comp = (fg_comp + 1u >= COMP_FG_COUNT) ? 0u : (uint8_t)(fg_comp + 1u);
+                rebuild_fg_attr();
+                dirty_status = 1u;
+            }
+            if (btn_edge(NES_BTN_LEFT)) {
+                fg_comp = (fg_comp == 0u) ? (uint8_t)(COMP_FG_COUNT - 1u) : (uint8_t)(fg_comp - 1u);
+                rebuild_fg_attr();
+                dirty_status = 1u;
+            }
+            if (btn_edge(NES_BTN_UP)) {
+                spr_comp[0] = (uint8_t)((spr_comp[0] + 1u) & 3u);
+                dirty_status = 1u;
+            }
+            if (btn_edge(NES_BTN_DOWN)) {
+                spr_comp[1] = (uint8_t)((spr_comp[1] + 1u) & 3u);
                 dirty_status = 1u;
             }
         } else if (target == TGT_SPR1 || target == TGT_SPR2) {

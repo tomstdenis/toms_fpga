@@ -1,7 +1,17 @@
 #ifndef TIMMY65_TILE_H
 #define TIMMY65_TILE_H
 
-/* Tilemode Engine
+/* Tilemode Engine v2
+
+Changes over v1:
+    - Two scan buffers with nets renamed
+    - New FG tile attribute array (all 00's would do V1 behaviour)
+    - New bits in OAM3 controls compositing
+    - FG and SPR layers support new compositing rules controlled by 2 bits
+        - 2'b00: copy source to dest
+        - 2'b01: 50/50 blend of source/dest
+        - 2'b10: Saturated 3.3.2 addition of source (art) to dest (buffer)
+        - 2'b11: Saturated 3.3.2 subtraction of source (art) from dest (buffer)
 
 Overview: 8x8 tile + 8x8/16x16 sprite render on a 256x224 surface with 2x pixel doubling
 to fill a 512x448 region of a 640x480 VGA scanout.
@@ -12,6 +22,8 @@ Specs:
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
     - 33x29 tile scrollable + offsetable foreground (1 byte per tile)
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
+        - [NEW IN V2] attribute byte: [1:0] = effect { copy=00, 50/50 blend, sat_add, sat_sub=11 }
+                                      [7:2] = unused
     - upto 64 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
         - sprite OAM bytes (4 bytes per sprite):
             byte 0: [7] = enable, [6:0] = art index (0..127)
@@ -23,7 +35,7 @@ Specs:
                     [3]   = "X8", 9'th bit of X position (signed)
                     [4]   = "Y8", 9'th bit of Y position (signed)
                     [5]   = layer select: 0 = sprite layer 1 (behind FG), 1 = sprite layer 2 (in front of FG)
-                    [7:6] = unused
+                    [7:6] = [NEW in V2] { copy=00, 50/50 blend, sat_add, sat_sub=11 }
     - 20 KB of VRAM (0x0000..0x4FFF):
         - 0x0000..0x0FFF - FG tile art (64 x 8x8 images, 64 bytes each, row-major)
         - 0x1000..0x1FFF - BG tile art (64 x 8x8 images, 64 bytes each, row-major)
@@ -49,46 +61,14 @@ Specs:
         - 0x2908         - FG coarse tile offset Y: [4:0] (0..28)
         - 0x2909         - Full Frame Saturated add 332 vector (8'h00 == NOP)
         - 0x290A         - Full Frame Saturated sub 332 vector (8'h00 == NOP)
-        - 0x290B..0x2FFF - [FREE]
+        - 0x290B..0x29FF - [FREE]
+        - 0x2A00..0x2DBC - [NEW IN V2!] FG tile attribute bytes
+        - 0x2DBD..0x2FFF - [FREE]
         - 0x3000..0x4FFF - Sprite art (8 KB: up to 128 x 8x8 sprites, or 32 x 16x16 sprites)
             - Art is addressed at 0x3000 + {oam0[6:0], 6'd0} (any 64-byte alignment)
             - 8x8 sprites occupy 64 contiguous bytes (8 rows x 8 bytes, row-major)
             - 16x16 sprites occupy 256 contiguous bytes (16 rows x 16 bytes, row-major)
             - Note: 16x16 indices 125..127 are not currently wrap-masked and will overrun 0x4FFF
-    - 2 KB scanout buffer (only 512 bytes currently used):
-        - 0x0000..0x00FF - Line buffer 0
-        - 0x0100..0x01FF - Line buffer 1
-        - 0x0200..0x07FF - [FREE]
-    - Pixel format: RGB332 (no palette), TRANSPARENT_PIXEL parameter defaults to 8'hE3
-        - [7:5] = red, [4:2] = green, [1:0] = blue
-        - RGB_PASS_THRU == 0 expands RGB332 to 4-bit DAC channels; == 1 zero-extends raw bits for sim capture
-    - CPU access provided by indirect ports (clocked on cpu_clk; render/scanout clocked on vga_clk):
-        - [0]    cpu_wr_en
-        - [15:0] cpu_addr
-        - [7:0]  cpu_data_out (registered read from VRAM)
-        - [7:0]  cpu_data_in  (write to VRAM)
-        - Recommended 8-bit MMIO wrapper:
-            - 0x00: cpu_addr[7:0]
-            - 0x01: cpu_addr[15:8]
-            - 0x02: data (auto-increments latched 16-bit address on read/write)
-
-Theory of operation:
-    - Scanout reads from the active line buffer, ping-ponging between buffers 0 and 1
-        - 2x pixel doubling in X and Y: 512x448 active area (256x224 logical), black border outside
-        - At the end of each odd VGA scanline (vga_x >= 512), scanout flips scan_line_no and pulses
-          scan_line_strobe for 1 vga_clk cycle
-        - Renderer has 3,200 vga_clk cycles (1,600 dot clocks across 2 VGA lines) to build the next line
-    - On reset, rnd_target_y starts at 0 and increments to 1 on the first BG pass, wrapping 223 -> 0
-    - Painter's-order pipeline (2 reusable FSMs alternating across 4 passes per scanline):
-        1. BG tiles      (rnd_bg_fsm,  rnd_in_fg == 0)     : draws 33x29 scrolled map, or fills BG default color if disabled
-        2. Sprite layer1 (rnd_spr_fsm, rnd_in_layer2 == 0) : draws layer-0 sprites (0..63, higher index overwrites lower)
-        3. FG tiles      (rnd_bg_fsm,  rnd_in_fg == 1)     : draws 33x29 scrolled map, skips 0xE3 transparent pixels (no-op if disabled)
-        4. Sprite layer2 (rnd_spr_fsm, rnd_in_layer2 == 1) : draws layer-1 sprites, then waits in FSM_RETIRE for scan_line_strobe
-    - Saturated add/sub to the entire frame is supported by the sat_add/sat_sub vectors
-    at 0x2909/0x290A.  These do a saturated add/sub to the entire frame in 3.3.2 vector
-    space.  This is useful for fading and tinting the entire display.  Bit [4] of
-    the layer control tell the engine whether it should do sat_add first followed
-    by sat_sub (1), or the reverse (0).
 */
 
 // Transparent pixel color
@@ -96,10 +76,11 @@ Theory of operation:
 
 // VRAM addresses for the tilemode engine
 // only accessible via the TILE_* registers
-#define VRAM_FG_TILE_ART        0x0000u
-#define VRAM_BG_TILE_ART        0x1000u
-#define VRAM_BG_TILE_MAP        0x2000u
-#define VRAM_FG_TILE_MAP        0x2400u
+#define VRAM_FG_TILE_ART        0x0000u // FG tile art
+#define VRAM_BG_TILE_ART        0x1000u // BG tile art
+#define VRAM_BG_TILE_MAP        0x2000u // BG tile bytes
+#define VRAM_FG_TILE_MAP        0x2400u // FG tile bytes
+#define VRAM_FG_TILE_ATTR       0x2A00u // FG tile attribute bytes
 #define VRAM_SPR_OAM            0x2800u
 #define VRAM_LAYER_CTRL         0x2900u
 #define VRAM_BG_FINE_SCROLL     0x2901u
@@ -131,6 +112,7 @@ Theory of operation:
  *   [3]   X8 (9th bit of X position)
  *   [4]   Y8 (9th bit of Y position)
  *   [5]   layer (0 = sprite layer 1, 1 = sprite layer 2)
+ *   [7:6] compositing (0=copy, 1=blend, 2=sat add, 3=sat sub)
  */
 #define OAM3_SIZE_8X8           0x00u
 #define OAM3_SIZE_16X16         0x01u
@@ -140,15 +122,20 @@ Theory of operation:
 #define OAM3_Y8                 0x10u
 #define OAM3_LAYER1             0x00u
 #define OAM3_LAYER2             0x20u
+#define OAM3_COMP_COPY          0x00u
+#define OAM3_COMP_BLEND         0x40u
+#define OAM3_COMP_SATADD        0x80u
+#define OAM3_COMP_SATSUB        0xC0u
 
-#define OAM3_PACK(size16, fx, fy, x8, y8, layer2) \
+#define OAM3_PACK(size16, fx, fy, x8, y8, layer2, comp) \
     ((uint8_t)( \
         (((size16) ? 1u : 0u) << 0) | \
         (((fx)     ? 1u : 0u) << 1) | \
         (((fy)     ? 1u : 0u) << 2) | \
         (((x8)     ? 1u : 0u) << 3) | \
         (((y8)     ? 1u : 0u) << 4) | \
-        (((layer2) ? 1u : 0u) << 5) ))
+        (((layer2) ? 1u : 0u) << 5) ) | \
+        (comp))
 
 /* OAM slot base address helper (64 slots: 0..63, stride 4) */
 #define OAM_SLOT_ADDR(slot)     ((uint16_t)(VRAM_SPR_OAM + ((uint16_t)((slot) & 0x3Fu) << 2)))
@@ -162,6 +149,12 @@ Theory of operation:
         ((uint8_t)(idx) & TILE_IDX_MASK) | \
         (((fx) ? 1u : 0u) << 6) | \
         (((fy) ? 1u : 0u) << 7) ))
+
+// Tile attribute entry [1:0] compositing
+#define TILE_ATTR_COMP_COPY     0x00u
+#define TILE_ATTR_COMP_BLEND    0x01u
+#define TILE_ATTR_COMP_SATADD   0x02u
+#define TILE_ATTR_COMP_SATSUB   0x03u
 
 /* Layer control (VRAM_LAYER_CTRL @ 0x2900) */
 #define LAYER_BG_EN             0x01u

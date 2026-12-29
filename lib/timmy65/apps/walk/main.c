@@ -6,6 +6,13 @@
  * The 33x29 hardware tilemaps are used as ring buffers: crossing an 8 px
  * boundary rewrites one column and/or row and bumps the coarse offset.
  * Everything that touches VRAM during play happens right after vblank starts.
+ *
+ * Compositing (tile engine v2):       FG tiles                 sprites
+ *   copy      canopies and roofs                      characters
+ *   50/50     canopy/roof you are behind              two ghosts
+ *   sat add   light spilling from windows             your lantern
+ *   sat sub   tree and house shadows                  drop shadows
+ * Lights come on at dusk and night (SELECT).
  */
 #include <stdint.h>
 #include "timmy65.h"
@@ -30,16 +37,28 @@
 #define CAM_MAX_Y  (WORLD_MH * 16 - SCREEN_H)
 #define NPCS       16
 #define ACTORS     (NPCS + 1)          /* actor 0 is the player */
-#define OAM_USED   (ACTORS + 2)        /* + butterfly + speech bubble */
+#define GHOSTS     2                   /* the last NPCs are ghosts */
+/* slots: drop shadows, actors, butterfly, bubble, 4x lantern quadrants */
+#define SLOT_ACTOR   ACTORS
+#define SLOT_FLY     (ACTORS * 2)
+#define SLOT_BUBBLE  (SLOT_FLY + 1)
+#define SLOT_LANTERN (SLOT_FLY + 2)
+#define OAM_USED     (SLOT_LANTERN + 4)
 
 #define RGB(r, g, b) ((uint8_t)(((r) << 5) | ((g) << 2) | (b)))
 
 /* ------------------------------------------------------------------ art --- */
 
 static uint8_t cloth, cloth_dk, hair;   /* recolored per character */
+static uint8_t light = TRANSPARENT_PIXEL, pane = TRANSPARENT_PIXEL;
 
 static uint8_t color(char c)
 {
+    /* kept out of the switch: with them in it, newer cc65 overflows a branch */
+    if (c == 'q') return RGB(1,1,0);   /* amount subtracted for shadows */
+    if (c == 'i') return light;        /* amount added by lights */
+    if (c == 'j') return pane;
+
     switch (c) {
     case 'G': return RGB(1,5,1);   case 'g': return RGB(0,4,0);
     case 'l': return RGB(3,6,1);   case 't': return RGB(6,5,1);
@@ -76,13 +95,25 @@ static const char *const bg_art[BT_COUNT][8] = {
  {"ddeddddd","deffedde","effeeded","eeeedeff","dedddfee","dddedeed","deffedde","ddeedddd"},
 };
 
-enum { FT_NONE, FT_LEAF_T, FT_LEAF_B, FT_PEAK, FT_COUNT };
+/* FT_LIGHT and FT_PANE must stay last and adjacent: rewritten together */
+enum { FT_NONE, FT_LEAF_T, FT_LEAF_B, FT_PEAK, FT_ROOTSHADE, FT_SIDESHADE,
+       FT_LIGHT, FT_PANE, FT_COUNT };
+
+static const uint8_t fg_attr[FT_COUNT] = {
+    TILE_ATTR_COMP_COPY,   TILE_ATTR_COMP_COPY,   TILE_ATTR_COMP_COPY,
+    TILE_ATTR_COMP_COPY,   TILE_ATTR_COMP_SATSUB, TILE_ATTR_COMP_SATSUB,
+    TILE_ATTR_COMP_SATADD, TILE_ATTR_COMP_COPY
+};
 
 static const char *const fg_art[FT_COUNT][8] = {
  {"........","........","........","........","........","........","........","........"},
  {".....ddd","...ddeff","..deffff",".deffffe",".deffeee","deffeeee","deeeeede","deeeeeee"},
  {"deeedeee","deeeeeee","ddeeeeed",".ddeedee",".dddeeed","..dddddd","....dddd","......on"},
  {"........","........",".......o",".....oor","...oorrr",".oorrRrr","orrrrRrr","RRRRRRRR"},
+ {"..qqqqqq",".qqqqqqq","..qqqqqq","....qqqq","........","........","........","........"},
+ {"qq......","qqqq....","qqqqq...","qqqqqq..","qqqqqq..","qqqqqq..","qqqqqq..","qqqqqq.."},
+ {".iiiiii.",".iiiiii.","iiiiiiii","iiiiiiii","iiiiiiii",".iiiiii.","........","........"},
+ {"........","........","..jjjjj.","..jjjjj.","........","..jjjjj.","........","........"},
 };
 
 enum { CF_DOWN, CF_UP, CF_SIDE, CF_STEP, CF_COUNT };
@@ -110,12 +141,16 @@ static const char *const fly_art[2][8] = {
  {"........","yy....yy","yWy..yWy","yyykkyyy",".yykkyy.","...kk...","........","........"},
  {"........","........","..y..y..","..yWWy..","..ykky..","...kk...","........","........"},
 };
+static const char *const shadow_art[8] =
+ {"........","........","........","..qqqq..","qqqqqqqq","qqqqqqqq","..qqqq..","........"};
 static const char *const bubble_art[8] =
  {".kkkkkk.","kWWWWWWk","kWrWWrWk","krrrrrrk","kWrrrrWk","kWWrrWWk",".kkWWkk.","...kk..."};
 
 /* sprite art units (64 bytes each): 5 palettes x 4 frames x 4 units = 80 */
 #define ART_FLY    80
 #define ART_BUBBLE 82
+#define ART_SHADOW 83
+#define ART_LANTERN 84   /* 16x16 quarter circle, 4 units */
 static const uint8_t pal_cloth[5]    = { RGB(1,6,0), RGB(1,2,3), RGB(6,0,0), RGB(5,1,2), RGB(7,4,0) };
 static const uint8_t pal_cloth_dk[5] = { RGB(0,4,0), RGB(0,1,2), RGB(3,0,0), RGB(3,0,1), RGB(5,2,0) };
 static const uint8_t pal_hair[5]     = { RGB(7,6,0), RGB(3,1,0), RGB(1,1,1), RGB(6,3,0), RGB(6,6,3) };
@@ -158,12 +193,19 @@ static void load_art(void)
     upload(fly_art[0], 8, 8);
     upload(fly_art[1], 8, 8);
     upload(bubble_art, 8, 8);
+    upload(shadow_art, 8, 8);
+    for (p = 0; p < 16; ++p)            /* centre is the bottom right corner */
+        for (i = 0; i < 16; ++i) {
+            uint16_t d = (uint16_t)(15 - i) * (15 - i) + (uint16_t)(15 - p) * (15 - p);
+            TILE_DATA = (d <= 70) ? RGB(2,2,1) : (d <= 230) ? RGB(1,1,0)
+                                  : TRANSPARENT_PIXEL;
+        }
 }
 
 /* ----------------------------------------------------------------- world -- */
 
 enum { M_GRASS, M_TUFT, M_FLOWER, M_PATH, M_WATER, M_CANOPY, M_TRUNK, M_ROCK,
-       M_FOREST, M_PEAK, M_ROOF, M_DOOR, M_WINDOW, M_COUNT };
+       M_FOREST, M_PEAK, M_ROOF, M_DOOR, M_WINDOW, M_SHADE, M_LIT, M_COUNT };
 
 #define FX TILE_FLIP_X
 #define ALL(t) {t, t, t, t}
@@ -181,8 +223,10 @@ static const uint8_t meta_bg[M_COUNT][4] = {
     ALL(BT_ROOF),
     {BT_DOOR, BT_DOOR | FX, BT_DOOR, BT_DOOR | FX},
     {BT_WINDOW, BT_WINDOW, BT_WALL, BT_WALL},
+    ALL(BT_GRASS),
+    ALL(BT_GRASS),
 };
-static const uint8_t meta_solid[M_COUNT] = { 0,0,0,0,1,0,1,1,1,0,1,1,1 };
+static const uint8_t meta_solid[M_COUNT] = { 0,0,0,0,1,0,1,1,1,0,1,1,1,0,0 };
 
 static uint8_t world[WORLD_MW * WORLD_MH];
 #define CELL(x, y) world[((uint16_t)(y) << 6) + (x)]
@@ -203,7 +247,10 @@ static void house(uint8_t x, uint8_t y)
         CELL(x + i, y)     = M_PEAK;
         CELL(x + i, y + 1) = M_ROOF;
         CELL(x + i, y + 2) = (i == 1) ? M_DOOR : M_WINDOW;
+        if (i != 1) CELL(x + i, y + 3) = M_LIT;
     }
+    CELL(x + 3, y + 1) = M_SHADE;
+    CELL(x + 3, y + 2) = M_SHADE;
 }
 
 static void build_world(void)
@@ -235,17 +282,27 @@ static void build_world(void)
 }
 
 /* one world tile (8x8 units) for both layers; off-world reads as empty */
-static uint8_t tile_fg;
+static uint8_t tile_fg, tile_attr;
+static uint16_t xray;            /* canopy/roof cell drawn see-through, 0 = none */
 static uint8_t tile_at(uint8_t tx, uint8_t ty)
 {
     static const uint8_t canopy[4] = { FT_LEAF_T, FT_LEAF_T | FX, FT_LEAF_B, FT_LEAF_B | FX };
     uint8_t m, q;
     tile_fg = FT_NONE;
+    tile_attr = TILE_ATTR_COMP_COPY;
     if (tx >= WORLD_TW || ty >= WORLD_TH) return BT_FOREST;
     m = CELL(tx >> 1, ty >> 1);
     q = (uint8_t)(((ty & 1) << 1) | (tx & 1));
     if (m == M_CANOPY) tile_fg = canopy[q];
     else if (m == M_PEAK && q >= 2) tile_fg = FT_PEAK;
+    else if (m == M_TRUNK && q >= 2) tile_fg = (q & 1) ? FT_ROOTSHADE | FX : FT_ROOTSHADE;
+    else if (m == M_SHADE && !(q & 1)) tile_fg = FT_SIDESHADE;
+    else if (m == M_WINDOW) tile_fg = (q < 2) ? FT_PANE : FT_LIGHT;
+    else if (m == M_LIT && q < 2) tile_fg = FT_LIGHT;
+
+    tile_attr = fg_attr[tile_fg & TILE_IDX_MASK];
+    if (xray && xray == ((uint16_t)(ty >> 1) << 6) + (tx >> 1))
+        tile_attr = TILE_ATTR_COMP_BLEND;
     return meta_bg[m][q];
 }
 
@@ -359,8 +416,8 @@ static void update_npcs(uint8_t frame, uint8_t talk_pressed)
 static uint16_t cam_x, cam_y;
 static uint8_t cam_tx, cam_ty;          /* world tile at the map origin */
 static uint8_t ring_x, ring_y;          /* coarse offset registers      */
-static uint8_t col_bg[MAP_ROWS], col_fg[MAP_ROWS], col_slot, col_dirty;
-static uint8_t row_bg[MAP_COLS], row_fg[MAP_COLS], row_slot, row_dirty;
+static uint8_t col_bg[MAP_ROWS], col_fg[MAP_ROWS], col_at[MAP_ROWS], col_slot, col_dirty;
+static uint8_t row_bg[MAP_COLS], row_fg[MAP_COLS], row_at[MAP_COLS], row_slot, row_dirty;
 
 static uint16_t clamp(int16_t v, int16_t hi)
 {
@@ -416,6 +473,7 @@ static void prepare_scroll(void)
         for (i = 0; i < MAP_ROWS; ++i) {
             col_bg[i] = tile_at(wx, cam_ty + i);
             col_fg[i] = tile_fg;
+            col_at[i] = tile_attr;
         }
         col_ring_y = ring_y;
         cam_tx = ntx;
@@ -435,6 +493,7 @@ static void prepare_scroll(void)
         for (i = 0; i < MAP_COLS; ++i) {
             row_bg[i] = tile_at(cam_tx + i, wy);
             row_fg[i] = tile_fg;
+            row_at[i] = tile_attr;
         }
         cam_ty = nty;
     }
@@ -450,11 +509,13 @@ static void commit_scroll(void)
         ring_y = col_ring_y;
         put_column(VRAM_BG_TILE_MAP, col_slot, col_bg);
         put_column(VRAM_FG_TILE_MAP, col_slot, col_fg);
+        put_column(VRAM_FG_TILE_ATTR, col_slot, col_at);
         ring_y = new_ring_y;
     }
     if (row_dirty) {
         put_row(VRAM_BG_TILE_MAP, row_slot, row_bg);
         put_row(VRAM_FG_TILE_MAP, row_slot, row_fg);
+        put_row(VRAM_FG_TILE_ATTR, row_slot, row_at);
     }
     vram_poke(VRAM_BG_FINE_SCROLL, fine);
     vram_poke(VRAM_FG_FINE_SCROLL, fine);
@@ -476,12 +537,72 @@ static void fill_screen(void)
         for (x = 0; x < MAP_COLS; ++x) {
             row_bg[x] = tile_at(cam_tx + x, cam_ty + y);
             row_fg[x] = tile_fg;
+            row_at[x] = tile_attr;
         }
         put_row(VRAM_BG_TILE_MAP, y, row_bg);
         put_row(VRAM_FG_TILE_MAP, y, row_fg);
+        put_row(VRAM_FG_TILE_ATTR, y, row_at);
     }
     col_dirty = row_dirty = 0;
     commit_scroll();
+}
+
+/* ----------------------------------------------------- see-through, lights -- */
+
+static uint16_t xray_addr[8];
+static uint8_t xray_val[8], xray_n;
+
+/* which canopy or roof peak is the player behind? */
+static uint16_t find_xray(void)
+{
+    uint8_t mx = (uint8_t)((act[0].x + 8) >> 4), my = (uint8_t)((act[0].y + 10) >> 4);
+    uint8_t m = CELL(mx, my);
+    return (m == M_CANOPY || m == M_PEAK) ? ((uint16_t)my << 6) + mx : 0;
+}
+
+/* queue attribute rewrites for one cell (call after prepare_scroll) */
+static void queue_cell(uint16_t cell)
+{
+    uint8_t q, tx, ty, dx, dy;
+    if (!cell) return;
+    for (q = 0; q < 4; ++q) {
+        tx = (uint8_t)((cell & 63) << 1) + (q & 1);
+        ty = (uint8_t)((cell >> 6) << 1) + (q >> 1);
+        dx = tx - cam_tx;
+        dy = ty - cam_ty;
+        if (dx >= MAP_COLS || dy >= MAP_ROWS) continue;   /* not in the map */
+        tile_at(tx, ty);
+        xray_addr[xray_n] = VRAM_FG_TILE_ATTR
+            + (uint16_t)((ring_y + dy) % MAP_ROWS) * MAP_COLS
+            + (ring_x + dx) % MAP_COLS;
+        xray_val[xray_n++] = tile_attr;
+    }
+}
+
+static void commit_xray(void)
+{
+    uint8_t i;
+    for (i = 0; i < xray_n; ++i) vram_poke(xray_addr[i], xray_val[i]);
+    xray_n = 0;
+}
+
+static uint8_t lights[128];      /* FT_LIGHT and FT_PANE art */
+
+static void prepare_lights(uint8_t t)
+{
+    uint8_t i, x, y, n = 0;
+    light = (t == 0) ? TRANSPARENT_PIXEL : (t == 1) ? RGB(1,1,0) : RGB(3,2,0);
+    pane  = (t == 0) ? TRANSPARENT_PIXEL : RGB(7,7,0);   /* opaque glow */
+    for (i = FT_LIGHT; i <= FT_PANE; ++i)
+        for (y = 0; y < 8; ++y)
+            for (x = 0; x < 8; ++x) lights[n++] = color(fg_art[i][y][x]);
+}
+
+static void commit_lights(void)
+{
+    uint8_t i;
+    vram_at(VRAM_FG_TILE_ART + FT_LIGHT * 64, 1);
+    for (i = 0; i < sizeof lights; ++i) TILE_DATA = lights[i];
 }
 
 /* --------------------------------------------------------------- sprites -- */
@@ -502,7 +623,7 @@ static void set_sprite(uint8_t slot, uint8_t art, int16_t x, int16_t y, uint8_t 
     o[3] = attr;
 }
 
-static void build_sprites(uint8_t frame)
+static void build_sprites(uint8_t frame, uint8_t tod)
 {
     uint8_t i, j, k, f, attr, step, bubble = 0;
     Actor *a;
@@ -524,19 +645,35 @@ static void build_sprites(uint8_t frame)
             f = step ? CF_STEP : CF_SIDE;
             if (a->dir == DIR_LEFT) attr |= OAM3_FLIP_X;
         }
-        set_sprite(i, (uint8_t)((a->pal * CF_COUNT + f) << 2), a->x, a->y, attr);
+        if (order[i] >= ACTORS - GHOSTS) {       /* ghosts: blended, no shadow */
+            attr |= OAM3_COMP_BLEND;
+            oam[i << 2] = 0;
+        } else {
+            set_sprite(i, ART_SHADOW, a->x + 4, a->y + 11, OAM3_COMP_SATSUB);
+        }
+        set_sprite(SLOT_ACTOR + i, (uint8_t)((a->pal * CF_COUNT + f) << 2), a->x, a->y, attr);
         if (a->talk) bubble = order[i];
     }
 
     /* butterfly circles the spawn point, above the tree canopy */
     fly_x = frame & 127;        if (fly_x > 63) fly_x = 127 - fly_x;
     fly_y = (frame + 32) & 127; if (fly_y > 63) fly_y = 127 - fly_y;
-    set_sprite(ACTORS, ART_FLY + ((frame >> 3) & 1), 170 + fly_x, 130 + fly_y, OAM3_LAYER2);
+    set_sprite(SLOT_FLY, ART_FLY + ((frame >> 3) & 1), 170 + fly_x, 130 + fly_y, OAM3_LAYER2);
 
     if (bubble)
-        set_sprite(ACTORS + 1, ART_BUBBLE, act[bubble].x + 4, act[bubble].y - 9, OAM3_LAYER2);
+        set_sprite(SLOT_BUBBLE, ART_BUBBLE, act[bubble].x + 4, act[bubble].y - 9, OAM3_LAYER2);
     else
-        oam[(ACTORS + 1) * 4] = 0;
+        oam[SLOT_BUBBLE * 4] = 0;
+
+    /* lantern: one quarter circle mirrored four ways around the player */
+    for (i = 0; i < 4; ++i) {
+        if (!tod) { oam[(SLOT_LANTERN + i) << 2] = 0; continue; }
+        attr = OAM3_SIZE_16X16 | OAM3_LAYER2 | OAM3_COMP_SATADD;
+        if (i & 1) attr |= OAM3_FLIP_X;
+        if (i & 2) attr |= OAM3_FLIP_Y;
+        set_sprite(SLOT_LANTERN + i, ART_LANTERN,
+                   act[0].x + ((i & 1) ? 8 : -8), act[0].y + ((i & 2) ? 8 : -8), attr);
+    }
 }
 
 static void commit_sprites(void)
@@ -584,7 +721,8 @@ int main(void)
 {
     uint16_t pad, prev = 0, pressed;
     uint16_t i;
-    uint8_t frame = 0, tod = 0;
+    uint8_t frame = 0, tod = 0, new_tod;
+    uint16_t behind;
 
     VIDEO_CTRL = VIDEO_CTRL_TILEMODE_MASK | VIDEO_CTRL_DISPLAYOFF_MASK;
     vram_poke(VRAM_LAYER_CTRL, 0);
@@ -598,7 +736,7 @@ int main(void)
     build_world();
     spawn_actors();
     fill_screen();
-    build_sprites(0);
+    build_sprites(0, 0);
     commit_sprites();
 
     vram_poke(VRAM_LAYER_CTRL, LAYER_ALL_EN | LAYER_SAT_ORDER);
@@ -619,17 +757,27 @@ int main(void)
 
         update_player(pad);
         update_npcs(frame, (pressed & NES_BTN_A) != 0);
+        behind = xray;
+        xray = find_xray();          /* before streaming new rows/columns */
         prepare_scroll();
-        build_sprites(frame);
+        if (xray != behind) { queue_cell(behind); queue_cell(xray); }
+        new_tod = 0;
+        if (pressed & NES_BTN_SELECT) {
+            if (++tod == 3) tod = 0;
+            new_tod = 1;
+            prepare_lights(tod);
+        }
+        build_sprites(frame, tod);
         if ((frame & 15) == 0) prepare_water(frame >> 4);
 
         wait_vblank();
         commit_scroll();             /* most timing-critical first */
+        commit_xray();
         commit_sprites();
         if ((frame & 15) == 0) commit_water();
-        if (pressed & NES_BTN_SELECT) {
-            if (++tod == 3) tod = 0;
+        if (new_tod) {
             set_time_of_day(tod);
+            commit_lights();
         }
     }
 }
