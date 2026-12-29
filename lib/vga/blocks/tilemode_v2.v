@@ -12,7 +12,7 @@ Specs:
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
     - 33x29 tile scrollable + offsetable foreground (1 byte per tile)
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
-        - attribute byte: [1:0] = effect { copy, 50/50 blend, sat_add, sat_sub }
+        - attribute byte: [1:0] = effect { copy=00, 50/50 blend, sat_add, sat_sub=11 }
                           [7:2] = unused
     - upto 64 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
         - sprite OAM bytes (4 bytes per sprite):
@@ -25,7 +25,7 @@ Specs:
                     [3]   = "X8", 9'th bit of X position (signed)
                     [4]   = "Y8", 9'th bit of Y position (signed)
                     [5]   = layer select: 0 = sprite layer 1 (behind FG), 1 = sprite layer 2 (in front of FG)
-                    [7:6] = unused
+                    [7:6] = { copy=00, 50/50 blend, sat_add, sat_sub=11 }
     - 20 KB of VRAM (0x0000..0x4FFF):
         - 0x0000..0x0FFF - FG tile art (64 x 8x8 images, 64 bytes each, row-major)
         - 0x1000..0x1FFF - BG tile art (64 x 8x8 images, 64 bytes each, row-major)
@@ -460,6 +460,7 @@ module tilemode #(
     reg        bit_spr_x8;
     reg        bit_spr_y8;
     reg        bit_spr_layer;
+    reg [1:0]  bit_spr_compositor;
 
     reg signed [9:0] spr_y_top;
     reg signed [9:0] spr_y_bottom;
@@ -474,15 +475,16 @@ module tilemode #(
     reg        [4:0] rnd_spr_draw_max;
 
     always @(*) begin
-        bit_spr_enable = rnd_spr_oam0[7];
-        bit_spr_index  = rnd_spr_oam0[6:0];
-        bit_spr_size   = rnd_spr_oam3[0];
-        bit_spr_dim    = (bit_spr_size) ? 5'd16 : 5'd8;
-        bit_spr_flip_x = rnd_spr_oam3[1];
-        bit_spr_flip_y = rnd_spr_oam3[2];
-        bit_spr_x8     = rnd_spr_oam3[3];
-        bit_spr_y8     = rnd_spr_oam3[4];
-        bit_spr_layer  = rnd_spr_oam3[5];
+        bit_spr_enable     = rnd_spr_oam0[7];
+        bit_spr_index      = rnd_spr_oam0[6:0];
+        bit_spr_size       = rnd_spr_oam3[0];
+        bit_spr_dim        = (bit_spr_size) ? 5'd16 : 5'd8;
+        bit_spr_flip_x     = rnd_spr_oam3[1];
+        bit_spr_flip_y     = rnd_spr_oam3[2];
+        bit_spr_x8         = rnd_spr_oam3[3];
+        bit_spr_y8         = rnd_spr_oam3[4];
+        bit_spr_layer      = rnd_spr_oam3[5];
+        bit_spr_compositor = rnd_spr_oam3[7:6];
 
         spr_y_top      = $signed({{2{bit_spr_y8}}, rnd_spr_oam2});
         spr_y_bottom   = spr_y_top + $signed({5'b0, bit_spr_dim});
@@ -579,9 +581,6 @@ module tilemode #(
         end
     end
 
-    // TODO: swap "rnd_data_out" here for a combinatorial driver made up of
-    // rnd_buf_rd_data, rnd_data_out, and rnd_bg_tile_attr
-
     // generate tile layer data
     reg [3:0] rnd_bg_gen_tmp;
     reg [2:0] rnd_bg_gen_r;
@@ -621,6 +620,49 @@ module tilemode #(
             rnd_bg_gen_out[4:2] = rnd_bg_gen_tmp[3] ? 3'd0 : rnd_bg_gen_tmp[2:0];
             rnd_bg_gen_tmp      = {1'b0, rnd_buf_rd_data[1:0]} - {1'b0, rnd_data_out[1:0]};
             rnd_bg_gen_out[1:0] = rnd_bg_gen_tmp[3] ? 2'd0 : rnd_bg_gen_tmp[1:0];
+        end
+        endcase
+    end
+
+    // generate sprite layer data
+    reg [3:0] rnd_spr_gen_tmp;
+    reg [2:0] rnd_spr_gen_r;
+    reg [2:0] rnd_spr_gen_g;
+    reg [1:0] rnd_spr_gen_b;
+    reg [7:0] rnd_spr_gen_out;
+    always @(*) begin
+        rnd_spr_gen_tmp = 0;
+        rnd_spr_gen_r   = 0;
+        rnd_spr_gen_g   = 0;
+        rnd_spr_gen_b   = 0;
+        rnd_spr_gen_out = 0;
+        case (bit_spr_compositor)
+        2'b00: begin // copy
+            rnd_spr_gen_out = rnd_data_out; // copy tile art out (transparency is handled with the wr_en)
+        end
+        2'b01: begin // 50/50
+            rnd_spr_gen_tmp      = {1'b0, rnd_data_out[7:5]} + rnd_buf_rd_data[7:5];
+            rnd_spr_gen_out[7:5] = rnd_spr_gen_tmp[3:1];
+            rnd_spr_gen_tmp      = {1'b0, rnd_data_out[4:2]} + rnd_buf_rd_data[4:2];
+            rnd_spr_gen_out[4:2] = rnd_spr_gen_tmp[3:1];
+            rnd_spr_gen_tmp      = {1'b0, rnd_data_out[1:0]} + rnd_buf_rd_data[1:0];
+            rnd_spr_gen_out[1:0] = rnd_spr_gen_tmp[2:1];
+        end
+        2'b10: begin // sat add
+            rnd_spr_gen_tmp      = {1'b0, rnd_data_out[7:5]} + rnd_buf_rd_data[7:5];
+            rnd_spr_gen_out[7:5] = rnd_spr_gen_tmp[3] ? 3'd7 : rnd_spr_gen_tmp[2:0];
+            rnd_spr_gen_tmp      = {1'b0, rnd_data_out[4:2]} + rnd_buf_rd_data[4:2];
+            rnd_spr_gen_out[4:2] = rnd_spr_gen_tmp[3] ? 3'd7 : rnd_spr_gen_tmp[2:0];
+            rnd_spr_gen_tmp      = {1'b0, rnd_data_out[1:0]} + rnd_buf_rd_data[1:0];
+            rnd_spr_gen_out[1:0] = rnd_spr_gen_tmp[2] ? 2'd3 : rnd_spr_gen_tmp[1:0];
+        end
+        2'b11: begin // sat sub
+            rnd_spr_gen_tmp      = {1'b0, rnd_buf_rd_data[7:5]} - {1'b0, rnd_data_out[7:5]};
+            rnd_spr_gen_out[7:5] = rnd_spr_gen_tmp[3] ? 3'd0 : rnd_spr_gen_tmp[2:0];
+            rnd_spr_gen_tmp      = {1'b0, rnd_buf_rd_data[4:2]} - {1'b0, rnd_data_out[4:2]};
+            rnd_spr_gen_out[4:2] = rnd_spr_gen_tmp[3] ? 3'd0 : rnd_spr_gen_tmp[2:0];
+            rnd_spr_gen_tmp      = {1'b0, rnd_buf_rd_data[1:0]} - {1'b0, rnd_data_out[1:0]};
+            rnd_spr_gen_out[1:0] = rnd_spr_gen_tmp[3] ? 2'd0 : rnd_spr_gen_tmp[1:0];
         end
         endcase
     end
@@ -912,6 +954,7 @@ module tilemode #(
                     end
                 end
                 1: begin
+                    // set address of first pixel
                     spr_row_base = VRAM_ADDR_SPR_ART +
                         {bit_spr_index, 6'b000000} +
                         (bit_spr_size ? {rnd_spr_start_line, 4'b0000}
@@ -919,21 +962,28 @@ module tilemode #(
                     rnd_spr_addr <= spr_row_base +
                         (bit_spr_flip_x ? (bit_spr_dim - 5'd1 - rnd_spr_x_skip)
                                         : rnd_spr_x_skip);
+                    // set scanbuf read pointer
+                    rnd_buf_rd_addr <= rnd_spr_x_cur[7:0];
                 end
                 2: begin
                     // Wait 1 cycle for registered VRAM read; advance art addr for pixel 1
                     rnd_spr_addr <= bit_spr_flip_x ? (rnd_spr_addr - 16'd1)
                                                    : (rnd_spr_addr + 16'd1);
+                    // advance read pointer priming it to loop on cnt==3
+                    rnd_buf_rd_addr <= rnd_buf_rd_addr + 1'b1;
                 end
                 3: begin
                     // Advance art addr for subsequent pixel
                     rnd_spr_addr <= bit_spr_flip_x ? (rnd_spr_addr - 16'd1)
                                                    : (rnd_spr_addr + 16'd1);
 
+                    // advance read pointer
+                    rnd_buf_rd_addr <= rnd_buf_rd_addr + 1'b1;
+
                     // Write visible scanout pixel (clamped to 0..255)
                     if ((rnd_spr_x_cur >= 10'sd0) && (rnd_spr_x_cur < 10'sd256)) begin
-                        rnd_buf_wr_addr    <= rnd_spr_x_cur[7:0];
-                        rnd_buf_wr_data <= rnd_data_out;
+                        rnd_buf_wr_addr <= rnd_spr_x_cur[7:0];
+                        rnd_buf_wr_data <= rnd_spr_gen_out;
                         rnd_buf_wr_en   <= (rnd_data_out == TRANSPARENT_PIXEL) ? 1'b0 : 1'b1;
                     end
 

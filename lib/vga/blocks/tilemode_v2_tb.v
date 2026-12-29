@@ -105,18 +105,18 @@ module tilemode_tb;
             sprite_set_oam(     1,     i[5:0],     1,   i[7:0], 100,    1,  0,  0);
         end
 `else
-        //             enable, entry, sprno,   X,     Y, size, Xf, Yf
-        sprite_set_oam(     1,     0,     0,   100, 100,    0,  0,  0);
-        sprite_set_oam(     1,     1,     0,   108, 100,    0,  1,  0);
-        sprite_set_oam(     1,     2,     0,   116, 100,    0,  0,  1);
-        sprite_set_oam(     1,     3,     0,   124, 100,    0,  1,  1);
-        sprite_set_oam(     1,     4,     0,   252, 100,    0,  0,  0);
-        sprite_set_oam(     1,     5,     0,   -4,   -4,    0,  0,  0);
+        //             enable, entry, sprno,   X,     Y, size, Xf, Yf, comp, layer
+        sprite_set_oam(     1,     0,     0,   100, 100,    0,  0,  0, 2'b00, 0);
+        sprite_set_oam(     1,     1,     0,   108, 100,    0,  1,  0, 2'b01, 0);
+        sprite_set_oam(     1,     2,     0,   116, 100,    0,  0,  1, 2'b10, 0);
+        sprite_set_oam(     1,     3,     0,   124, 100,    0,  1,  1, 2'b11, 0);
+        sprite_set_oam(     1,     4,     0,   252, 100,    0,  0,  0, 2'b00, 0);
+        sprite_set_oam(     1,     5,     0,    -4,  -4,    0,  0,  0, 2'b00, 0);
 
-        sprite_set_oam(     1,     6,     1,   100, 120,    1,  0,  0);
-        sprite_set_oam(     1,     7,     1,   116, -7,    1,  1,  0);
-        sprite_set_oam(     1,     8,     1,   -8,  120,    1,  0,  1);
-        sprite_set_oam(     1,     9,     1,   252, 120,    1,  1,  1);
+        sprite_set_oam(     1,     6,     1,   100, 120,    1,  0,  0, 2'b00, 0);
+        sprite_set_oam(     1,     7,     1,   116,  -7,    1,  1,  0, 2'b00, 0);
+        sprite_set_oam(     1,     8,     1,    -8, 120,    1,  0,  1, 2'b00, 0);
+        sprite_set_oam(     1,     9,     1,   252, 120,    1,  1,  1, 2'b00, 0);
 `endif
 
         //              entry, size
@@ -323,13 +323,15 @@ module tilemode_tb;
     input size;
     input X_flip;
     input Y_flip;
+    input [1:0] comp;
+    input layer;
     reg [15:0] addr;
     begin
         addr = VRAM_ADDR_SPR_OAM + (4 * entry);
         vram_poke(addr + 0, {enable, index});
         vram_poke(addr + 1, X);
         vram_poke(addr + 2, Y);
-        vram_poke(addr + 3, {3'b000, Y[8], X[8], Y_flip, X_flip, size});
+        vram_poke(addr + 3, {comp, layer, Y[8], X[8], Y_flip, X_flip, size});
     end
     endtask
 
