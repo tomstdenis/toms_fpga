@@ -291,7 +291,7 @@ module timmy65_soc #(
         .x_dbl(1'b0), .y_dbl(1'b0),
         .rd_data(text_vga_rd_data), .rd_addr(text_vga_rd_addr),
         .h_sync(text_vga_h_sync), .h_blank(text_vga_h_blank),
-        .v_sync(text_vga_v_sync), .v_blank(text_vga_v_blank),
+        .v_sync(text_vga_v_sync), .v_blank(text_vga_v_blank), .active_video(text_vga_active_video),
         .vga_r(text_vga_r), .vga_g(text_vga_g), .vga_b(text_vga_b)
     );
 
@@ -314,7 +314,7 @@ module timmy65_soc #(
         .cpu_clk(cpu_clk), .vga_clk(vga_clk), .rst_n(vrst_n),
         .cpu_wr_en(tile_wr_en), .cpu_addr(tile_addr), .cpu_data_in(tile_data_in), .cpu_data_out(tile_data_out),
         .h_sync(tile_vga_h_sync), .h_blank(tile_vga_h_blank),
-        .v_sync(tile_vga_v_sync), .v_blank(tile_vga_v_blank),
+        .v_sync(tile_vga_v_sync), .v_blank(tile_vga_v_blank), .active_video(tile_vga_active_video),
         .vga_r(tile_vga_r), .vga_g(tile_vga_g), .vga_b(tile_vga_b)
     );
 

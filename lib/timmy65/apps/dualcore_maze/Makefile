@@ -1,3 +1,2 @@
-OBJS  = mulscale.o main.o ../lib/timmy65.a
-OBJS2 = mulscale.o main2.o ../lib/crt0.o
+OBJS2 = main2.o ../lib/crt0.o ../lib/mulscale.o
 include ../makefile.dual
