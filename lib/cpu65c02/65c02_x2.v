@@ -160,6 +160,7 @@ module cpu_65c02
         endcase
 
         // ADC
+        alu_tmp = {1'b0, cpu_A} + (decoder_vector[`DECODER_RETIRE_ADC] ? bus_dout : {1'b0, ~bus_dout}) + {8'b0, cpu_SR[FLAGS_C]};
         if (cpu_SR[FLAGS_D]) begin
             // handle BCD math...
             alu_tmp = cpu_A[3:0] + bus_dout[3:0] + cpu_SR[FLAGS_C];
@@ -184,7 +185,7 @@ module cpu_65c02
             alu_adc_flags[FLAGS_Z] = (alu_tmp[7:0] == 0) ? 1'b1 : 1'b0;
         end else begin
             // normal math for real people...
-            alu_tmp                = cpu_A + bus_dout + cpu_SR[FLAGS_C];
+//            alu_tmp                = cpu_A + bus_dout + cpu_SR[FLAGS_C];
             alu_adc_out            = alu_tmp[7:0];
             alu_adc_flags          = cpu_SR; // copy all by default
             // TODO: we can probably common the flags settings between various opcode classes
@@ -224,7 +225,7 @@ module cpu_65c02
             // matches your current ADC BCD block's restraint.
         end else begin
             // Binary SBC: A - M - (1 - C) == A + ~M + C
-            alu_tmp                = {1'b0, cpu_A} + {1'b0, ~bus_dout} + {8'b0, cpu_SR[FLAGS_C]};
+//            alu_tmp                = {1'b0, cpu_A} + {1'b0, ~bus_dout} + {8'b0, cpu_SR[FLAGS_C]};
             alu_sbc_out            = alu_tmp[7:0];
             alu_sbc_flags[FLAGS_C] = alu_tmp[8]; // 1 = no borrow, 0 = borrow
             alu_sbc_flags[FLAGS_N] = alu_sbc_out[7];

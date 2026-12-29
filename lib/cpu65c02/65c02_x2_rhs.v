@@ -217,7 +217,7 @@
                 2: begin
                     bus_addr          <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
                     opcode_addr       <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
-                    if (~penalty || ({1'b0, opcode_addr[7:0]} + cpu_X) < 9'd256) begin
+                    if (~penalty || ~opcode_addr[8]) begin
                         bus_oe        <= 1'b1;
                         rhs_done      <= 1'b1;               // bus_dout is the rhs next
                     end
@@ -262,7 +262,7 @@
                 2: begin
                     bus_addr          <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
                     opcode_addr       <= {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
-                    if (~penalty || ({1'b0, opcode_addr[7:0]} + cpu_Y) < 9'd256) begin
+                    if (~penalty || ~opcode_addr[8]) begin
                         bus_oe        <= 1'b1;
                         rhs_done      <= 1'b1;               // bus_dout is the rhs next
                     end
