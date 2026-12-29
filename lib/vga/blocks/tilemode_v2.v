@@ -258,23 +258,76 @@ module tilemode #(
 
   Use scan_line_no as a mux to move signals from one BRAM to another.
 */
-// SCANOUT buffer 2KB
-    reg [7:0]  scanout[0:2047];
+// scanout/render buffers
+    reg [7:0]  buf0[0:2047];
+    reg [10:0] buf0_wr_addr;
+    reg [7:0]  buf0_wr_data;
+    reg        buf0_wr_en;
+    reg [10:0] buf0_rd_addr;
+    reg [7:0]  buf0_rd_data;
+
+    reg [7:0]  buf1[0:2047];
+    reg [10:0] buf1_wr_addr;
+    reg [7:0]  buf1_wr_data;
+    reg        buf1_wr_en;
+    reg [10:0] buf1_rd_addr;
+    reg [7:0]  buf1_rd_data;
+
     reg [7:0]  rnd_buf_wr_addr;           // render port (write)
     reg [7:0]  rnd_buf_wr_data;
     reg        rnd_buf_wr_en;
+    reg [7:0]  rnd_buf_rd_addr;           // render port (write)
+    reg [7:0]  rnd_buf_rd_data;           // render port (write)
+
     reg [7:0]  scan_buf_rd_addr;          // SCANOUT port (read)
     reg [7:0]  scan_buf_rd_data;
     reg        scan_line_no;            // which line is being rendered
     reg        scan_line_strobe;        // goes high for 1 cycle when line buffer swaps
 
+    // buf0 memory
     always @(posedge vga_clk) begin
-        if (rnd_buf_wr_en) begin
-            scanout[{2'b00, ~scan_line_no, rnd_buf_wr_addr}] <= rnd_buf_wr_data;
+        if (buf0_wr_en) begin
+            buf0[buf0_wr_addr] <= buf0_wr_data;
         end
+        buf0_rd_data <= buf0[buf0_rd_addr];
     end
+
+    // buf1 memory
     always @(posedge vga_clk) begin
-        scan_buf_rd_data <= scanout[{2'b00, scan_line_no, scan_buf_rd_addr}];
+        if (buf1_wr_en) begin
+            buf1[buf1_wr_addr] <= buf1_wr_data;
+        end
+        buf1_rd_data <= buf1[buf1_rd_addr];
+    end
+
+    always @(*) begin
+        if (~scan_line_no) begin
+            // scan from buf0
+            buf0_rd_addr     = {3'b000, scan_buf_rd_addr};
+            scan_buf_rd_data = buf0_rd_data;
+            buf0_wr_en       = 1'b0;
+            buf0_wr_addr     = 0;
+            buf0_wr_data     = 0;
+            // render to buf1
+            buf1_rd_addr     = {3'b000, rnd_buf_rd_addr};
+            rnd_buf_rd_data  = buf1_rd_data;
+            buf1_wr_addr     = {3'b000, rnd_buf_wr_addr};
+            buf1_wr_data     = rnd_buf_wr_data;
+            buf1_wr_en       = rnd_buf_wr_en;
+        end else begin
+            // scan from buf1
+            buf1_rd_addr     = {3'b000, scan_buf_rd_addr};
+            scan_buf_rd_data = buf1_rd_data;
+            buf1_wr_en       = 1'b0;
+            buf1_wr_addr     = 0;
+            buf1_wr_data     = 0;
+            // render to buf0
+            buf0_rd_addr     = {3'b000, rnd_buf_rd_addr};
+            rnd_buf_rd_data  = buf0_rd_data;
+            buf0_wr_addr     = {3'b000, rnd_buf_wr_addr};
+            buf0_wr_data     = rnd_buf_wr_data;
+            buf0_wr_en       = rnd_buf_wr_en;
+        end
     end
 
 // SCANOUT driver (generates the 512x448 image from the scanout BRAM)

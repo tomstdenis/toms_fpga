@@ -189,7 +189,8 @@ module tilemode_tb;
     integer i;
     begin
         for (i = 0; i < 20480; i++) vram_poke(i, 0);
-        for (i = 0; i < 2048; i++)  dut.scanout[i] = 0;
+        for (i = 0; i < 2048; i++)  dut.buf0[i] = 0;
+        for (i = 0; i < 2048; i++)  dut.buf1[i] = 0;
     end
     endtask
 
@@ -401,4 +402,4 @@ module tilemode_tb;
 
 
 endmodule
-`include "tilemode.v"
+`include "tilemode_v2.v"
