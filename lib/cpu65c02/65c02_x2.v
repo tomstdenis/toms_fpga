@@ -1,30 +1,9 @@
 // version of the 65C02 that operates on a 2x clock
 // to benefit from a ROM table that reduces the
 // area of the original design (at least in theory)
-
-/*
-Original x2 (with phase but no refactoring):
-        +----------Count including submodules.
-        | 
-     6441 wires
-    11612 wire bits
-     6441 public wires
-    11612 public wire bits
-       10 ports
-       39 port bits
-        - memories
-        - memory bits
-        - processes
-        - cells
-     8054 submodules
-      145   CCU2C
-      668   L6MUX21
-     5455   LUT4
-     1659   PFUMX
-      127   TRELLIS_FF
-
-This module now:
-*/
+//
+// Requires memory that is on a clock that is 90deg
+// out of phase with clk.  
 
 `default_nettype none
 `timescale 1ns/1ps
@@ -131,7 +110,7 @@ module cpu_65c02
     end
 
     // decoder vector
-    (* ram_style = "block" *) reg [31:0] decoder_rom[0:255];
+    reg [31:0] decoder_rom[0:255];
     reg [31:0] decoder_vector;
     reg [2:0]  decoder_op3;
 
@@ -162,7 +141,6 @@ module cpu_65c02
         0: bus_effaddr = {8'h00, bus_dout};
         1: bus_effaddr = opcode_addr;
         2: bus_effaddr = {bus_dout, opcode_addr[7:0]};
-//        3: bus_effaddr = {7'b0, opcode_addr[8:0]} + {bus_dout, 8'h00};
         3: bus_effaddr = {bus_dout + opcode_addr[8], opcode_addr[7:0]};
         endcase
 
@@ -320,7 +298,7 @@ module cpu_65c02
     reg nmi_prev;
     reg nmi_pending;
     always @(posedge clk) begin
-        phase <= ~phase;
+        phase    <= ~phase;
         nmi_prev <= nmi_n;
         if (nmi_prev & ~nmi_n) begin
             nmi_pending <= 1'b1;
