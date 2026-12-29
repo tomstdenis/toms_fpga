@@ -444,14 +444,14 @@ module cpu_65c02
                             mul_cycle <= mul_cycle + 1'b1;
                             case (mul_cycle)
                             0: begin
-                                tci_mul_tmp     <= cpu_A * bus_dout;
+                                tci_mul_tmp      <= cpu_A * bus_dout;
                                 ncpu_SR[FLAGS_Z] <= (cpu_A == 0 || bus_dout == 0) ? 1'b1 : 1'b0;
                             end
                             1: begin
-                                {ncpu_X, ncpu_A}  <= tci_mul_tmp;
+                                {ncpu_X, ncpu_A} <= tci_mul_tmp;
                                 ncpu_SR[FLAGS_N] <= tci_mul_tmp[15];
+                                mul_cycle        <= 0;
                                 fetch_next();
-                                mul_cycle <= 0;
                             end
                             endcase
                         end
@@ -466,7 +466,7 @@ module cpu_65c02
                             mul_cycle <= mul_cycle + 1'b1;
                             case (mul_cycle)
                             0: begin
-                                tci_mul_tmp     <= cpu_A * bus_dout;
+                                tci_mul_tmp      <= cpu_A * bus_dout;
                             end
                             1: begin
                                 {ncpu_SR[FLAGS_C], ncpu_X, ncpu_Y}  <= {cpu_X, cpu_Y} + tci_mul_tmp;
@@ -474,8 +474,8 @@ module cpu_65c02
                             2: begin
                                 ncpu_SR[FLAGS_N] <= cpu_X[7];
                                 ncpu_SR[FLAGS_Z] <= {cpu_X,cpu_Y} == 0 ? 1'b1 : 1'b0;
+                                mul_cycle        <= 0;
                                 fetch_next();
-                                mul_cycle <= 0;
                             end
                             endcase
                         end
