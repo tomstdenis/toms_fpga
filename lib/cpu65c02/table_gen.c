@@ -31,8 +31,6 @@ enum {
   RETIRE_LSR,
   RETIRE_OR,
   RETIRE_RMBSMB,
-  RETIRE_ROL,
-  RETIRE_ROR,
   RETIRE_SBC,
   RETIRE_STACK,
   RETIRE_STORE,
@@ -68,8 +66,6 @@ const char *bitnames[] = {
     "RETIRE_LSR",
     "RETIRE_OR",
     "RETIRE_RMBSMB",
-    "RETIRE_ROL",
-    "RETIRE_ROR",
     "RETIRE_SBC",
     "RETIRE_STACK", 
     "RETIRE_STORE",
@@ -214,15 +210,15 @@ struct {
     { 0x01, RHS_INDX,   RETIRE_OR, 0 }, // OR ($oper,X)
     { 0x11, RHS_INDY,   RETIRE_OR, 0}, // OR ($oper),Y
 
-    { 0x26, RHS_ZP,     RETIRE_ROL, 0 }, // ROL $zp
-    { 0x36, RHS_ZPX,    RETIRE_ROL, 0 }, // ROL zp,x
-    { 0x2E, RHS_ABS16,  RETIRE_ROL, 0 }, // ROL $oper
-    { 0x3E, RHS_ABSX,   RETIRE_ROL, 1 }, // ROL $oper,X
+    { 0x26, RHS_ZP,     RETIRE_ASL_RMW, 1 }, // ROL $zp
+    { 0x36, RHS_ZPX,    RETIRE_ASL_RMW, 1 }, // ROL zp,x
+    { 0x2E, RHS_ABS16,  RETIRE_ASL_RMW, 1 }, // ROL $oper
+    { 0x3E, RHS_ABSX,   RETIRE_ASL_RMW, 0 }, // ROL $oper,X
 
-    { 0x66, RHS_ZP,     RETIRE_ROR, 0 }, // ROR $zp
-    { 0x76, RHS_ZPX,    RETIRE_ROR, 0 }, // ROR zp,x
-    { 0x6E, RHS_ABS16,  RETIRE_ROR, 0 }, // ROR $oper
-    { 0x7E, RHS_ABSX,   RETIRE_ROR, 1 }, // ROR $oper,X
+    { 0x66, RHS_ZP,     RETIRE_LSR, 1 }, // ROR $zp
+    { 0x76, RHS_ZPX,    RETIRE_LSR, 1 }, // ROR zp,x
+    { 0x6E, RHS_ABS16,  RETIRE_LSR, 1 }, // ROR $oper
+    { 0x7E, RHS_ABSX,   RETIRE_LSR, 0 }, // ROR $oper,X
 
     { 0x07,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB
     { 0x17,        0,   RETIRE_RMBSMB, 0 }, // RMB/SMB

@@ -251,18 +251,6 @@ module cpu_65c02
         alu_or_flags[FLAGS_N] = alu_or_out[7];
         alu_or_flags[FLAGS_Z] = (alu_or_out == 0) ? 1'b1 : 1'b0;
 
-        // ASL
-        alu_asl_flags = cpu_SR;
-        if (opcode_ea == 8'h0A) begin
-            alu_asl_flags[FLAGS_C] = cpu_A[7];
-            alu_asl_out            = {cpu_A[6:0], 1'b0};
-        end else begin
-            alu_asl_flags[FLAGS_C] = bus_dout[7];
-            alu_asl_out            = {bus_dout[6:0], 1'b0};
-        end
-        alu_asl_flags[FLAGS_N] = alu_asl_out[7];
-        alu_asl_flags[FLAGS_Z] = (alu_asl_out == 0) ? 1'b1 : 1'b0;
-
         // BIT
         alu_bit_flags          = cpu_SR;
         alu_tmp                = cpu_A & bus_dout;
@@ -270,41 +258,29 @@ module cpu_65c02
         alu_bit_flags[FLAGS_N] = bus_dout[7];
         alu_bit_flags[FLAGS_V] = bus_dout[6];
 
+        // ASL
+        alu_asl_flags = cpu_SR;
+        if (opcode_l[3:0] == 4'hA) begin // match 8'h0A ASL and 8'h2A ROL
+            alu_asl_flags[FLAGS_C] = cpu_A[7];
+            alu_asl_out            = {cpu_A[6:0], opcode_l[5] & cpu_SR[FLAGS_C]};
+        end else begin
+            alu_asl_flags[FLAGS_C] = bus_dout[7];
+            alu_asl_out            = {bus_dout[6:0], opcode_l[5] & cpu_SR[FLAGS_C]};
+        end
+        alu_asl_flags[FLAGS_N] = alu_asl_out[7];
+        alu_asl_flags[FLAGS_Z] = (alu_asl_out == 0) ? 1'b1 : 1'b0;
+
         // LSR
         alu_lsr_flags = cpu_SR;
-        if (opcode_ea == 8'h4A) begin
+        if (opcode_l[3:0] == 4'hA) begin // match 4A LSR and 6A ROR
             alu_lsr_flags[FLAGS_C] = cpu_A[0];
-            alu_lsr_out            = {1'b0, cpu_A[7:1]};
+            alu_lsr_out            = {opcode_l[5] & cpu_SR[FLAGS_C], cpu_A[7:1]};
         end else begin
             alu_lsr_flags[FLAGS_C] = bus_dout[0];
-            alu_lsr_out            = {1'b0, bus_dout[7:1]};
+            alu_lsr_out            = {opcode_l[5] & cpu_SR[FLAGS_C], bus_dout[7:1]};
         end
-        alu_lsr_flags[FLAGS_N] = 1'b0;
+        alu_lsr_flags[FLAGS_N] = opcode_l[5] & cpu_SR[FLAGS_C];
         alu_lsr_flags[FLAGS_Z] = (alu_lsr_out == 0) ? 1'b1 : 1'b0;
-
-        // ROL
-        alu_rol_flags = cpu_SR;
-        if (opcode_ea == 8'h2A) begin
-            alu_rol_flags[FLAGS_C] = cpu_A[7];
-            alu_rol_out            = {cpu_A[6:0], cpu_SR[FLAGS_C]};
-        end else begin
-            alu_rol_flags[FLAGS_C] = bus_dout[7];
-            alu_rol_out            = {bus_dout[6:0], cpu_SR[FLAGS_C]};
-        end
-        alu_rol_flags[FLAGS_N] = alu_rol_out[7];
-        alu_rol_flags[FLAGS_Z] = (alu_rol_out == 0) ? 1'b1 : 1'b0;
-
-        // ROR
-        alu_ror_flags = cpu_SR;
-        if (opcode_ea == 8'h6A) begin
-            alu_ror_flags[FLAGS_C] = cpu_A[0];
-            alu_ror_out            = {cpu_SR[FLAGS_C], cpu_A[7:1]};
-        end else begin
-            alu_ror_flags[FLAGS_C] = bus_dout[0];
-            alu_ror_out            = {cpu_SR[FLAGS_C], bus_dout[7:1]};
-        end
-        alu_ror_flags[FLAGS_N] = alu_ror_out[7];
-        alu_ror_flags[FLAGS_Z] = (alu_ror_out == 0) ? 1'b1 : 1'b0;
     end
 
     reg [15:0] tci_mul_tmp;
@@ -428,8 +404,6 @@ module cpu_65c02
                 if (decoder_vector[`DECODER_RETIRE_LOAD])    retire_load(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_LSR])     retire_lsr_rmw(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_OR])      retire_or();
-                if (decoder_vector[`DECODER_RETIRE_ROL])     retire_rol_rmw(decoder_op3);
-                if (decoder_vector[`DECODER_RETIRE_ROR])     retire_ror_rmw(decoder_op3);
                 if (decoder_vector[`DECODER_RETIRE_RMBSMB])  retire_rmbsmb();
                 if (decoder_vector[`DECODER_RETIRE_SBC])     retire_sbc();
                 if (decoder_vector[`DECODER_RETIRE_STACK])   retire_stack(decoder_op3);
@@ -748,13 +722,13 @@ module cpu_65c02
 //                    8'h7A: begin retire_pop(3); end                             // PLY
 
                 // *** ROL/ROR ***
-                    8'h2A: begin rhs_done <= 1'b1; retire_rol(); end   // ROL A
+                    8'h2A: begin rhs_done <= 1'b1; retire_asl(); end   // ROL A (uses ASL retire)
 //                    8'h26: begin rhs_zp();    retire_rol_rmw(0); end   // ROL $zp
 //                    8'h36: begin rhs_zpx();   retire_rol_rmw(0); end   // ROL zp,X
 //                    8'h2E: begin rhs_abs16(); retire_rol_rmw(0); end   // ROL $oper
 //                    8'h3E: begin rhs_absx(1); retire_rol_rmw(1); end   // ROL $oper,X
 
-                    8'h6A: begin rhs_done <= 1'b1; retire_ror(); end   // ROR A
+                    8'h6A: begin rhs_done <= 1'b1; retire_lsr(); end   // ROR A
 //                    8'h66: begin rhs_zp();    retire_ror_rmw(0); end   // ROR $zp
 //                    8'h76: begin rhs_zpx();   retire_ror_rmw(0); end   // ROR zp,X
 //                    8'h6E: begin rhs_abs16(); retire_ror_rmw(0); end   // ROR $oper
