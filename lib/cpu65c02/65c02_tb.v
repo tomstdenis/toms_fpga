@@ -88,15 +88,15 @@ module cpu65c02_tb;
             repeat (2) @(posedge clk);
             @(negedge clk);
             rst_n = 1'b1;
-            repeat (2) @(posedge clk);
+            repeat (2) @(posedge dut.phase);
             if (cycles) begin
-                if (test_A !== 8'hxx)  dut.cpu_A  = test_A;
-                if (test_X !== 8'hxx)  dut.cpu_X  = test_X;
-                if (test_Y !== 8'hxx)  dut.cpu_Y  = test_Y;
-                if (test_SP !== 8'hxx) dut.cpu_SP = test_SP;
-                if (test_SR !== 8'hxx) dut.cpu_SR = test_SR;
+                if (test_A  !== 8'hxx) begin dut.cpu_A  = test_A;  dut.ncpu_A  = test_A;  end
+                if (test_X  !== 8'hxx) begin dut.cpu_X  = test_X;  dut.ncpu_X  = test_X;  end
+                if (test_Y  !== 8'hxx) begin dut.cpu_Y  = test_Y;  dut.ncpu_Y  = test_Y;  end
+                if (test_SP !== 8'hxx) begin dut.cpu_SP = test_SP; dut.ncpu_SP = test_SP; end
+                if (test_SR !== 8'hxx) begin dut.cpu_SR = test_SR; dut.ncpu_SR = test_SR; end
             end
-            repeat (cycles) @(posedge clk);
+            repeat (cycles+1) @(posedge dut.phase);
             #1;
             if (dut.cpu_PC !== exp_pc) begin
                 $display("FAIL @%0t PC: got %04h exp %04h", $time, dut.cpu_PC, exp_pc);

@@ -43,6 +43,14 @@ module cpu_65c02
     reg [15:0] cpu_PC;              // PC address 
     reg [7:0]  cpu_SR;              // status register
 
+    // ISA next state, on phase=0 this is committed to the main state
+    reg [7:0]  ncpu_A;               // accumulator
+    reg [7:0]  ncpu_X;               // X register
+    reg [7:0]  ncpu_Y;               // Y register
+    reg [7:0]  ncpu_SP;              // Stack pointer
+    reg [15:0] ncpu_PC;              // PC address 
+    reg [7:0]  ncpu_SR;              // status register
+
     // FSM state
     reg [2:0]  bus_cycle;           // which cycle of the opcode are we
     reg [7:0]  opcode_l;            // latched opcode
@@ -312,6 +320,16 @@ module cpu_65c02
             nmi_pending <= 1'b1;
         end
 
+        if (~phase) begin
+            // commit cpu state
+            cpu_A   <= ncpu_A;
+            cpu_X   <= ncpu_X;
+            cpu_Y   <= ncpu_Y;
+            cpu_SP  <= ncpu_SP;
+            cpu_PC  <= ncpu_PC;
+            cpu_SR  <= ncpu_SR;
+        end
+
         // latch the opcode in cycle 0.0
         if (~phase && bus_cycle == 0) begin
             opcode_l     <= bus_dout;         // latch the opcode
@@ -347,21 +365,21 @@ module cpu_65c02
                     bus_din         <= opcode_addr[15:8];
                     bus_wr_en       <= 1'b1;
                     bus_addr        <= 16'h0100 + cpu_SP;
-                    cpu_SP          <= cpu_SP - 1'b1;
+                    ncpu_SP         <= cpu_SP - 1'b1;
                 end
                 2: begin // put lo PC on stack
                     bus_din         <= opcode_addr[7:0];
                     bus_wr_en       <= 1'b1;
                     bus_addr        <= 16'h0100 + cpu_SP;
-                    cpu_SP          <= cpu_SP - 1'b1;
+                    ncpu_SP         <= cpu_SP - 1'b1;
                 end
                 3: begin // put SR on the stack
                     bus_din         <= (cpu_SR | 8'h20) & ~(1<<FLAGS_B);
                     bus_wr_en       <= 1'b1;
                     bus_addr        <= 16'h0100 + cpu_SP;
-                    cpu_SP          <= cpu_SP - 1'b1;
-                    cpu_SR[FLAGS_I] <= 1'b1; // disable IRQs
-                    cpu_SR[FLAGS_D] <= 1'b0; // IRQ should clear D flag
+                    ncpu_SP          <= cpu_SP - 1'b1;
+                    ncpu_SR[FLAGS_I] <= 1'b1; // disable IRQs
+                    ncpu_SR[FLAGS_D] <= 1'b0; // IRQ should clear D flag
                 end
                 4: begin // fetch lo byte of vector
                     bus_addr        <= int_is_irq ? IRQ_VECTOR : NMI_VECTOR;
@@ -375,7 +393,7 @@ module cpu_65c02
                 6: begin // latch hi byte
                     bus_addr        <= {bus_dout, opcode_addr[7:0]};
                     bus_oe          <= 1'b1;
-                    cpu_PC          <= {bus_dout, opcode_addr[7:0]};
+                    ncpu_PC         <= {bus_dout, opcode_addr[7:0]};
                     irq_cycle       <= 0;
                     bus_cycle       <= 0;
                 end
@@ -427,11 +445,11 @@ module cpu_65c02
                             case (mul_cycle)
                             0: begin
                                 tci_mul_tmp     <= cpu_A * bus_dout;
-                                cpu_SR[FLAGS_Z] <= (cpu_A == 0 || bus_dout == 0) ? 1'b1 : 1'b0;
+                                ncpu_SR[FLAGS_Z] <= (cpu_A == 0 || bus_dout == 0) ? 1'b1 : 1'b0;
                             end
                             1: begin
-                                {cpu_X, cpu_A}  <= tci_mul_tmp;
-                                cpu_SR[FLAGS_N] <= tci_mul_tmp[15];
+                                {ncpu_X, ncpu_A}  <= tci_mul_tmp;
+                                ncpu_SR[FLAGS_N] <= tci_mul_tmp[15];
                                 fetch_next();
                                 mul_cycle <= 0;
                             end
@@ -451,11 +469,11 @@ module cpu_65c02
                                 tci_mul_tmp     <= cpu_A * bus_dout;
                             end
                             1: begin
-                                {cpu_SR[FLAGS_C], cpu_X, cpu_Y}  <= {cpu_X, cpu_Y} + tci_mul_tmp;
+                                {ncpu_SR[FLAGS_C], ncpu_X, ncpu_Y}  <= {cpu_X, cpu_Y} + tci_mul_tmp;
                             end
                             2: begin
-                                cpu_SR[FLAGS_N] <= cpu_X[7];
-                                cpu_SR[FLAGS_Z] <= {cpu_X,cpu_Y} == 0 ? 1'b1 : 1'b0;
+                                ncpu_SR[FLAGS_N] <= cpu_X[7];
+                                ncpu_SR[FLAGS_Z] <= {cpu_X,cpu_Y} == 0 ? 1'b1 : 1'b0;
                                 fetch_next();
                                 mul_cycle <= 0;
                             end
@@ -541,25 +559,25 @@ module cpu_65c02
                     end
 
                     8'h18: begin // CLC
-                        cpu_SR[FLAGS_C] <= 1'b0;
+                        ncpu_SR[FLAGS_C] <= 1'b0;
                         if (bus_cycle == 1) begin
                             fetch_next();
                         end
                     end
                     8'hD8: begin // CLD
-                        cpu_SR[FLAGS_D] <= 1'b0;
+                        ncpu_SR[FLAGS_D] <= 1'b0;
                         if (bus_cycle == 1) begin
                             fetch_next();
                         end
                     end
                     8'h58: begin // CLI
-                        cpu_SR[FLAGS_I] <= 1'b0;
+                        ncpu_SR[FLAGS_I] <= 1'b0;
                         if (bus_cycle == 1) begin
                             fetch_next();
                         end
                     end
                     8'hB8: begin // CLV
-                        cpu_SR[FLAGS_V] <= 1'b0;
+                        ncpu_SR[FLAGS_V] <= 1'b0;
                         if (bus_cycle == 1) begin
                             fetch_next();
                         end
@@ -588,42 +606,42 @@ module cpu_65c02
                     8'h3A: begin // DEC A
                         incdec_tmp <= cpu_A - 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_A  <= incdec_tmp;
+                            ncpu_A  <= incdec_tmp;
                             retire_incdec();
                         end
                     end
                     8'hCA: begin // DEX
                         incdec_tmp <= cpu_X - 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_X  <= incdec_tmp;
+                            ncpu_X  <= incdec_tmp;
                             retire_incdec();
                         end
                     end
                     8'h88: begin // DEY
                         incdec_tmp <= cpu_Y - 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_Y  <= incdec_tmp;
+                            ncpu_Y  <= incdec_tmp;
                             retire_incdec();
                         end
                     end
                     8'h1A: begin // INC A
                         incdec_tmp <= cpu_A + 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_A  <= incdec_tmp;
+                            ncpu_A  <= incdec_tmp;
                             retire_incdec();
                         end
                     end
                     8'hE8: begin // INX
                         incdec_tmp <= cpu_X + 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_X  <= incdec_tmp;
+                            ncpu_X  <= incdec_tmp;
                             retire_incdec();
                         end
                     end
                     8'hC8: begin // INY
                         incdec_tmp <= cpu_Y + 1'b1;
                         if (bus_cycle == 1) begin
-                            cpu_Y  <= incdec_tmp;
+                            ncpu_Y  <= incdec_tmp;
                             retire_incdec();
                         end
                     end
@@ -665,7 +683,7 @@ module cpu_65c02
                             bus_addr  <= {bus_dout, opcode_addr[7:0]}; // new PC
                             bus_oe    <= 1'b1;
                             // setup new PC 
-                            cpu_PC    <= {bus_dout, opcode_addr[7:0]}; // new PC
+                            ncpu_PC    <= {bus_dout, opcode_addr[7:0]}; // new PC
                         end
                     end
                     8'h20: begin addr_abs16(); retire_jsr(); end // JSR $oper
@@ -757,9 +775,9 @@ module cpu_65c02
 //                    8'hF1: begin rhs_indy();   retire_sbc(); end // SBC ($oper),Y
 
                 // **** FLAGS SET ****
-                    8'h38: begin cpu_SR[FLAGS_C] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
-                    8'hF8: begin cpu_SR[FLAGS_D] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
-                    8'h78: begin cpu_SR[FLAGS_I] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
+                    8'h38: begin ncpu_SR[FLAGS_C] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
+                    8'hF8: begin ncpu_SR[FLAGS_D] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
+                    8'h78: begin ncpu_SR[FLAGS_I] <= 1; if (bus_cycle == 1) begin fetch_next(); end; end
 
                 // **** STORES ****
 //                    8'h92: begin addr_zp_ind(); retire_store(0, cpu_A); end // STA ($zp)
@@ -785,12 +803,12 @@ module cpu_65c02
 //                    8'h9E: begin addr_absx();   retire_store(1, 0); end // STZ $oper,X
 
                 // *** TRANSFERS ***
-                    8'hAA: begin cpu_X <= cpu_A;  retire_transfer(1, cpu_A); end // TAX
-                    8'hA8: begin cpu_Y <= cpu_A;  retire_transfer(1, cpu_A); end // TAY
-                    8'hBA: begin cpu_X <= cpu_SP; retire_transfer(1, cpu_SP); end // TSX
-                    8'h8A: begin cpu_A <= cpu_X;  retire_transfer(1, cpu_X); end // TXA
-                    8'h9A: begin cpu_SP <= cpu_X; retire_transfer(0, cpu_X); end // TXS
-                    8'h98: begin cpu_A <= cpu_Y;  retire_transfer(1, cpu_Y); end // TYA
+                    8'hAA: begin ncpu_X <= cpu_A;  retire_transfer(1, cpu_A); end // TAX
+                    8'hA8: begin ncpu_Y <= cpu_A;  retire_transfer(1, cpu_A); end // TAY
+                    8'hBA: begin ncpu_X <= cpu_SP; retire_transfer(1, cpu_SP); end // TSX
+                    8'h8A: begin ncpu_A <= cpu_X;  retire_transfer(1, cpu_X); end // TXA
+                    8'h9A: begin ncpu_SP <= cpu_X; retire_transfer(0, cpu_X); end // TXS
+                    8'h98: begin ncpu_A <= cpu_Y;  retire_transfer(1, cpu_Y); end // TYA
 
                 // *** RMB/SMB ***
 //                    8'h07, 8'h17, 8'h27, 8'h37, 8'h47, 8'h57, 8'h67, 8'h77,
@@ -817,12 +835,18 @@ module cpu_65c02
             opcode_l         <= 8'h4C;             // JMP abs16
             addr_done        <= 1'b0;
             rhs_done         <= 1'b0;
-            cpu_SP           <= 8'hFF;             // SP == FF
+            cpu_A            <= 8'h00;             // A = 0
             cpu_X            <= 8'h00;             // X = 0
             cpu_Y            <= 8'h00;             // Y = 0
-            cpu_A            <= 8'h00;             // A = 0
-            cpu_SR           <= 8'h00;             // clear flags
+            cpu_SP           <= 8'hFF;             // SP == FF
             cpu_PC           <= RESET_VECTOR;          // we already "read" the JMP opcode
+            cpu_SR           <= 8'h00;             // clear flags
+            ncpu_A           <= 8'h00;             // A = 0
+            ncpu_X           <= 8'h00;             // X = 0
+            ncpu_Y           <= 8'h00;             // Y = 0
+            ncpu_SP          <= 8'hFF;             // SP == FF
+            ncpu_PC          <= RESET_VECTOR;          // we already "read" the JMP opcode
+            ncpu_SR          <= 8'h00;             // clear flags
 
             bus_cycle        <= 1;                 // start on cycle 1 of the JMP
             bus_addr         <= RESET_VECTOR;          // start bus read of first byte
@@ -851,7 +875,7 @@ module cpu_65c02
     end
 
 `include "cpu65c02/65c02_x2_retire.v"
-`include "cpu65c02/65c02_rhs.v"
+`include "cpu65c02/65c02_x2_rhs.v"
 
     // fetch the next opcode (advances PC as well)
     task fetch_next;
@@ -861,7 +885,7 @@ module cpu_65c02
         bus_cycle <= 0;
         addr_done <= 1'b0;
         rhs_done  <= 1'b0;
-        cpu_PC    <= cpu_PC + 1'b1;
+        ncpu_PC   <= cpu_PC + 1'b1;
     end
     endtask
 endmodule

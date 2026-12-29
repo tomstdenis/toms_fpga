@@ -4,8 +4,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_adc_out;
-            cpu_SR <= alu_adc_flags;
+            ncpu_A  <= alu_adc_out;
+            ncpu_SR <= alu_adc_flags;
         end
     end
     endtask
@@ -15,8 +15,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_and_out;
-            cpu_SR <= alu_and_flags;
+            ncpu_A  <= alu_and_out;
+            ncpu_SR <= alu_and_flags;
         end
     end
     endtask
@@ -26,8 +26,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_eor_out;
-            cpu_SR <= alu_eor_flags;
+            ncpu_A  <= alu_eor_out;
+            ncpu_SR <= alu_eor_flags;
         end
     end
     endtask
@@ -37,8 +37,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_or_out;
-            cpu_SR <= alu_or_flags;
+            ncpu_A  <= alu_or_out;
+            ncpu_SR <= alu_or_flags;
         end
     end
     endtask
@@ -48,8 +48,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_asl_out;
-            cpu_SR <= alu_asl_flags;
+            ncpu_A  <= alu_asl_out;
+            ncpu_SR <= alu_asl_flags;
         end
     end
     endtask
@@ -70,7 +70,7 @@
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_asl_out;
-                cpu_SR    <= alu_asl_flags;
+                ncpu_SR    <= alu_asl_flags;
             end
         end
     end
@@ -83,10 +83,10 @@
         if (rhs_done) begin
             fetch_next();
             if (mem) begin
-                cpu_SR <= alu_bit_flags;
+                ncpu_SR <= alu_bit_flags;
             end else begin
                 // immediates only copy Z
-                cpu_SR[FLAGS_Z] <= alu_bit_flags[FLAGS_Z];
+                ncpu_SR[FLAGS_Z] <= alu_bit_flags[FLAGS_Z];
             end
         end
     end
@@ -99,7 +99,7 @@
                 if (~branch_taken) begin
                     fetch_next();
                 end else begin
-                    cpu_PC      <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                    ncpu_PC     <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
                     bus_addr    <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
                     opcode_addr <= cpu_PC + 1'b1; // address of next opcode
                 end
@@ -139,9 +139,9 @@
             end
         endcase
         if (rhs_done) begin
-            cpu_SR[FLAGS_C] <= (cmp_tmp >= bus_dout) ? 1'b1 : 1'b0;
-            cpu_SR[FLAGS_Z] <= (cmp_tmp == bus_dout) ? 1'b1 : 1'b0;
-            cpu_SR[FLAGS_N] <= (cmp_tmp < bus_dout) ? 1'b1 : 1'b0;
+            ncpu_SR[FLAGS_C] <= (cmp_tmp >= bus_dout) ? 1'b1 : 1'b0;
+            ncpu_SR[FLAGS_Z] <= (cmp_tmp == bus_dout) ? 1'b1 : 1'b0;
+            ncpu_SR[FLAGS_N] <= (cmp_tmp < bus_dout) ? 1'b1 : 1'b0;
             fetch_next();
         end
     end
@@ -151,8 +151,8 @@
     task retire_incdec;
     begin
         fetch_next();
-        cpu_SR[FLAGS_Z] <= (incdec_tmp == 0) ? 1'b1 : 1'b0;
-        cpu_SR[FLAGS_N] <= incdec_tmp[7];
+        ncpu_SR[FLAGS_Z] <= (incdec_tmp == 0) ? 1'b1 : 1'b0;
+        ncpu_SR[FLAGS_N] <= incdec_tmp[7];
     end
     endtask
 
@@ -168,8 +168,8 @@
                 fetch_next();
             end else if (incdec_rmw_cycle == 1) begin
                 // update flags 
-                cpu_SR[FLAGS_N] <= bus_din[7];
-                cpu_SR[FLAGS_Z] <= (bus_din == 0) ? 1'b1 : 1'b0;
+                ncpu_SR[FLAGS_N] <= bus_din[7];
+                ncpu_SR[FLAGS_Z] <= (bus_din == 0) ? 1'b1 : 1'b0;
                 bus_wr_en       <= 1'b1;
             end else if (incdec_rmw_cycle == 0) begin
                 // store value
@@ -195,7 +195,7 @@
             end
             1: begin  // load hi byte
                 bus_addr    <= {bus_dout, opcode_addr[7:0]};
-                cpu_PC      <= {bus_dout, opcode_addr[7:0]};
+                ncpu_PC     <= {bus_dout, opcode_addr[7:0]};
             end
             2: begin
                 bus_oe      <= 1'b1;
@@ -213,7 +213,7 @@
             0: begin                                 // load ZP address
                 bus_addr <= cpu_PC + 1'b1;
                 bus_oe   <= 1'b1;
-                cpu_PC   <= cpu_PC + 1'b1;
+                ncpu_PC  <= cpu_PC + 1'b1;
             end
             1: begin                                  // load from ZP
                 bus_addr <= {8'h00, bus_dout};
@@ -223,15 +223,15 @@
                 bbr_tmp  <= bus_dout;
                 bus_addr <= cpu_PC + 1'b1;
                 bus_oe   <= 1'b1;
-                cpu_PC   <= cpu_PC + 1'b1;
+                ncpu_PC  <= cpu_PC + 1'b1;
             end
             3: begin
                 if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
                     // take branch
                     opcode_addr <= cpu_PC;  // save old PC
-                    cpu_PC      <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
+                    ncpu_PC     <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
                 end else begin
-                    cpu_PC <= cpu_PC + 1'b1;
+                    ncpu_PC     <= cpu_PC + 1'b1;
                 end
             end
             4, 5, 6: begin                          // jump PC
@@ -264,16 +264,16 @@
                     bus_addr    <= 16'h0100 + cpu_SP;
                     bus_wr_en   <= 1;
                     bus_din     <= cpu_PC[15:8];
-                    cpu_SP      <= cpu_SP - 1'b1;
+                    ncpu_SP     <= cpu_SP - 1'b1;
                 end
                 1: begin // push lo PC
                     bus_addr    <= 16'h0100 + cpu_SP;
                     bus_wr_en   <= 1;
                     bus_din     <= cpu_PC[7:0];
-                    cpu_SP      <= cpu_SP - 1'b1;
+                    ncpu_SP     <= cpu_SP - 1'b1;
                 end
                 2: begin // retire relocation
-                    cpu_PC      <= opcode_addr;
+                    ncpu_PC     <= opcode_addr;
                     bus_addr    <= opcode_addr;
                 end
                 3: begin
@@ -294,12 +294,12 @@
         if (rhs_done) begin
             fetch_next();
             case (dst)
-                0: cpu_A <= bus_dout;
-                1: cpu_X <= bus_dout;
-                2: cpu_Y <= bus_dout;
+                0: ncpu_A <= bus_dout;
+                1: ncpu_X <= bus_dout;
+                2: ncpu_Y <= bus_dout;
             endcase
-            cpu_SR[FLAGS_N] <= bus_dout[7];
-            cpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
+            ncpu_SR[FLAGS_N] <= bus_dout[7];
+            ncpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
         end
     end
     endtask    
@@ -310,8 +310,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_lsr_out;
-            cpu_SR <= alu_lsr_flags;
+            ncpu_A  <= alu_lsr_out;
+            ncpu_SR <= alu_lsr_flags;
         end
     end
     endtask
@@ -332,7 +332,7 @@
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_lsr_out;
-                cpu_SR    <= alu_lsr_flags;
+                ncpu_SR    <= alu_lsr_flags;
             end
         end
     end
@@ -356,7 +356,7 @@
                     bus_wr_en <= 1'b1;
                 end
                 1: begin
-                    cpu_SP    <= cpu_SP - 1'b1;
+                    ncpu_SP    <= cpu_SP - 1'b1;
                 end
                 2: begin
                     fetch_next();
@@ -366,7 +366,7 @@
             // POP
             case (bus_cycle)
                 0: begin // advance SP
-                    cpu_SP <= cpu_SP + 1'b1;
+                    ncpu_SP <= cpu_SP + 1'b1;
                 end
                 1: begin // issue read
                     bus_addr <= 16'h0100 + cpu_SP;
@@ -374,14 +374,14 @@
                 end
                 2: begin
                     case (op3[1:0])
-                        0: cpu_A  <= bus_dout;
-                        1: cpu_SR <= bus_dout & ~((1<<FLAGS_B) | 8'h20);
-                        2: cpu_X  <= bus_dout;
-                        3: cpu_Y  <= bus_dout;
+                        0: ncpu_A  <= bus_dout;
+                        1: ncpu_SR <= bus_dout & ~((1<<FLAGS_B) | 8'h20);
+                        2: ncpu_X  <= bus_dout;
+                        3: ncpu_Y  <= bus_dout;
                     endcase
                     if (op3[1:0] != 1) begin
-                        cpu_SR[FLAGS_N] <= bus_dout[7];
-                        cpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
+                        ncpu_SR[FLAGS_N] <= bus_dout[7];
+                        ncpu_SR[FLAGS_Z] <= (bus_dout == 0) ? 1'b1 : 1'b0;
                     end
                 end
                 3: begin
@@ -398,8 +398,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_rol_out;
-            cpu_SR <= alu_rol_flags;
+            ncpu_A  <= alu_rol_out;
+            ncpu_SR <= alu_rol_flags;
         end
     end
     endtask
@@ -420,7 +420,7 @@
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_rol_out;
-                cpu_SR    <= alu_rol_flags;
+                ncpu_SR    <= alu_rol_flags;
             end
         end
     end
@@ -432,8 +432,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_ror_out;
-            cpu_SR <= alu_ror_flags;
+            ncpu_A  <= alu_ror_out;
+            ncpu_SR <= alu_ror_flags;
         end
     end
     endtask
@@ -454,7 +454,7 @@
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_ror_out;
-                cpu_SR    <= alu_ror_flags;
+                ncpu_SR    <= alu_ror_flags;
             end
         end
     end
@@ -465,20 +465,20 @@
     begin
         case (bus_cycle)
         0: begin // preincrement SP
-            cpu_SP      <= cpu_SP + 1'b1;
+            ncpu_SP     <= cpu_SP + 1'b1;
         end
         1: begin // fetch lo byte 
             bus_addr    <= 16'h0100 + cpu_SP;
             bus_oe      <= 1'b1;
-            cpu_SP      <= cpu_SP + 1'b1;
+            ncpu_SP     <= cpu_SP + 1'b1;
         end
         2: begin // latch lo byte fetch hi
             bus_addr    <= bus_addr + 1'b1;
             bus_oe      <= 1'b1;
             opcode_addr <= { 8'h00, bus_dout };
         end
-        3: begin // latch hi byte
-            cpu_PC <= { bus_dout, opcode_addr[7:0] }; // next_PC - 1 is what is pushed 
+        3: begin // latfch hi byte
+            ncpu_PC     <= { bus_dout, opcode_addr[7:0] }; // next_PC - 1 is what is pushed 
         end
         4: begin // navel gazing
         end
@@ -493,18 +493,18 @@
     begin
         case (bus_cycle)
         0: begin // preincrement SP
-            cpu_SP      <= cpu_SP + 1'b1;
+            ncpu_SP     <= cpu_SP + 1'b1;
         end
         1: begin // fetch flags
             bus_addr    <= 16'h0100 + cpu_SP;
             bus_oe      <= 1'b1;
-            cpu_SP      <= cpu_SP + 1'b1;
+            ncpu_SP     <= cpu_SP + 1'b1;
         end
         2: begin // latch lo byte fetch hi
             bus_addr    <= bus_addr + 1'b1;
             bus_oe      <= 1'b1;
-            cpu_SP      <= cpu_SP + 1'b1;
-            cpu_SR      <= bus_dout & 8'b1100_1111;
+            ncpu_SP     <= cpu_SP + 1'b1;
+            ncpu_SR     <= bus_dout & 8'b1100_1111;
         end
         3: begin // latch hi byte
             bus_addr    <= bus_addr + 1'b1;
@@ -512,7 +512,7 @@
             opcode_addr <= { 8'h00, bus_dout };
         end
         4: begin // increment PC
-            cpu_PC      <= { bus_dout, opcode_addr[7:0] } - 1'b1; //fetch_next increments PC
+            ncpu_PC     <= { bus_dout, opcode_addr[7:0] } - 1'b1; //fetch_next increments PC
         end
         5: begin // jump
             fetch_next();
@@ -526,8 +526,8 @@
     begin
         if (rhs_done) begin
             fetch_next();
-            cpu_A  <= alu_sbc_out;
-            cpu_SR <= alu_sbc_flags;
+            ncpu_A  <= alu_sbc_out;
+            ncpu_SR <= alu_sbc_flags;
         end
     end
     endtask
@@ -570,8 +570,8 @@
         if (bus_cycle == 1) begin
             fetch_next();
             if (flags) begin
-                cpu_SR[FLAGS_N] <= val[7];
-                cpu_SR[FLAGS_Z] <= (val == 0) ? 1'b1 : 1'b0;
+                ncpu_SR[FLAGS_N] <= val[7];
+                ncpu_SR[FLAGS_Z] <= (val == 0) ? 1'b1 : 1'b0;
             end
         end
     end
@@ -588,21 +588,21 @@
             bus_addr        <= 16'h0100 + cpu_SP;
             bus_din         <= opcode_addr[15:8];
             bus_wr_en       <= 1'b1;
-            cpu_SP          <= cpu_SP - 1'b1;
+            ncpu_SP         <= cpu_SP - 1'b1;
         end
         2: begin // write lo PC
             bus_addr        <= 16'h0100 + cpu_SP;
             bus_din         <= opcode_addr[7:0];
             bus_wr_en       <= 1'b1;
-            cpu_SP          <= cpu_SP - 1'b1;
+            ncpu_SP         <= cpu_SP - 1'b1;
         end
         3: begin // write SR | 0x20|0x10
             bus_addr        <= 16'h0100 + cpu_SP;
             bus_din         <= cpu_SR | 8'b0011_0000;
             bus_wr_en       <= 1'b1;
-            cpu_SP          <= cpu_SP - 1'b1;
-            cpu_SR[FLAGS_I] <= 1'b1;
-            cpu_SR[FLAGS_D] <= 1'b0; // clear D inside IRQ handler
+            ncpu_SP          <= cpu_SP - 1'b1;
+            ncpu_SR[FLAGS_I] <= 1'b1;
+            ncpu_SR[FLAGS_D] <= 1'b0; // clear D inside IRQ handler
         end
         4: begin // read vector at IRQ_VECTOR
             bus_addr        <= IRQ_VECTOR;
@@ -611,12 +611,12 @@
         5: begin // read lo
             bus_addr        <= bus_addr + 1'b1;
             bus_oe          <= 1'b1;
-            cpu_PC[7:0]     <= bus_dout;
+            ncpu_PC[7:0]    <= bus_dout;
         end
         6: begin // read hi
             bus_addr        <= {bus_dout, cpu_PC[7:0]};
             bus_oe          <= 1'b1;
-            cpu_PC[15:8]    <= bus_dout;
+            ncpu_PC[15:8]   <= bus_dout;
             bus_cycle       <= 0;
             addr_done       <= 1'b0;
             rhs_done        <= 1'b0;
@@ -638,7 +638,7 @@
         0: begin // fetch ZP addr
             bus_addr    <= cpu_PC + 1'b1;
             bus_oe      <= 1'b1;
-            cpu_PC      <= cpu_PC + 1'b1;
+            ncpu_PC     <= cpu_PC + 1'b1;
         end
         1: begin // fetch from ZP
             opcode_addr <= {8'h00, bus_dout};
@@ -668,7 +668,7 @@
             trbtsb_rmw_cycle <= trbtsb_rmw_cycle + 1'b1;
             case (trbtsb_rmw_cycle)
             0: begin
-                cpu_SR[FLAGS_Z] <= ((cpu_A & bus_dout) == 0) ? 1'b1 : 1'b0;
+                ncpu_SR[FLAGS_Z] <= ((cpu_A & bus_dout) == 0) ? 1'b1 : 1'b0;
                 bus_din         <= op3[0] ? (bus_dout & ~cpu_A) : (bus_dout | cpu_A);
                 bus_addr        <= opcode_addr;
                 bus_wr_en       <= 1'b1;
