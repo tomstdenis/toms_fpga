@@ -226,7 +226,7 @@
                 ncpu_PC  <= cpu_PC + 1'b1;
             end
             3: begin
-                if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
+                if (bbr_tmp[opcode_l[6:4]] == opcode_l[7]) begin
                     // take branch
                     opcode_addr <= cpu_PC;  // save old PC
                     ncpu_PC     <= cpu_PC + {{8{bus_dout[7]}}, bus_dout} + 1'b1;
@@ -235,7 +235,7 @@
                 end
             end
             4, 5, 6: begin                          // jump PC
-                if (bbr_tmp[opcode_ea[6:4]] == opcode_ea[7]) begin
+                if (bbr_tmp[opcode_l[6:4]] == opcode_l[7]) begin
                     // if jump is taken we only advance on cycles 5 or 6 depending on if we crossed a page
                     if (bus_cycle == 6 || (bus_cycle == 5 && ((cpu_PC[15:8] ^ opcode_addr[15:8]) == 0 ? 1'b1 : 1'b0))) begin
                         bus_addr  <= cpu_PC;
@@ -579,7 +579,7 @@
         end
         2: begin // modify
             bus_din                 <= bus_dout;
-            bus_din[opcode_ea[6:4]] <= opcode_ea[7];
+            bus_din[opcode_l[6:4]] <= opcode_l[7];
         end
         3: begin // write
             bus_addr    <= opcode_addr;
