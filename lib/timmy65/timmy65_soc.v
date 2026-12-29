@@ -449,10 +449,11 @@ module timmy65_soc #(
                         ({8{sbus_priv_ram_sel}} & spriv_ram_out);
 
         int_pending_next = 8'h00;
-        int_pending_next[INT_UART_RX_READY] = ~latched_uart[2] & latched_uart[1];
-        int_pending_next[INT_TIMER]         = (timer_counter == 0) ? 1'b1 : 1'b0;
-        int_pending_next[INT_VGA_VSYNC]     = ~vga_vsync_l[2] & vga_vsync_l[1];
-        int_pending_next[INT_VGA_HSYNC]     = ~vga_hsync_l[2] & vga_hsync_l[1];
+        int_pending_next[INT_UART_RX_READY]  = ~latched_uart[2] & latched_uart[1];
+        int_pending_next[INT_TIMER]          = (timer_counter == 0) ? 1'b1 : 1'b0;
+        int_pending_next[INT_VGA_VSYNC]      = ~vga_vsync_l[2] & vga_vsync_l[1];
+        int_pending_next[INT_VGA_HSYNC]      = ~vga_hsync_l[2] & vga_hsync_l[1];
+        int_pending_next[INT_CORE2_DOORBELL] = scpu_phase & sbus_mmio_sel & scpu_bus_wr_en & (smmio_addr == CORE2_MMIO_DOORBELL ? 1'b1 : 1'b0);
     end
 
     // Combinational MMIO read mux (avoids 1-cycle zeroing)
@@ -512,7 +513,7 @@ module timmy65_soc #(
             // timer counter
             timer_counter <= timer_counter - 1'b1;
             if (timer_counter == 0) begin
-                timer_counter          <= timer_reload;
+                timer_counter <= timer_reload;
             end
 
             // handle Core1 MMIO
@@ -589,17 +590,6 @@ module timmy65_soc #(
                     endcase
                 end
             end // Core1 MMIO
-        end
-
-        if (scpu_phase) begin
-            // Core2 MMIO
-            if (sbus_mmio_sel) begin
-                if (scpu_bus_wr_en) begin
-                    case (smmio_addr)
-                    CORE2_MMIO_DOORBELL: int_pending[INT_CORE2_DOORBELL] <= 1'b1;
-                    endcase
-                end
-            end // core2 MMIO
         end
 
         if (~rst_n) begin

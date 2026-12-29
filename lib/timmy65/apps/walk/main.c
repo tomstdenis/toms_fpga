@@ -180,7 +180,7 @@ static const uint8_t meta_bg[M_COUNT][4] = {
     ALL(BT_GRASS),
     ALL(BT_ROOF),
     {BT_DOOR, BT_DOOR | FX, BT_DOOR, BT_DOOR | FX},
-    {BT_WALL, BT_WALL, BT_WINDOW, BT_WINDOW},
+    {BT_WINDOW, BT_WINDOW, BT_WALL, BT_WALL},
 };
 static const uint8_t meta_solid[M_COUNT] = { 0,0,0,0,1,0,1,1,1,0,1,1,1 };
 
