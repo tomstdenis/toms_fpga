@@ -55,11 +55,18 @@ module cpu_65c02
     reg [15:0] bus_effaddr;
 
     reg        rhs_done;            // have we fetched the RHS yet
-    reg [1:0]  rmw_cycle;           // which cycle of the write back are we in?
-
+    reg [1:0]  asl_rmw_cycle;
+    reg [1:0]  incdec_rmw_cycle;
+    reg [1:0]  ijmp_rmw_cycle;
+    reg [1:0]  jsr_rmw_cycle;
+    reg [1:0]  lsr_rmw_cycle;
+    reg [1:0]  rol_rmw_cycle;
+    reg [1:0]  ror_rmw_cycle;
+    reg [1:0]  store_rmw_cycle;
+    reg [1:0]  trbtsb_rmw_cycle;
     reg [2:0]  irq_cycle;
 
-    // TODO: per opcode class output "next" nets
+    //Per opcode class output "next" nets
     reg [7:0]  alu_adc_out;         // A output
     reg [7:0]  alu_adc_flags;       // SR output
     reg [7:0]  alu_sbc_out;         // A output
@@ -292,6 +299,7 @@ module cpu_65c02
     end
 
     reg [15:0] tci_mul_tmp;
+    reg [1:0]  mul_cycle;
 
     // main core
     reg int_is_irq; // 0==nmi, 1==irq
@@ -311,11 +319,21 @@ module cpu_65c02
         end
 
         if (phase) begin                      // only advance the FSM in cycles x.1
-            bus_cycle <= bus_cycle + 1'b1;
-            bus_wr_en <= 1'b0;
-            bus_oe    <= 1'b0;
-            rmw_cycle <= 0;
-            irq_cycle <= 0;
+            bus_cycle        <= bus_cycle + 1'b1;
+            bus_wr_en        <= 1'b0;
+            bus_oe           <= 1'b0;
+            irq_cycle        <= 0;
+            mul_cycle        <= 0;
+            asl_rmw_cycle    <= 0;
+            incdec_rmw_cycle <= 0;
+            ijmp_rmw_cycle   <= 0;
+            jsr_rmw_cycle    <= 0;
+            lsr_rmw_cycle    <= 0;
+            rol_rmw_cycle    <= 0;
+            ror_rmw_cycle    <= 0;
+            store_rmw_cycle  <= 0;
+            trbtsb_rmw_cycle <= 0;
+
             if (irq_cycle > 0 || (bus_cycle == 0 && (nmi_pending | (~irq_n & ~cpu_SR[FLAGS_I])))) begin
                 // we're in the middle of fetching an IRQ vector
                 irq_cycle <= irq_cycle + 1'b1;
@@ -405,8 +423,8 @@ module cpu_65c02
                     if (CPU65C02_TCI) begin
                         rhs_zp();
                         if (rhs_done) begin
-                            rmw_cycle <= rmw_cycle + 1'b1;
-                            case (rmw_cycle)
+                            mul_cycle <= mul_cycle + 1'b1;
+                            case (mul_cycle)
                             0: begin
                                 tci_mul_tmp     <= cpu_A * bus_dout;
                                 cpu_SR[FLAGS_Z] <= (cpu_A == 0 || bus_dout == 0) ? 1'b1 : 1'b0;
@@ -415,6 +433,7 @@ module cpu_65c02
                                 {cpu_X, cpu_A}  <= tci_mul_tmp;
                                 cpu_SR[FLAGS_N] <= tci_mul_tmp[15];
                                 fetch_next();
+                                mul_cycle <= 0;
                             end
                             endcase
                         end
@@ -426,8 +445,8 @@ module cpu_65c02
                     if (CPU65C02_TCI) begin
                         rhs_zp();
                         if (rhs_done) begin
-                            rmw_cycle <= rmw_cycle + 1'b1;
-                            case (rmw_cycle)
+                            mul_cycle <= mul_cycle + 1'b1;
+                            case (mul_cycle)
                             0: begin
                                 tci_mul_tmp     <= cpu_A * bus_dout;
                             end
@@ -438,6 +457,7 @@ module cpu_65c02
                                 cpu_SR[FLAGS_N] <= cpu_X[7];
                                 cpu_SR[FLAGS_Z] <= {cpu_X,cpu_Y} == 0 ? 1'b1 : 1'b0;
                                 fetch_next();
+                                mul_cycle <= 0;
                             end
                             endcase
                         end
@@ -794,30 +814,39 @@ module cpu_65c02
         if (~rst_n) begin
             // we're in reset so we effective start a JMP opcode at $FFFB reading the 
             // abs16 from $FFFC.$FFFD
-            opcode_l        <= 8'h4C;             // JMP abs16
-            addr_done       <= 1'b0;
-            rhs_done        <= 1'b0;
-            cpu_SP          <= 8'hFF;             // SP == FF
-            cpu_X           <= 8'h00;             // X = 0
-            cpu_Y           <= 8'h00;             // Y = 0
-            cpu_A           <= 8'h00;             // A = 0
-            cpu_SR          <= 8'h00;             // clear flags
-            cpu_PC          <= RESET_VECTOR;          // we already "read" the JMP opcode
+            opcode_l         <= 8'h4C;             // JMP abs16
+            addr_done        <= 1'b0;
+            rhs_done         <= 1'b0;
+            cpu_SP           <= 8'hFF;             // SP == FF
+            cpu_X            <= 8'h00;             // X = 0
+            cpu_Y            <= 8'h00;             // Y = 0
+            cpu_A            <= 8'h00;             // A = 0
+            cpu_SR           <= 8'h00;             // clear flags
+            cpu_PC           <= RESET_VECTOR;          // we already "read" the JMP opcode
 
-            bus_cycle       <= 1;                 // start on cycle 1 of the JMP
-            bus_addr        <= RESET_VECTOR;          // start bus read of first byte
-            bus_oe          <= 1'b1;
-            bus_wr_en       <= 1'b0;
-            bus_din         <= 8'h00;
-            phase           <= 1'b1;
-            irq_cycle       <= 0;
-            int_is_irq      <= 1'b0;
-            nmi_pending     <= 1'b0;
-            nmi_prev        <= 1'b1;
-            rmw_cycle       <= 0;
-            bbr_tmp         <= 8'h00;
-            addr_type       <= 0;
-            branch_taken    <= 0;
+            bus_cycle        <= 1;                 // start on cycle 1 of the JMP
+            bus_addr         <= RESET_VECTOR;          // start bus read of first byte
+            bus_oe           <= 1'b1;
+            bus_wr_en        <= 1'b0;
+            bus_din          <= 8'h00;
+            phase            <= 1'b1;
+            irq_cycle        <= 0;
+            int_is_irq       <= 1'b0;
+            nmi_pending      <= 1'b0;
+            nmi_prev         <= 1'b1;
+            asl_rmw_cycle    <= 0;
+            incdec_rmw_cycle <= 0;
+            ijmp_rmw_cycle   <= 0;
+            jsr_rmw_cycle    <= 0;
+            lsr_rmw_cycle    <= 0;
+            rol_rmw_cycle    <= 0;
+            ror_rmw_cycle    <= 0;
+            store_rmw_cycle  <= 0;
+            trbtsb_rmw_cycle <= 0;
+            mul_cycle        <= 0;
+            bbr_tmp          <= 8'h00;
+            addr_type        <= 0;
+            branch_taken     <= 0;
         end
     end
 

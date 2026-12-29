@@ -59,14 +59,14 @@
     input [2:0] op3;
     begin
         if (rhs_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            if (rmw_cycle == 3) begin
+            asl_rmw_cycle <= asl_rmw_cycle + 1'b1;
+            if (asl_rmw_cycle == 3) begin
                 fetch_next();
-            end else if (rmw_cycle == 2 && op3[0]) begin
+            end else if (asl_rmw_cycle == 2 && op3[0]) begin
                 fetch_next();
-            end else if (rmw_cycle == 1) begin
+            end else if (asl_rmw_cycle == 1) begin
                 bus_wr_en <= 1'b1;
-            end else if (rmw_cycle == 0) begin
+            end else if (asl_rmw_cycle == 0) begin
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_asl_out;
@@ -161,17 +161,17 @@
     input [2:0] op3;
     begin
         if (rhs_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            if (rmw_cycle == 3) begin
+            incdec_rmw_cycle <= incdec_rmw_cycle + 1'b1;
+            if (incdec_rmw_cycle == 3) begin
                 fetch_next();
-            end else  if (rmw_cycle == 2 && ~op3[1]) begin
+            end else  if (incdec_rmw_cycle == 2 && ~op3[1]) begin
                 fetch_next();
-            end else if (rmw_cycle == 1) begin
+            end else if (incdec_rmw_cycle == 1) begin
                 // update flags 
                 cpu_SR[FLAGS_N] <= bus_din[7];
                 cpu_SR[FLAGS_Z] <= (bus_din == 0) ? 1'b1 : 1'b0;
                 bus_wr_en       <= 1'b1;
-            end else if (rmw_cycle == 0) begin
+            end else if (incdec_rmw_cycle == 0) begin
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= bus_dout + (op3[0] ? 8'hFF : 8'h01);
@@ -186,8 +186,8 @@
     task retire_indirect_jmp;
     begin
         if (rhs_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            case (rmw_cycle)
+            ijmp_rmw_cycle <= ijmp_rmw_cycle + 1'b1;
+            case (ijmp_rmw_cycle)
             0: begin // address hi byte
                 opcode_addr <= {8'h00, bus_dout}; // store lo byte
                 bus_addr    <= bus_addr + 1'b1;
@@ -257,8 +257,8 @@
     task retire_jsr;
     begin
         if (addr_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            case (rmw_cycle)
+            jsr_rmw_cycle <= jsr_rmw_cycle + 1'b1;
+            case (jsr_rmw_cycle)
                 0: begin  // latch hi, push hi PC (we advanced one byte to read lo already)
                     opcode_addr <= {bus_dout, opcode_addr[7:0]};
                     bus_addr    <= 16'h0100 + cpu_SP;
@@ -321,14 +321,14 @@
     input [2:0] op3;
     begin
         if (rhs_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            if (rmw_cycle == 3) begin
+            lsr_rmw_cycle <= lsr_rmw_cycle + 1'b1;
+            if (lsr_rmw_cycle == 3) begin
                 fetch_next();
-            end else if (rmw_cycle == 2 && op3[0]) begin
+            end else if (lsr_rmw_cycle == 2 && op3[0]) begin
                 fetch_next();
-            end else if (rmw_cycle == 1) begin
+            end else if (lsr_rmw_cycle == 1) begin
                 bus_wr_en <= 1'b1;
-            end else if (rmw_cycle == 0) begin
+            end else if (lsr_rmw_cycle == 0) begin
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_lsr_out;
@@ -409,14 +409,14 @@
     input delay;
     begin
         if (rhs_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            if (rmw_cycle == 3) begin
+            rol_rmw_cycle <= rol_rmw_cycle + 1'b1;
+            if (rol_rmw_cycle == 3) begin
                 fetch_next();
-            end else if (rmw_cycle == 2 && !delay) begin
+            end else if (rol_rmw_cycle == 2 && !delay) begin
                 fetch_next();
-            end else if (rmw_cycle == 1) begin
+            end else if (rol_rmw_cycle == 1) begin
                 bus_wr_en <= 1'b1;
-            end else if (rmw_cycle == 0) begin
+            end else if (rol_rmw_cycle == 0) begin
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_rol_out;
@@ -443,14 +443,14 @@
     input delay;
     begin
         if (rhs_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            if (rmw_cycle == 3) begin
+            ror_rmw_cycle <= ror_rmw_cycle + 1'b1;
+            if (ror_rmw_cycle == 3) begin
                 fetch_next();
-            end else if (rmw_cycle == 2 && !delay) begin
+            end else if (ror_rmw_cycle == 2 && !delay) begin
                 fetch_next();
-            end else if (rmw_cycle == 1) begin
+            end else if (ror_rmw_cycle == 1) begin
                 bus_wr_en <= 1'b1;
-            end else if (rmw_cycle == 0) begin
+            end else if (ror_rmw_cycle == 0) begin
                 // store value
                 bus_addr  <= opcode_addr;
                 bus_din   <= alu_ror_out;
@@ -537,8 +537,8 @@
     input [2:0] op3;
     begin
         if (addr_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            case (rmw_cycle)
+            store_rmw_cycle <= store_rmw_cycle + 1'b1;
+            case (store_rmw_cycle)
             0: begin // 
                 bus_wr_en <= 1'b1;
                 case (op3[1:0])
@@ -665,8 +665,8 @@
     input [2:0] op3;//(op3[0] == 1 => TRB)
     begin
         if (rhs_done) begin
-            rmw_cycle <= rmw_cycle + 1'b1;
-            case (rmw_cycle)
+            trbtsb_rmw_cycle <= trbtsb_rmw_cycle + 1'b1;
+            case (trbtsb_rmw_cycle)
             0: begin
                 cpu_SR[FLAGS_Z] <= ((cpu_A & bus_dout) == 0) ? 1'b1 : 1'b0;
                 bus_din         <= op3[0] ? (bus_dout & ~cpu_A) : (bus_dout | cpu_A);
