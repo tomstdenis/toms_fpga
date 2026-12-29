@@ -394,30 +394,45 @@ module timmy65_soc #(
     end
 
     // latch VGA signals
-    reg [2:0] vga_video_ctrl;
+    reg [2:0] vga_video_ctrl0;
+    reg [2:0] vga_video_ctrl1;
     always @(posedge vga_clk) begin
-        vga_video_ctrl <= {vga_video_ctrl[1:0], video_ctrl[0]};     // 2FF in the CPU video_ctrl lower bit
-        if (vga_video_ctrl[2]) begin
-            o_vga_active  <= tile_vga_active_video;
-            o_vga_h_pulse <= tile_vga_h_sync;
-            o_vga_h_blank <= tile_vga_h_blank;
-            o_vga_v_pulse <= tile_vga_v_sync;
-            o_vga_v_blank <= tile_vga_v_blank;
-            o_vga_r       <= tile_vga_r;
-            o_vga_g       <= tile_vga_g;
-            o_vga_b       <= tile_vga_b;
+        vga_video_ctrl0 <= {vga_video_ctrl0[1:0], video_ctrl[0]};     // 2FF in the CPU video_ctrl lower bit
+        vga_video_ctrl1 <= {vga_video_ctrl1[1:0], video_ctrl[1]};     // 2FF in the CPU video_ctrl next bit
+        if (vga_video_ctrl1[2]) begin
+            // display turned off
+            o_vga_active  <= 0;
+            o_vga_h_pulse <= 0;
+            o_vga_h_blank <= 0;
+            o_vga_v_pulse <= 0;
+            o_vga_v_blank <= 0;
+            o_vga_r       <= 0;
+            o_vga_g       <= 0;
+            o_vga_b       <= 0;
         end else begin
-            o_vga_active  <= text_vga_active_video;
-            o_vga_h_pulse <= text_vga_h_sync;
-            o_vga_h_blank <= text_vga_h_blank;
-            o_vga_v_pulse <= text_vga_v_sync;
-            o_vga_v_blank <= text_vga_v_blank;
-            o_vga_r       <= text_vga_r;
-            o_vga_g       <= text_vga_g;
-            o_vga_b       <= text_vga_b;
+            if (vga_video_ctrl0[2]) begin
+                o_vga_active  <= tile_vga_active_video;
+                o_vga_h_pulse <= tile_vga_h_sync;
+                o_vga_h_blank <= tile_vga_h_blank;
+                o_vga_v_pulse <= tile_vga_v_sync;
+                o_vga_v_blank <= tile_vga_v_blank;
+                o_vga_r       <= tile_vga_r;
+                o_vga_g       <= tile_vga_g;
+                o_vga_b       <= tile_vga_b;
+            end else begin
+                o_vga_active  <= text_vga_active_video;
+                o_vga_h_pulse <= text_vga_h_sync;
+                o_vga_h_blank <= text_vga_h_blank;
+                o_vga_v_pulse <= text_vga_v_sync;
+                o_vga_v_blank <= text_vga_v_blank;
+                o_vga_r       <= text_vga_r;
+                o_vga_g       <= text_vga_g;
+                o_vga_b       <= text_vga_b;
+            end
         end
         if (~vrst_n) begin
-            vga_video_ctrl <= 0;
+            vga_video_ctrl0 <= 0;
+            vga_video_ctrl1 <= 0;
         end
     end
 

@@ -151,8 +151,11 @@
 
 /* ============================================================================
  * Interrupt Controller
- *   INT_ENABLE  (R/W): Interrupt enable mask
+ *   INT_ENABLE  (R/W): Interrupt enable mask (controls whether a pending interrupt signals an IRQ)
  *   INT_PENDING (R/W1C): Write 1 to clear pending bit
+ * 
+ * Pending bits are filled in whether or not the corresponding ENABLE is set.  They
+ * stay 
  * ============================================================================ */
 #define INT_ENABLE          MMIO_REG(INT_ENABLE_ADDR)
 #define INT_PENDING         MMIO_REG(INT_PENDING_ADDR)

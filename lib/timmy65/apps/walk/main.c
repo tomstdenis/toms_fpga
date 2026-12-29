@@ -586,9 +586,6 @@ int main(void)
     uint16_t i;
     uint8_t frame = 0, tod = 0;
 
-    IRQ_OFF();                       /* we poll the pending bit instead */
-    INT_ENABLE = INT_VGA_VSYNC_MASK;
-
     VIDEO_CTRL = VIDEO_CTRL_TILEMODE_MASK | VIDEO_CTRL_DISPLAYOFF_MASK;
     vram_poke(VRAM_LAYER_CTRL, 0);
     vram_at(VRAM_SPR_OAM, 1);
