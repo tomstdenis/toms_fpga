@@ -166,10 +166,10 @@
 #define INT_VGA_HSYNC       3                        /* Horizontal blank started */
 #define INT_CORE2_DOORBELL  4                        /* Core2 wrote to the doorbell IRQ */
 
-#define INT_UART_RX_MASK    (1u << INT_UART_RX_BIT)  /* 0x01 */
-#define INT_TIMER_MASK      (1u << INT_TIMER_BIT)    /* 0x02 */
-#define INT_VGA_VSYNC_MASK  (1u << INT_VGA_VSYNC)    /* 0x04 */
-#define INT_VGA_HSYNC_MASK  (1u << INT_VGA_HSYNC)    /* 0x08 */
+#define INT_UART_RX_MASK        (1u << INT_UART_RX_BIT)        /* 0x01 */
+#define INT_TIMER_MASK          (1u << INT_TIMER_BIT)          /* 0x02 */
+#define INT_VGA_VSYNC_MASK      (1u << INT_VGA_VSYNC)          /* 0x04 */
+#define INT_VGA_HSYNC_MASK      (1u << INT_VGA_HSYNC)          /* 0x08 */
 #define INT_CORE2_DOORBELL_MASK (1u << INT_CORE2_DOORBELL )    /* 0x10 */
 /* ============================================================================
  * Timer
