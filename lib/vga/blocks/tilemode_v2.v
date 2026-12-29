@@ -12,6 +12,8 @@ Specs:
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
     - 33x29 tile scrollable + offsetable foreground (1 byte per tile)
         - tile byte: [5:0] = index (0..63), [6] = X flip, [7] = Y flip
+        - attribute byte: [1:0] = effect { copy, 50/50 blend, sat_add, sat_sub }
+                          [7:2] = unused
     - upto 64 HW sprite slots (MAX_SPRITES) supporting both 8x8 and 16x16 sprites across 2 layers
         - sprite OAM bytes (4 bytes per sprite):
             byte 0: [7] = enable, [6:0] = art index (0..127)
@@ -49,7 +51,9 @@ Specs:
         - 0x2908         - FG coarse tile offset Y: [4:0] (0..28)
         - 0x2909         - Full Frame Saturated add 332 vector (8'h00 == NOP)
         - 0x290A         - Full Frame Saturated sub 332 vector (8'h00 == NOP)
-        - 0x290B..0x2FFF - [FREE]
+        - 0x290B..0x29FF - [FREE]
+        - 0x2A00..0x2DBC - [NEW IN V2!] FG tile attribute bytes
+        - 0x2DBD..0x2FFF - [FREE]
         - 0x3000..0x4FFF - Sprite art (8 KB: up to 128 x 8x8 sprites, or 32 x 16x16 sprites)
             - Art is addressed at 0x3000 + {oam0[6:0], 6'd0} (any 64-byte alignment)
             - 8x8 sprites occupy 64 contiguous bytes (8 rows x 8 bytes, row-major)
@@ -242,47 +246,34 @@ module tilemode #(
         rnd_data_out = rnd_hi_sel_r ? rnd_hi_q : rnd_lo_q;
     end
 
-/* V2 ideas:
-  - Have two scanout SDP buffers (rename to buf for sanity...)
-  - rnd_buf_wr_addr/rnd_buf_wr_data/rnd_buf_wr_en: render write
-  - rnd_buf_rd_addr/rnd_buf_rd_data              : render read
-  - scan_buf_rd_addr/scan_buf_rd_data            : scan read
-
-  renames:
-     rnd_scan_addr      -> rnd_buf_wr_addr
-     rnd_scan_data_in   -> rnd_buf_wr_data
-     rnd_scan_wr_en     -> rnd_buf_wr_en
-
-     scan_scan_addr     -> scan_buf_rd_addr
-     scan_scan_data_out -> scan_buf_rd_data
-
-  Use scan_line_no as a mux to move signals from one BRAM to another.
-*/
-// scanout/render buffers
-    reg [7:0]  buf0[0:2047];
+    /* scanout/render buffers
+     * We use two TDP BRAMs one for scanout to read from
+     * and one for render to read AND write from to do effects/etc.
+     */
+    reg [7:0]  buf0[0:2047];              // buffer 0
     reg [10:0] buf0_wr_addr;
     reg [7:0]  buf0_wr_data;
     reg        buf0_wr_en;
     reg [10:0] buf0_rd_addr;
     reg [7:0]  buf0_rd_data;
 
-    reg [7:0]  buf1[0:2047];
+    reg [7:0]  buf1[0:2047];              // buffer 1
     reg [10:0] buf1_wr_addr;
     reg [7:0]  buf1_wr_data;
     reg        buf1_wr_en;
     reg [10:0] buf1_rd_addr;
     reg [7:0]  buf1_rd_data;
 
-    reg [7:0]  rnd_buf_wr_addr;           // render port (write)
-    reg [7:0]  rnd_buf_wr_data;
-    reg        rnd_buf_wr_en;
-    reg [7:0]  rnd_buf_rd_addr;           // render port (write)
-    reg [7:0]  rnd_buf_rd_data;           // render port (write)
+    reg [7:0]  rnd_buf_wr_addr;           // render port write address
+    reg [7:0]  rnd_buf_wr_data;           // render port write data
+    reg        rnd_buf_wr_en;             // render port write enable
+    reg [7:0]  rnd_buf_rd_addr;           // render port read address
+    reg [7:0]  rnd_buf_rd_data;           // render port read data
 
-    reg [7:0]  scan_buf_rd_addr;          // SCANOUT port (read)
-    reg [7:0]  scan_buf_rd_data;
-    reg        scan_line_no;            // which line is being rendered
-    reg        scan_line_strobe;        // goes high for 1 cycle when line buffer swaps
+    reg [7:0]  scan_buf_rd_addr;          // scanout port read address
+    reg [7:0]  scan_buf_rd_data;          // scanout port read data
+    reg        scan_line_no;              // which line is being rendered
+    reg        scan_line_strobe;          // goes high for 1 cycle when line buffer swaps
 
     // buf0 memory
     always @(posedge vga_clk) begin
@@ -402,6 +393,7 @@ module tilemode #(
         VRAM_ADDR_FG_TILE_OFF_X   = 16'h2907,
         VRAM_ADDR_FG_TILE_OFF_Y   = 16'h2908,
         VRAM_ADDR_FG_TILE_DATA    = 16'h2400,       // base of FG tile map 33x29 bytes long
+        VRAM_ADDR_FG_TILE_ATTR    = 16'h2A00,       // base of FG attribute map 33x29 bytes long
         VRAM_ADDR_FG_TILE_ART     = 16'h0000,
 
         VRAM_ADDR_SPR_OAM         = 16'h2800,
@@ -418,6 +410,7 @@ module tilemode #(
     reg [5:0]  rnd_bg_tile_x;               // BG render current x tile 0..31 (coarse offset is added combinatorially)
     reg [5:0]  rnd_bg_tile_y;               // BG render current y 0..28
     reg [7:0]  rnd_bg_tile_data;            // BG render current tile data byte
+    reg [7:0]  rnd_bg_tile_attr;            // BG render current tile attribute byte
     reg [3:0]  rnd_bg_cnt;                  // BG render fsm counter
     reg [7:0]  rnd_bg_sat_add;
     reg [7:0]  rnd_bg_sat_sub;
@@ -586,6 +579,52 @@ module tilemode #(
         end
     end
 
+    // TODO: swap "rnd_data_out" here for a combinatorial driver made up of
+    // rnd_buf_rd_data, rnd_data_out, and rnd_bg_tile_attr
+
+    // generate tile layer data
+    reg [3:0] rnd_bg_gen_tmp;
+    reg [2:0] rnd_bg_gen_r;
+    reg [2:0] rnd_bg_gen_g;
+    reg [1:0] rnd_bg_gen_b;
+    reg [7:0] rnd_bg_gen_out;
+    always @(*) begin
+        rnd_bg_gen_tmp = 0;
+        rnd_bg_gen_r   = 0;
+        rnd_bg_gen_g   = 0;
+        rnd_bg_gen_b   = 0;
+        rnd_bg_gen_out = 0;
+        case (rnd_bg_tile_attr[1:0])
+        2'b00: begin // copy
+            rnd_bg_gen_out = rnd_data_out; // copy tile art out (transparency is handled with the wr_en)
+        end
+        2'b01: begin // 50/50
+            rnd_bg_gen_tmp      = {1'b0, rnd_data_out[7:5]} + rnd_buf_rd_data[7:5];
+            rnd_bg_gen_out[7:5] = rnd_bg_gen_tmp[3:1];
+            rnd_bg_gen_tmp      = {1'b0, rnd_data_out[4:2]} + rnd_buf_rd_data[4:2];
+            rnd_bg_gen_out[4:2] = rnd_bg_gen_tmp[3:1];
+            rnd_bg_gen_tmp      = {1'b0, rnd_data_out[1:0]} + rnd_buf_rd_data[1:0];
+            rnd_bg_gen_out[1:0] = rnd_bg_gen_tmp[2:1];
+        end
+        2'b10: begin // sat add
+            rnd_bg_gen_tmp      = {1'b0, rnd_data_out[7:5]} + rnd_buf_rd_data[7:5];
+            rnd_bg_gen_out[7:5] = rnd_bg_gen_tmp[3] ? 3'd7 : rnd_bg_gen_tmp[2:0];
+            rnd_bg_gen_tmp      = {1'b0, rnd_data_out[4:2]} + rnd_buf_rd_data[4:2];
+            rnd_bg_gen_out[4:2] = rnd_bg_gen_tmp[3] ? 3'd7 : rnd_bg_gen_tmp[2:0];
+            rnd_bg_gen_tmp      = {1'b0, rnd_data_out[1:0]} + rnd_buf_rd_data[1:0];
+            rnd_bg_gen_out[1:0] = rnd_bg_gen_tmp[2] ? 2'd3 : rnd_bg_gen_tmp[1:0];
+        end
+        2'b11: begin // sat sub
+            rnd_bg_gen_tmp      = {1'b0, rnd_buf_rd_data[7:5]} - {1'b0, rnd_data_out[7:5]};
+            rnd_bg_gen_out[7:5] = rnd_bg_gen_tmp[3] ? 3'd0 : rnd_bg_gen_tmp[2:0];
+            rnd_bg_gen_tmp      = {1'b0, rnd_buf_rd_data[4:2]} - {1'b0, rnd_data_out[4:2]};
+            rnd_bg_gen_out[4:2] = rnd_bg_gen_tmp[3] ? 3'd0 : rnd_bg_gen_tmp[2:0];
+            rnd_bg_gen_tmp      = {1'b0, rnd_buf_rd_data[1:0]} - {1'b0, rnd_data_out[1:0]};
+            rnd_bg_gen_out[1:0] = rnd_bg_gen_tmp[3] ? 2'd0 : rnd_bg_gen_tmp[1:0];
+        end
+        endcase
+    end
+
 // saturated tasks
     task sat_add;
     begin
@@ -683,6 +722,9 @@ module tilemode #(
                         rnd_buf_wr_addr        <= 8'hFF; // since we pre-increment in the write phase
                         rnd_bg_tile_y        <= rnd_scrolled_y >> 3; // tile_y based on scan row + fine scroll
                         rnd_bg_tile_x        <= 0;
+
+                        // schedule scanbuf read first pixel
+                        rnd_buf_rd_addr <= 0;
                     end
                 endcase
             end
@@ -699,7 +741,12 @@ module tilemode #(
                              (rnd_bg_tile_x + bit_bg_tile_off_x - 33) :
                              (rnd_bg_tile_x + bit_bg_tile_off_x));
                     end
-                    1: begin end // wait
+                    1: begin
+                        // address the FG tile attribute if we're in FG
+                        if (rnd_in_fg) begin
+                            rnd_bg_addr <= rnd_bg_addr + VRAM_ADDR_FG_TILE_ATTR - VRAM_ADDR_FG_TILE_DATA;
+                        end
+                    end
                     2: begin //read tile data and address first art pixel
                         rnd_bg_tile_data   <= rnd_data_out;
                         if (rnd_bg_tile_x == 0) begin
@@ -717,20 +764,27 @@ module tilemode #(
                                            (rnd_data_out[TILE_DATA_X_FLIP] ? 3'd7 : 0);    // col
                         end
                     end
-                    3: begin // wait, increment pixel address
+                    3: begin // latch tile attribute byte, increment pixel address
+                        rnd_bg_tile_attr   <= (rnd_in_fg) ? rnd_data_out : 8'h00; // BG use 00 which means copy
                         rnd_bg_addr        <= (rnd_bg_tile_data[TILE_DATA_X_FLIP] ? (rnd_bg_addr - 1'b1) : (rnd_bg_addr + 1'b1));
                         rnd_bg_cnt         <= (rnd_bg_tile_x == 0) ?  bit_bg_fine_scroll_x : 0; // offset the first tile
                         rnd_bg_fsm_state   <= FSM_TILE_DRAW;
+                        // schedule scanbuf read next pixel
+                        rnd_buf_rd_addr <= rnd_buf_rd_addr + 1'b1;
                     end
                 endcase
             end
             FSM_TILE_DRAW: begin // draw 8 pixels to scanout in a row honouring 0xE3 byte
+                // render at this point rnd_buf_rd_data should hold the current byte of the scan buffer
                 rnd_bg_addr      <= (rnd_bg_tile_data[TILE_DATA_X_FLIP] ? (rnd_bg_addr - 1'b1) : (rnd_bg_addr + 1'b1));
-                rnd_buf_wr_addr    <= rnd_buf_wr_addr + 1'b1; // advance to next scanout byte
-                rnd_buf_wr_data <= (rnd_data_out == TRANSPARENT_PIXEL) ? rnd_bg_def_color : rnd_data_out;
-                rnd_buf_wr_en   <= (rnd_in_fg) ? 
+
+                rnd_buf_wr_addr  <= rnd_buf_wr_addr + 1'b1; // advance to next scanout byte
+                rnd_buf_wr_data  <= (rnd_data_out == TRANSPARENT_PIXEL) ? rnd_bg_def_color : rnd_bg_gen_out;
+                rnd_buf_wr_en    <= (rnd_in_fg) ? 
                                     ((rnd_data_out != TRANSPARENT_PIXEL) ? 1'b1 : 1'b0) : // FG only write non-transparent
                                     1'b1;                                                 // BG always write
+
+                // are we at the end of the scan buffer?
                 if (rnd_buf_wr_addr == 8'hFE) begin
                     // we're drawing the last pixel (we're writing to byte 255 next)
                     rnd_bg_fsm_state <= FSM_RETIRE;
@@ -740,6 +794,11 @@ module tilemode #(
                     // drawing the next adjacent tile
                     rnd_bg_tile_x    <= rnd_bg_tile_x + 1'b1;
                     rnd_bg_fsm_state <= FSM_TILE_TOP;
+                end else begin
+                    // schedule scanbuf read next pixel
+                    // (we do this here because TILE_TOP also increments the address so
+                    //  if we always incremented it we would skip a byte between tiles)
+                    rnd_buf_rd_addr <= rnd_buf_rd_addr + 1'b1;
                 end
             end
             FSM_CLEAR: begin  // BG is disabled so just fill the scanline with default color

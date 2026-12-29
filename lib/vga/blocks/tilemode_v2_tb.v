@@ -21,6 +21,7 @@ module tilemode_tb;
         VRAM_ADDR_FG_TILE_OFF_X   = 16'h2907,
         VRAM_ADDR_FG_TILE_OFF_Y   = 16'h2908,
         VRAM_ADDR_FG_TILE_DATA    = 16'h2400,       // base of FG tile map 33x29 bytes long
+        VRAM_ADDR_FG_TILE_ATTR    = 16'h2A00,       // base of FG attribute map 33x29 bytes long
         VRAM_ADDR_FG_TILE_ART     = 16'h0000,
 
         VRAM_ADDR_SPR_OAM         = 16'h2800,
@@ -84,10 +85,13 @@ module tilemode_tb;
 
         // setup FG, create tile #1 which is a checker board of white and E3
         solid_tile(1, 0, 8'hE3);
-        checker_tile(1, 1);
+        checker_tile(1, 1, 8'b000_100_00);
 
         // plot it (3,3) in the FG
         plot(1, 5, 5, 1);
+//        plot_tile_attr(5, 5, 8'b0000_00_01); // 50/50
+//        plot_tile_attr(5, 5, 8'b0000_0010); // sat_add
+        plot_tile_attr(5, 5, 8'b000_000_11); // sat_sub
 
         tile_fine_scroll(  1, 1, 1); // FG fine scroll X=1,Y=1
         tile_coarse_scroll(1, 1, 1); // FG coarse scroll X=1, Y=1
@@ -224,6 +228,7 @@ module tilemode_tb;
     task checker_tile;
     input layer;
     input [5:0] tileno;
+    input [7:0] color;
     integer x, y;
     begin
         for (x = 0; x < 8; x = x + 1) begin
@@ -231,7 +236,7 @@ module tilemode_tb;
                 if (((x|y)&1) == 1)  begin
                     vram_poke((layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x, 8'hE3);
                 end else begin
-                    vram_poke((layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x, 8'hFF);
+                    vram_poke((layer?VRAM_ADDR_FG_TILE_ART:VRAM_ADDR_BG_TILE_ART) + tileno * 64 + y * 8 + x, color);
                 end
             end
         end
@@ -274,6 +279,16 @@ module tilemode_tb;
     input [7:0] tile;
     begin
         vram_poke((layer?VRAM_ADDR_FG_TILE_DATA:VRAM_ADDR_BG_TILE_DATA) + y * 33 + x, tile);
+    end
+    endtask
+
+    // plot a tile attribute
+    task plot_tile_attr;
+    input [7:0] x;
+    input [7:0] y;
+    input [7:0] attr;
+    begin
+        vram_poke(VRAM_ADDR_FG_TILE_ATTR + y * 33 + x, attr);
     end
     endtask
 
