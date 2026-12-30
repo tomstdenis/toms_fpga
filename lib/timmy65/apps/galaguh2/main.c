@@ -1,4 +1,4 @@
-/* main.c - Galaga clone for timmy65 tilemode + NES pad
+/* main.c - Galaga clone for timmy65 Tilemode v2 + NES pad
  *
  * Build with cc65. Override controller bank with -DPAD_BANK=0..3 (default: 3).
  * Controls:
@@ -21,29 +21,8 @@
 #endif
 
 #define VRAM_SIZE               20480u
-#define TRANSPARENT_PIXEL       0xE3u
 
-/* Fallback macros if not yet in timmy65_regs.h */
-#ifndef OAM0_PACK
-#define OAM0_PACK(en, idx)      ((uint8_t)((((en) ? 1u : 0u) << 7) | ((uint8_t)(idx) & 0x7Fu)))
-#endif
-#ifndef OAM3_PACK
-#define OAM3_PACK(s16, fx, fy, l2) \
-    ((uint8_t)((((s16) ? 1u : 0u) << 0) | (((fx) ? 1u : 0u) << 1) | \
-               (((fy)  ? 1u : 0u) << 2) | (((l2) ? 1u : 0u) << 5)))
-#endif
-#ifndef TILE_PACK
-#define TILE_PACK(idx, fx, fy) \
-    ((uint8_t)(((uint8_t)(idx) & 0x3Fu) | (((fx) ? 1u : 0u) << 6) | (((fy) ? 1u : 0u) << 7)))
-#endif
-#ifndef FINE_SCROLL_PACK
-#define FINE_SCROLL_PACK(x, y)  ((uint8_t)((((uint8_t)(y) & 0x07u) << 3) | ((uint8_t)(x) & 0x07u)))
-#endif
-#ifndef LAYER_ALL_EN
-#define LAYER_ALL_EN            0x0Fu
-#endif
-
-/* Sprite art indices (16x16 art uses 4 slots) */
+/* Sprite art indices (16x16 art uses 4 slots, 8x8 uses 1 slot) */
 #define SPR_ART_PLAYER          0u
 #define SPR_ART_BEE             4u   /* 2 frames: 4, 8   */
 #define SPR_ART_MOTH            12u  /* 2 frames: 12, 16 */
@@ -51,14 +30,16 @@
 #define SPR_ART_HURT            28u  /* 2 frames: 28, 32 */
 #define SPR_ART_FLASH           36u
 #define SPR_ART_EXPL            40u  /* 3 frames: 40, 44, 48 */
-#define SPR_ART_PBULLET         52u  /* 8x8 */
-#define SPR_ART_EBULLET         53u  /* 8x8 */
+#define SPR_ART_PBULLET         52u  /* 16x16 additive plasma bolt (52..55) */
+#define SPR_ART_EBULLET         56u  /* 16x16 additive hot orb (56..59) */
+#define SPR_ART_THRUST          60u  /* 8x8 additive thruster flame */
+#define SPR_ART_SHIELD          64u  /* 16x16 additive invuln halo (64..67) */
 
 #define TILE_LIFE               37u  /* FG tile */
 #define BG_NEBULA               8u   /* BG tiles 8..11 */
 #define BG_BLOBS                3u
 
-/* Game limits (39 of 64 OAM slots used) */
+/* Game limits (41 of 64 OAM slots used) */
 #define MAX_PBULLETS            4u
 #define MAX_ENEMIES             18u  /* 3 rows x 6 cols */
 #define MAX_EBULLETS            10u
@@ -69,6 +50,9 @@
 #define EN_FORM                 1u
 #define EN_WINDUP               2u
 #define EN_DIVE                 3u
+
+#define FLASH_WARM              0u
+#define FLASH_RED               1u
 
 /* Static game state: one array per field (much faster than structs on a 65C02) */
 static uint8_t  pb_active[MAX_PBULLETS];
@@ -103,6 +87,11 @@ static uint8_t paused;
 static uint8_t game_over;
 static uint8_t hud_dirty;
 static uint8_t score_dig[5];
+
+/* Full-frame saturated add/sub FX state */
+static uint8_t fx_flash;        /* countdown frames for sat_add pulse */
+static uint8_t fx_flash_type;   /* FLASH_WARM or FLASH_RED */
+static uint8_t fx_fade;         /* countdown frames for sat_sub fade-in */
 
 static uint8_t form_x;
 static int8_t  form_dir;
@@ -301,6 +290,16 @@ static void fg_puts(uint8_t col, uint8_t row, const char *s)
     }
 }
 
+static void fg_set_row_attr(uint8_t row, uint8_t col_start, uint8_t col_end, uint8_t attr)
+{
+    uint8_t x;
+    TILE_ADDR_STRIDE = 1;
+    vram_set_addr((uint16_t)(VRAM_FG_TILE_ATTR + ((uint16_t)row * 33u) + col_start));
+    for (x = col_start; x < col_end; ++x) {
+        TILE_DATA = attr;
+    }
+}
+
 static void fg_clear_row(uint8_t row)
 {
     uint8_t x;
@@ -325,6 +324,15 @@ static void add_score(uint8_t tens)
         score_dig[i] = sum;
     }
     hud_dirty = 1u;
+}
+
+static void trigger_flash(uint8_t frames, uint8_t type)
+{
+    /* Don't let a small warm pop overwrite a stronger red hit flash */
+    if (type == FLASH_RED || fx_flash_type != FLASH_RED || fx_flash == 0u) {
+        fx_flash      = frames;
+        fx_flash_type = type;
+    }
 }
 
 /* flash != 0 draws the shape as a solid white silhouette */
@@ -438,8 +446,9 @@ static void load_assets(void)
 {
     static const uint8_t star_col[6] = { 0xFF, 0x9F, 0xFE, 0xF2, 0x6E, 0x92 };
     static const uint8_t grad[8] = { 0xFF, 0xFF, 0xFE, 0xFC, 0xF8, 0xF4, 0xF0, 0xF0 };
-    uint16_t i, a;
-    uint8_t t, y, x, bits;
+    uint16_t i, a, d2;
+    uint8_t t, y, x, bits, col;
+    int8_t dx, dy;
 
     TILE_ADDR_STRIDE = 1;
     vram_set_addr(0x0000u);
@@ -509,30 +518,87 @@ static void load_assets(void)
     upload_16x16(SPR_ART_EXPL + 4u, art_expl1, 0u);
     upload_16x16(SPR_ART_EXPL + 8u, art_expl2, 0u);
 
-    /* 8x8 player laser */
+    /* 16x16 player laser with soft cyan/blue additive glow (core at x=7..8, y=4..11) */
     vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)SPR_ART_PBULLET << 6)));
-    for (y = 0u; y < 8u; ++y) {
-        for (x = 0u; x < 8u; ++x) {
-            if (x == 3u || x == 4u)
-                TILE_DATA = (y < 2u) ? 0xFFu : (y < 5u) ? 0x1Fu : 0x13u;
-            else
-                TILE_DATA = TRANSPARENT_PIXEL;
+    for (y = 0u; y < 16u; ++y) {
+        for (x = 0u; x < 16u; ++x) {
+            uint8_t adx = (x < 8u) ? (uint8_t)(7u - x) : (uint8_t)(x - 8u);
+            uint8_t ady = (y < 4u) ? (uint8_t)(4u - y) : (y > 11u) ? (uint8_t)(y - 11u) : 0u;
+            uint8_t dist = (uint8_t)(adx + ady);
+
+            if (adx == 0u && ady == 0u) {
+                col = (y < 6u) ? 0xFFu : (y < 9u) ? 0x5Fu : 0x1Bu;
+            } else if (dist == 1u) {
+                col = (y < 8u) ? 0x17u : 0x0Au;
+            } else if (dist == 2u) {
+                col = 0x06u;
+            } else if (dist == 3u) {
+                col = 0x02u;
+            } else if (dist == 4u && adx <= 3u && ady <= 3u) {
+                col = 0x01u;
+            } else {
+                col = TRANSPARENT_PIXEL;
+            }
+            TILE_DATA = col;
         }
     }
 
-    /* 8x8 enemy bullet: hot orb */
+    /* 16x16 enemy bullet: hot plasma orb with radial red/orange additive glow */
     vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)SPR_ART_EBULLET << 6)));
-    for (y = 0u; y < 8u; ++y) {
-        static const char * const orb[8] = {
-            "........", "...RR...", "..ROOR..", ".ROYWOR.",
-            ".ROYYOR.", "..ROOR..", "...RR...", "........"
-        };
-        for (x = 0u; x < 8u; ++x) TILE_DATA = color(orb[y][x]);
+    for (y = 0u; y < 16u; ++y) {
+        dy = (int8_t)((int8_t)(y << 1) - 15);
+        for (x = 0u; x < 16u; ++x) {
+            dx = (int8_t)((int8_t)(x << 1) - 15);
+            d2 = (uint16_t)((int16_t)dx * dx + (int16_t)dy * dy);
+            if (d2 <= 10u)       col = 0xFFu;  /* white-hot core */
+            else if (d2 <= 26u)  col = 0xFCu;  /* bright yellow */
+            else if (d2 <= 52u)  col = 0xE8u;  /* orange-red */
+            else if (d2 <= 98u)  col = 0x60u;  /* mid red glow */
+            else if (d2 <= 156u) col = 0x20u;  /* soft outer red halo */
+            else                 col = TRANSPARENT_PIXEL;
+            TILE_DATA = col;
+        }
     }
+
+    /* 8x8 additive thruster glow beneath player tail */
+    vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)SPR_ART_THRUST << 6)));
+    for (y = 0u; y < 8u; ++y) {
+        static const uint8_t flame[8][8] = {
+            {0xE3,0xE3,0x20,0xF4,0xFC,0x20,0xE3,0xE3},
+            {0xE3,0x20,0x60,0xF0,0xF4,0x60,0x20,0xE3},
+            {0xE3,0xE3,0x40,0xE4,0xE0,0x40,0xE3,0xE3},
+            {0xE3,0xE3,0x20,0x80,0x60,0x20,0xE3,0xE3},
+            {0xE3,0xE3,0xE3,0x40,0x40,0xE3,0xE3,0xE3},
+            {0xE3,0xE3,0xE3,0x20,0x20,0xE3,0xE3,0xE3},
+            {0xE3,0xE3,0xE3,0xE3,0x20,0xE3,0xE3,0xE3},
+            {0xE3,0xE3,0xE3,0xE3,0xE3,0xE3,0xE3,0xE3}
+        };
+        for (x = 0u; x < 8u; ++x) TILE_DATA = flame[y][x];
+    }
+
+    /* 16x16 additive cyan shield ring for player invulnerability */
+    vram_set_addr((uint16_t)(VRAM_SPR_ART + ((uint16_t)SPR_ART_SHIELD << 6)));
+    for (y = 0u; y < 16u; ++y) {
+        dy = (int8_t)((int8_t)(y << 1) - 15);
+        for (x = 0u; x < 16u; ++x) {
+            dx = (int8_t)((int8_t)(x << 1) - 15);
+            d2 = (uint16_t)((int16_t)dx * dx + (int16_t)dy * dy);
+            if (d2 >= 140u && d2 <= 210u)      col = 0x17u; /* bright cyan rim */
+            else if (d2 >= 110u && d2 <= 230u) col = 0x06u; /* soft glow edge */
+            else                               col = TRANSPARENT_PIXEL;
+            TILE_DATA = col;
+        }
+    }
+
+    /* Row 0 HUD: additive glowing text on cols 0..27, crisp COPY for ship icons */
+    fg_set_row_attr(0u, 0u, 28u, TILE_ATTR_COMP_SATADD);
+    fg_set_row_attr(0u, 28u, 33u, TILE_ATTR_COMP_COPY);
 
     vram_poke(VRAM_BG_DEF_COLOR, 0x00u);
     vram_poke(VRAM_FG_DEF_COLOR, 0x00u);
-    vram_poke(VRAM_LAYER_CTRL,   LAYER_ALL_EN);
+    vram_poke(VRAM_BG_SAT_ADD,   0x00u);
+    vram_poke(VRAM_BG_SAT_SUB,   0x00u);
+    vram_poke(VRAM_LAYER_CTRL,   (uint8_t)(LAYER_ALL_EN | LAYER_SAT_ORDER));
 }
 
 static void put_2digits(uint8_t col, uint8_t row, uint8_t v)
@@ -564,12 +630,19 @@ static void update_hud(void)
     fg_clear_row(12u);
     fg_clear_row(14u);
     if (game_over) {
+        fg_set_row_attr(12u, 0u, 33u, TILE_ATTR_COMP_COPY);
+        fg_set_row_attr(14u, 0u, 33u, TILE_ATTR_COMP_COPY);
         fg_puts(11u, 12u, "GAME OVER");
         fg_puts(10u, 14u, "PRESS START");
     } else if (paused) {
+        fg_set_row_attr(12u, 0u, 33u, TILE_ATTR_COMP_COPY);
+        fg_set_row_attr(14u, 0u, 33u, TILE_ATTR_COMP_COPY);
         fg_puts(13u, 12u, "PAUSED");
         fg_puts(10u, 14u, "PRESS START");
     } else if (banner) {
+        fg_set_row_attr(10u, 0u, 33u, TILE_ATTR_COMP_SATADD);
+        fg_set_row_attr(12u, 0u, 33u, TILE_ATTR_COMP_SATADD);
+        fg_set_row_attr(14u, 0u, 33u, TILE_ATTR_COMP_SATADD);
         if (bonus) {
             fg_puts(9u, 10u, "CLEAR BONUS");
             put_2digits(21u, 10u, (uint8_t)(wave - 1u > 20u ? 20u : wave - 1u));
@@ -602,6 +675,9 @@ static void start_banner(uint8_t with_bonus)
     banner = BANNER_FRAMES;
     bonus  = with_bonus;
     tint_nebula();
+    if (with_bonus) {
+        trigger_flash(10u, FLASH_WARM);
+    }
     hud_dirty = 1u;
 }
 
@@ -637,14 +713,17 @@ static void reset_game(void)
 {
     uint8_t i;
 
-    px        = 120u;
-    py        = 196u;
-    lives     = 3u;
-    wave      = 1u;
-    invuln    = 60u;
-    fire_cd   = 0u;
-    paused    = 0u;
-    game_over = 0u;
+    px            = 120u;
+    py            = 196u;
+    lives         = 3u;
+    wave          = 1u;
+    invuln        = 60u;
+    fire_cd       = 0u;
+    paused        = 0u;
+    game_over     = 0u;
+    fx_flash      = 0u;
+    fx_flash_type = FLASH_WARM;
+    fx_fade       = 24u;
 
     for (i = 0u; i < 5u; ++i)           score_dig[i] = 0u;
     for (i = 0u; i < MAX_PBULLETS; ++i) pb_active[i] = 0u;
@@ -696,6 +775,21 @@ static uint8_t count_active_divers(void)
     return count;
 }
 
+static void oam_emit(uint8_t art, int16_t x, int16_t y,
+                     uint8_t s16, uint8_t fx, uint8_t fy,
+                     uint8_t layer2, uint8_t comp)
+{
+    TILE_DATA = OAM0_PACK(1u, art);
+    TILE_DATA = (uint8_t)(x & 0xFF);
+    TILE_DATA = (uint8_t)(y & 0xFF);
+    TILE_DATA = OAM3_PACK(s16, fx, fy, (x < 0), (y < 0), layer2, comp);
+}
+
+static void oam_empty(void)
+{
+    TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
+}
+
 static void flush_oam(uint8_t frame)
 {
     uint8_t i;
@@ -703,82 +797,131 @@ static void flush_oam(uint8_t frame)
     TILE_ADDR_STRIDE = 1;
     vram_set_addr(VRAM_SPR_OAM);
 
-    /* Slot 0: Player */
-    if (!game_over && ((invuln == 0u) || (frame & 4u))) {
-        TILE_DATA = OAM0_PACK(1u, SPR_ART_PLAYER);
-        TILE_DATA = px;
-        TILE_DATA = py;
-        TILE_DATA = OAM3_PACK(1u, 0u, 0u, 0u);
+    /* Slot 0: Player (50/50 translucent pulse while invulnerable) */
+    if (!game_over) {
+        uint8_t pcomp = (invuln > 0u && (frame & 4u)) ? OAM3_COMP_BLEND : OAM3_COMP_COPY;
+        oam_emit(SPR_ART_PLAYER, (int16_t)px, (int16_t)py, 1u, 0u, 0u, 0u, pcomp);
     } else {
-        TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
+        oam_empty();
     }
 
-    /* Slots 1..4: Player bullets */
+    /* Slot 1: Additive thruster glow under player */
+    if (!game_over) {
+        oam_emit(SPR_ART_THRUST, (int16_t)px + 4, (int16_t)py + 14 + (int16_t)(frame & 1u),
+                 0u, (frame & 2u), 0u, 0u, OAM3_COMP_SATADD);
+    } else {
+        oam_empty();
+    }
+
+    /* Slot 2: Additive invulnerability shield ring */
+    if (!game_over && invuln > 0u && (invuln > 20u || (frame & 2u))) {
+        oam_emit(SPR_ART_SHIELD, (int16_t)px, (int16_t)py, 1u, 0u, 0u, 1u, OAM3_COMP_SATADD);
+    } else {
+        oam_empty();
+    }
+
+    /* Slots 3..6: Player bullets (16x16 additive glowing bolts, centered on hitbox) */
     for (i = 0u; i < MAX_PBULLETS; ++i) {
         if (pb_active[i]) {
-            TILE_DATA = OAM0_PACK(1u, SPR_ART_PBULLET);
-            TILE_DATA = pb_x[i];
-            TILE_DATA = pb_y[i];
-            TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u);
+            oam_emit(SPR_ART_PBULLET, (int16_t)pb_x[i] - 4, (int16_t)pb_y[i] - 4,
+                     1u, 0u, 0u, 0u, OAM3_COMP_SATADD);
         } else {
-            TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
+            oam_empty();
         }
     }
 
-    /* Slots 5..22: Enemies (2-cel animation, flip_y on dive) */
+    /* Slots 7..24: Enemies (2-cel animation, flip_y on dive, additive hit/windup pulse) */
     for (i = 0u; i < MAX_ENEMIES; ++i) {
         if (en_state[i] != EN_DEAD) {
-            uint8_t cel = (uint8_t)(((frame >> 4) + en_row[i]) & 1u);
-            uint8_t fy  = (en_state[i] == EN_DIVE) ? 1u : 0u;
+            uint8_t cel  = (uint8_t)(((frame >> 4) + en_row[i]) & 1u);
+            uint8_t fy   = (en_state[i] == EN_DIVE) ? 1u : 0u;
+            uint8_t comp = OAM3_COMP_COPY;
             uint8_t art;
 
-            if (en_flash[i])          art = SPR_ART_FLASH;
-            else {
-                if (!en_type[i])      art = en_row[i] == 1u ? SPR_ART_MOTH : SPR_ART_BEE;
-                else                  art = en_hp[i] > 1u ? SPR_ART_BOSS : SPR_ART_HURT;
+            if (en_flash[i]) {
+                art  = SPR_ART_FLASH;
+                comp = OAM3_COMP_SATADD;
+            } else {
+                if (!en_type[i]) art = en_row[i] == 1u ? SPR_ART_MOTH : SPR_ART_BEE;
+                else             art = en_hp[i] > 1u ? SPR_ART_BOSS : SPR_ART_HURT;
                 if (cel) art += 4u;
+                if (en_state[i] == EN_WINDUP && (en_timer[i] & 4u)) {
+                    comp = OAM3_COMP_SATADD;
+                }
             }
 
-            TILE_DATA = OAM0_PACK(1u, art);
-            TILE_DATA = en_x[i];
-            TILE_DATA = en_y[i];
-            TILE_DATA = OAM3_PACK(1u, 0u, fy, 0u);
+            oam_emit(art, (int16_t)en_x[i], (int16_t)en_y[i], 1u, 0u, fy, 0u, comp);
         } else {
-            TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
+            oam_empty();
         }
     }
 
-    /* Slots 23..32: Enemy bullets */
+    /* Slots 25..34: Enemy bullets (16x16 additive glowing plasma orbs) */
     for (i = 0u; i < MAX_EBULLETS; ++i) {
         if (eb_active[i]) {
-            TILE_DATA = OAM0_PACK(1u, SPR_ART_EBULLET);
-            TILE_DATA = eb_x[i];
-            TILE_DATA = eb_y[i];
-            TILE_DATA = OAM3_PACK(0u, 0u, 0u, 1u);
+            oam_emit(SPR_ART_EBULLET, (int16_t)eb_x[i] - 4, (int16_t)eb_y[i] - 4,
+                     1u, (frame & 2u), (frame & 4u), 1u, OAM3_COMP_SATADD);
         } else {
-            TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
+            oam_empty();
         }
     }
 
-    /* Slots 33..38: Explosions */
+    /* Slots 35..40: Explosions (additive fireball -> 50/50 fading sparks) */
     for (i = 0u; i < MAX_EXPL; ++i) {
         if (ex_timer[i] > 0u) {
             uint8_t eart = (ex_timer[i] > 12u) ? SPR_ART_EXPL
                          : (ex_timer[i] > 6u) ? SPR_ART_EXPL + 4u : SPR_ART_EXPL + 8u;
-            TILE_DATA = OAM0_PACK(1u, eart);
-            TILE_DATA = ex_x[i];
-            TILE_DATA = ex_y[i];
-            TILE_DATA = OAM3_PACK(1u, (ex_timer[i] & 2u), 0u, 1u);
+            uint8_t ecomp = (ex_timer[i] > 6u) ? OAM3_COMP_SATADD : OAM3_COMP_BLEND;
+            oam_emit(eart, (int16_t)ex_x[i], (int16_t)ex_y[i],
+                     1u, (ex_timer[i] & 2u), 0u, 1u, ecomp);
         } else {
-            TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u; TILE_DATA = 0u;
+            oam_empty();
         }
     }
+}
+
+static void flush_frame_fx(void)
+{
+    static const uint8_t red_ramp[8]  = { 0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0 };
+    static const uint8_t warm_ramp[5] = { 0x00, 0x24, 0x25, 0x49, 0x6D };
+    static const uint8_t fade_ramp[7] = { 0x00, 0x25, 0x49, 0x6D, 0x92, 0xB6, 0xFF };
+    uint8_t sat_add = 0x00u;
+    uint8_t sat_sub = 0x00u;
+
+    if (paused) {
+        sat_sub = 0x49u;    /* -2R, -2G, -1B clean pause dim */
+    } else if (game_over) {
+        sat_sub = 0x0Eu;    /* strip G/B for crimson Game Over tint */
+    } else {
+        if (fx_fade > 0u) {
+            uint8_t step = (uint8_t)((fx_fade + 3u) >> 2);
+            if (step > 6u) step = 6u;
+            sat_sub = fade_ramp[step];
+        }
+        if (fx_flash > 0u) {
+            if (fx_flash_type == FLASH_RED) {
+                uint8_t step = (uint8_t)((fx_flash + 1u) >> 1);
+                if (step > 7u) step = 7u;
+                sat_add = red_ramp[step];
+            } else {
+                uint8_t step = (uint8_t)((fx_flash + 1u) >> 1);
+                if (step > 4u) step = 4u;
+                sat_add = warm_ramp[step];
+            }
+        }
+    }
+
+    TILE_ADDR_STRIDE = 1;
+    vram_set_addr(VRAM_BG_SAT_ADD);
+    TILE_DATA = sat_add;
+    TILE_DATA = sat_sub;
 }
 
 static void hit_player(void)
 {
     if (invuln > 0u || game_over) return;
     spawn_explosion(px, py);
+    trigger_flash(14u, FLASH_RED);
     if (lives > 0u) --lives;
     if (lives == 0u) {
         game_over = 1u;
@@ -797,10 +940,10 @@ int main(void)
     uint16_t pressed;
 
     VIDEO_CTRL = 0x00u;
-    c_puts("Galaga Tilemode (PAD bank ");
+    c_puts("Galaga Tilemode v2 (PAD bank ");
     c_put_hex8(PAD_BANK);
     c_puts(")\nSTART=Pause/Restart, START+SELECT or 'q'=Quit.\n");
-    uart_puts("Galaga Tilemode running. Send 'q' or press Start+Select to quit.\r\n");
+    uart_puts("Galaga Tilemode v2 running. Send 'q' or press Start+Select to quit.\r\n");
 
     controller_init(PAD_BANK);
     controller_poll_update(PAD_BANK);
@@ -811,14 +954,16 @@ int main(void)
     reset_game();
     update_hud();
     flush_oam(0u);
+    flush_frame_fx();
 
-    VIDEO_CTRL = 0x01u;
+    VIDEO_CTRL = VIDEO_CTRL_TILEMODE_MASK;
 
     for (;;) {
         wait_vsync();
 
         /* Draw last frame's state first, while still in vblank */
         flush_oam(frame);
+        flush_frame_fx();
         if (bg_row_dirty) {
             TILE_ADDR_STRIDE = 1;
             vram_set_addr((uint16_t)(VRAM_BG_TILE_MAP + (uint16_t)bg_row * 33u));
@@ -855,6 +1000,8 @@ int main(void)
         if (paused) continue;
 
         ++frame;
+        if (fx_flash > 0u) --fx_flash;
+        if (fx_fade > 0u)  --fx_fade;
 
         /* Starfield: slow drift, warp speed between waves */
         step = banner ? 3u : (uint8_t)(frame & 1u);
@@ -1025,6 +1172,9 @@ int main(void)
                     } else {
                         en_state[j] = EN_DEAD;
                         spawn_explosion(en_x[j], en_y[j]);
+                        if (en_type[j]) {
+                            trigger_flash(6u, FLASH_WARM);
+                        }
                         add_score(en_type[j] ? 15u : 10u);
                     }
                     break;
@@ -1049,9 +1199,10 @@ int main(void)
                 hit_player();
             }
         }
-
     }
 
+    vram_poke(VRAM_BG_SAT_ADD, 0x00u);
+    vram_poke(VRAM_BG_SAT_SUB, 0x00u);
     VIDEO_CTRL = 0x00u;
     c_puts("Returned to text mode.\n");
     uart_puts("Returned to text mode.\r\n");
