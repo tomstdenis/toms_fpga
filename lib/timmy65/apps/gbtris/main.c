@@ -623,7 +623,7 @@ static void flush_oam(void)
                 TILE_DATA = OAM0_PACK(1u, SPR_GHOST_MINO);
                 TILE_DATA = (uint8_t)((BOARD_X0 + (uint8_t)(piece_x + (int8_t)c)) * 8u);
                 TILE_DATA = (uint8_t)((BOARD_Y0 + (uint8_t)(gy + (int8_t)r)) * 8u);
-                TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 0u);
+                TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 0u, 0);
                 ++slot;
             }
         }
@@ -637,7 +637,7 @@ static void flush_oam(void)
                 TILE_DATA = OAM0_PACK(1u, (uint8_t)(SPR_MINO_BASE + piece_type));
                 TILE_DATA = (uint8_t)((BOARD_X0 + (uint8_t)(piece_x + (int8_t)c)) * 8u);
                 TILE_DATA = (uint8_t)((BOARD_Y0 + (uint8_t)(piece_y + (int8_t)r)) * 8u);
-                TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 1u);
+                TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 1u, 0);
                 ++slot;
             }
         }
@@ -658,7 +658,7 @@ static void flush_oam(void)
             TILE_DATA = OAM0_PACK(1u, (uint8_t)(SPR_MINO_BASE + next_type));
             TILE_DATA = (uint8_t)(nx + c * 8u);
             TILE_DATA = (uint8_t)(ny + r * 8u);
-            TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 1u);
+            TILE_DATA = OAM3_PACK(0u, 0u, 0u, 0u, 0u, 1u, 0);
             ++slot;
         }
     }

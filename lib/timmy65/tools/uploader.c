@@ -343,8 +343,8 @@ static int do_list(int fd)
             printf("\n");
             return -1;
         }
-
-        if (meta[0] != 0x00) {
+        if (meta[0] == 0) break;
+        if (meta[0] != 0xE5) {
             char name[NAME_FIELD_LEN + 1];
             memcpy(name, meta, NAME_FIELD_LEN);
             name[NAME_FIELD_LEN] = '\0';
@@ -403,7 +403,7 @@ static int do_upload(int fd, const char *name, const char *infile, bool verify)
             free(payload);
             return -1;
         }
-        if (meta[0] == 0x00) {
+        if (meta[0] == 0x00 || meta[0] == 0xE5) {
             target_slot = (int)slot;
             break;
         }
@@ -465,7 +465,9 @@ static int do_download(int fd, const char *name, const char *outfile)
             return -1;
         }
 
-        if (meta[0] != 0x00 && strncmp((const char *)meta, name, NAME_FIELD_LEN) == 0) {
+        if (meta[0] == 0) break;
+
+        if (meta[0] != 0xE5 && strncmp((const char *)meta, name, NAME_FIELD_LEN) == 0) {
             target_slot = (int)slot;
             break;
         }
@@ -515,6 +517,7 @@ static int do_delete(int fd, const char *name, bool verify)
     uint8_t meta[SECTOR_SIZE];
     uint8_t zero[SECTOR_SIZE];
     memset(zero, 0, sizeof(zero));
+    zero[0] = 0xE5; // deleted
 
     for (uint32_t slot = 0; slot < MAX_DISKS; slot++) {
         uint32_t sec = slot * DISK_SECTORS;

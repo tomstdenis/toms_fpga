@@ -1,3 +1,5 @@
+all: mkromhex uploader
+
 mkromhex: mkromhex.c
 	gcc mkromhex.c -o mkromhex
 

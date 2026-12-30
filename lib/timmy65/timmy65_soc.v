@@ -264,7 +264,11 @@ module timmy65_soc #(
         rom_out = rom_mem[rom_addr];
     end
     initial begin
+`ifdef WOZBIOS
+        `include "wozbios_rom.vh"
+`else
         `include "bios_rom.vh"
+`endif
     end     
 
     // MMIO
