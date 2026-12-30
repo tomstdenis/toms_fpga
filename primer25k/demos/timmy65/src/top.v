@@ -1,5 +1,8 @@
 `default_nettype none
 
+// use Wozbios?
+// `define WOZBIOS
+
 module timmy65
 (
     input wire        clk,

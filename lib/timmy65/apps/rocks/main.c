@@ -1,6 +1,6 @@
 /*
  * Timmy65 Atari 2600-style Asteroids
- * Target: 65C02 (cc65) + Timmy65 Tilemode Engine (with X8/Y8 top/left clipping)
+ * Target: 65C02 (cc65) + Timmy65 Tilemode v2 Engine (with X8/Y8 top/left clipping)
  *
  * Controls (NES Controller on NES_BANK):
  *   LEFT / RIGHT   : Rotate ship (16 directions)
@@ -18,10 +18,6 @@
  * Configuration
  * ============================================================================ */
 #define NES_BANK        3u
-
-/* OAM Byte 3 signed top/left clipping bits */
-#define OAM3_X8_BIT     0x08u
-#define OAM3_Y8_BIT     0x10u
 
 /* Playfield bounds (full 256x224; HUD floats on FG above Layer 1 sprites) */
 #define SCREEN_W        256
@@ -400,6 +396,14 @@ static void vram_set_addr(uint16_t addr, uint8_t stride) {
     TILE_ADDR_STRIDE = stride;
 }
 
+static void vram_clear_all(void) {
+    uint16_t i;
+    vram_set_addr(0x0000u, 1u);
+    for (i = 0; i < 0x5000u; ++i) {
+        TILE_DATA = 0u;
+    }
+}
+
 static void wait_vsync(void) {
     while (!(INT_PENDING & INT_VGA_VSYNC_MASK)) {
     }
@@ -484,7 +488,7 @@ static void load_spr8(uint8_t slot, const uint8_t *p0, const uint8_t *p1,
         b0 = p0[y];
         b1 = p1[y];
         for (x = 0; x < 8u; ++x) {
-            uint8_t c = (uint8_t)(((b0 & 0x8000u >> 8) ? 1u : 0u) |
+            uint8_t c = (uint8_t)(((b0 & 0x80u) ? 1u : 0u) |
                                   ((b1 & 0x80u) ? 2u : 0u));
             TILE_DATA = pal[c];
             b0 <<= 1;
@@ -803,9 +807,8 @@ static void oam_push(uint8_t art, int16_t x, int16_t y, uint8_t size16,
         return;
     }
 
-    oam3 = OAM3_PACK(size16, fx, fy, 0, 0, 0u, 0); /* Layer 1 (behind FG HUD/Pause) */
-    if (x < 0) oam3 |= OAM3_X8_BIT;
-    if (y < 0) oam3 |= OAM3_Y8_BIT;
+    /* Layer 1 (behind FG HUD/Pause), copy compositing */
+    oam3 = OAM3_PACK(size16, fx, fy, (x < 0), (y < 0), 0u, OAM3_COMP_COPY);
 
     off = (uint8_t)(oam_idx << 2);
     oam_buf[off + 0u] = OAM0_PACK(1u, art);
@@ -1382,8 +1385,10 @@ int main(void) {
 
     controller_init(NES_BANK);
 
-    /* Configure Tilemode VRAM & registers */
-    VIDEO_CTRL = 1u;
+    /* Blank display and wipe all 20 KB of Tilemode VRAM (clears sat_add/sub & FG attrs) */
+    VIDEO_CTRL = VIDEO_CTRL_TILEMODE_MASK | VIDEO_CTRL_DISPLAYOFF_MASK;
+    vram_clear_all();
+
     load_all_art();
     init_starfield_bg();
     fg_clear_rect(0u, 0u, 32u, 28u);
@@ -1398,6 +1403,8 @@ int main(void) {
     TILE_DATA = COL_TRANS;     /* 0x2906: FG default color */
     TILE_DATA = 0u;            /* 0x2907: FG off X */
     TILE_DATA = 0u;            /* 0x2908: FG off Y */
+    TILE_DATA = 0u;            /* 0x2909: Full-frame sat add = NOP */
+    TILE_DATA = 0u;            /* 0x290A: Full-frame sat sub = NOP */
 
     /* Attract mode background rocks + Title overlay */
     game_state = STATE_TITLE;
@@ -1405,6 +1412,9 @@ int main(void) {
     start_wave(2u);
     draw_hud();
     draw_title_overlay();
+
+    /* Turn display back on cleanly */
+    VIDEO_CTRL = VIDEO_CTRL_TILEMODE_MASK;
 
     /* Clear any stale VSync flag */
     INT_PENDING = INT_VGA_VSYNC_MASK;

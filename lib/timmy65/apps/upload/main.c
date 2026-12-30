@@ -143,6 +143,15 @@ static void vram_poke(uint16_t addr, uint8_t val)
     TILE_DATA = val;
 }
 
+static void vram_clear_all(void)
+{
+    uint16_t i;
+    vram_set_addr(0x0000u, 1u);
+    for (i = 0; i < 0x5000u; i++) {
+        TILE_DATA = 0u;
+    }
+}
+
 static uint8_t char_to_tile(char c)
 {
     if (c >= 'a' && c <= 'z') c = (char)(c - 32);
@@ -202,7 +211,9 @@ static void load_graphics(void)
     uint8_t g, r, c, bits;
     uint16_t i;
 
+    /* Blank display and wipe all 20 KB of Tilemode VRAM */
     VIDEO_CTRL = VIDEO_CTRL_TILEMODE_MASK | VIDEO_CTRL_DISPLAYOFF_MASK;
+    vram_clear_all();
 
     /* 1. Expand 64-glyph 1bpp font into FG tile art (0x0000..0x0FFF) */
     vram_set_addr(VRAM_FG_TILE_ART, 1);
@@ -249,13 +260,7 @@ static void load_graphics(void)
         else                        TILE_DATA = BG_TILE_GRID;
     }
 
-    /* 4. Clear FG tilemap & FG attributes */
-    vram_set_addr(VRAM_FG_TILE_MAP, 1);
-    for (i = 0; i < 33u * 29u; i++) TILE_DATA = 0;
-    vram_set_addr(VRAM_FG_TILE_ATTR, 1);
-    for (i = 0; i < 33u * 29u; i++) TILE_DATA = TILE_ATTR_COMP_COPY;
-
-    /* 5. Sprite 0 (8x8): Cursor arrow */
+    /* 4. Sprite 0 (8x8): Cursor arrow */
     {
         static const uint8_t arrow[8] = {
             0xC0, 0xF0, 0xFC, 0xFF, 0xFF, 0xFC, 0xF0, 0xC0
@@ -274,7 +279,7 @@ static void load_graphics(void)
         }
     }
 
-    /* 6. Sprite 1 (16x16, top 8 rows filled): Glowing selection bar segment */
+    /* 5. Sprite 1 (16x16, top 8 rows filled): Glowing selection bar segment */
     vram_set_addr(VRAM_SPR_ART + ((uint16_t)SPR_BAR << 6), 1);
     for (r = 0; r < 16u; r++) {
         for (c = 0; c < 16u; c++) {
@@ -282,20 +287,8 @@ static void load_graphics(void)
         }
     }
 
-    /* 7. Disable all 64 OAM slots */
-    vram_set_addr(VRAM_SPR_OAM, 1);
-    for (i = 0; i < 256u; i++) TILE_DATA = 0;
-
-    /* 8. Control registers */
+    /* 6. Control registers (other 0x2900..0x290A regs already zeroed) */
     vram_poke(VRAM_BG_DEF_COLOR, COL_BG_BASE);
-    vram_poke(VRAM_BG_FINE_SCROLL, 0);
-    vram_poke(VRAM_BG_OFF_X, 0);
-    vram_poke(VRAM_BG_OFF_Y, 0);
-    vram_poke(VRAM_FG_FINE_SCROLL, 0);
-    vram_poke(VRAM_FG_OFF_X, 0);
-    vram_poke(VRAM_FG_OFF_Y, 0);
-    vram_poke(VRAM_BG_SAT_ADD, 0);
-    vram_poke(VRAM_BG_SAT_SUB, 0);
     vram_poke(VRAM_LAYER_CTRL, LAYER_ALL_EN);
 
     VIDEO_CTRL = VIDEO_CTRL_TILEMODE_MASK;
@@ -450,8 +443,10 @@ static void launch_disk(uint8_t slot)
         vram_poke(VRAM_BG_SAT_SUB, (uint8_t)((f << 5) | (f << 2) | (f >> 1)));
     }
 
-    /* Return to text mode so text-based apps start cleanly */
-    VIDEO_CTRL = 0;
+    /* Blank display, wipe all 20 KB of Tilemode VRAM, then return to text mode */
+    VIDEO_CTRL = VIDEO_CTRL_DISPLAYOFF_MASK;
+    vram_clear_all();
+    VIDEO_CTRL = 0u;
 
     launch_slot = slot;
     __asm__("lda %v", launch_slot);
