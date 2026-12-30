@@ -30,4 +30,5 @@ clean:
 	make -C rocks clean
 	make -C tiletest clean
 	make -C walk clean
+	make -C sdcard clean
 	rm -f *.o
