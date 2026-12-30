@@ -328,7 +328,7 @@ irq_handler:
         PLA
         PLX
         PLY
-        JMP ($7FFE)         ; user IRQ vector in RAM
+        JMP ($BFFE)         ; user IRQ vector in RAM
 
 @brk:
         JSR print_crlf
@@ -363,7 +363,7 @@ brk_lbl:
         .byte "AXYP"
 
 nmi_handler:
-        JMP ($7FFC)
+        JMP ($BFFC)
 
 banner_msg:
         .byte $0D, $0A, "TIMMY65 WOZMON", $0D, $0A, $00

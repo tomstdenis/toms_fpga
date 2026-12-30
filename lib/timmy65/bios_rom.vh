@@ -420,7 +420,7 @@
 	rom_mem[419] = 8'h7a;
 	rom_mem[420] = 8'h6c;
 	rom_mem[421] = 8'hfe;
-	rom_mem[422] = 8'h7f;
+	rom_mem[422] = 8'hbf;
 	rom_mem[423] = 8'h20;
 	rom_mem[424] = 8'h61;
 	rom_mem[425] = 8'hf9;
@@ -491,7 +491,7 @@
 	rom_mem[490] = 8'h50;
 	rom_mem[491] = 8'h6c;
 	rom_mem[492] = 8'hfc;
-	rom_mem[493] = 8'h7f;
+	rom_mem[493] = 8'hbf;
 	rom_mem[494] = 8'h0d;
 	rom_mem[495] = 8'h0a;
 	rom_mem[496] = 8'h54;

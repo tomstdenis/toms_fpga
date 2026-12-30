@@ -3,10 +3,10 @@
 
 #include <stdint.h>
 
-/* Fixed shared RAM layout (must stay >= $0800 and below $7FF6) */
-#define SHARED_BUF_ADDR   0x7E00u   /* 256-byte shared scratch buffer */
+/* Fixed shared RAM layout (must stay >= $0800 and below $BFF6) */
+#define SHARED_BUF_ADDR   0xBE00u   /* 256-byte shared scratch buffer */
 #define SHARED_BUF_SIZE   256u
-#define SHARED_MBOX_ADDR  0x7F00u   /* Mailbox struct */
+#define SHARED_MBOX_ADDR  0xBF00u   /* Mailbox struct */
 
 #define MBOX_READY_MAGIC  0x5Au
 

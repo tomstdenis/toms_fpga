@@ -516,9 +516,6 @@ module tilemode #(
         end
     end
 
-    // CUR FSM regs
-    reg [15:0] rnd_cur_addr;                // VRAM address register for the CUR FSM
-
     // Render comb
     always @(*) begin
         rnd_addr = 16'h0000;
@@ -541,12 +538,12 @@ module tilemode #(
         rnd_spr_fsm(rnd_active_fsm[ACTIVE_FSM_SPR]);
 
         if (~rst_n) begin
-            rnd_active_fsm   <= 2'b01 << ACTIVE_FSM_TILE;
+            rnd_active_fsm  <= 2'b01 << ACTIVE_FSM_TILE;
             rnd_buf_wr_en   <= 1'b0;
             rnd_buf_wr_data <= 8'h00;
-            rnd_buf_wr_addr    <= 0;
-            rnd_in_fg        <= 1'b0;
-            rnd_in_layer2    <= 1'b0;
+            rnd_buf_wr_addr <= 0;
+            rnd_in_fg       <= 1'b0;
+            rnd_in_layer2   <= 1'b0;
         end
     end
 

@@ -36,16 +36,18 @@ module timmy65_soc #(
 );
     // memory regions
     localparam
-        MEM_REGION_MAIN_MEM_START = 16'h0000,
-        MEM_REGION_MAIN_MEM_END   = 16'h7FFF,
-        MEM_REGION_SPRIV_START    = 16'h8000,
-        MEM_REGION_SPRIV_END      = 16'h87FF,
-        MEM_REGION_VGA_MEM_START  = 16'hE000,
-        MEM_REGION_VGA_MEM_END    = 16'hEFFF,
-        MEM_REGION_MMIO_START     = 16'hF000,
-        MEM_REGION_MMIO_END       = 16'hF7FF,
-        MEM_REGION_ROM_START      = 16'hF800,
-        MEM_REGION_ROM_END        = 16'hFFFF;
+        MEM_REGION_MAIN_MEM_START  = 16'h0000,   // 32KB main ram
+        MEM_REGION_MAIN_MEM_END    = 16'h7FFF,
+        MEM_REGION_MAIN2_MEM_START = 16'h8000,  // 16KB extra ram
+        MEM_REGION_MAIN2_MEM_END   = 16'hBFFF,
+        MEM_REGION_SPRIV_START     = 16'hD800,
+        MEM_REGION_SPRIV_END       = 16'hDFFF,
+        MEM_REGION_VGA_MEM_START   = 16'hE000,
+        MEM_REGION_VGA_MEM_END     = 16'hEFFF,
+        MEM_REGION_MMIO_START      = 16'hF000,
+        MEM_REGION_MMIO_END        = 16'hF7FF,
+        MEM_REGION_ROM_START       = 16'hF800,
+        MEM_REGION_ROM_END         = 16'hFFFF;
 
     // 65C02 CPU
     reg         cpu_nmi_n;
@@ -85,18 +87,22 @@ module timmy65_soc #(
     );
 
     // BUS SELs
+// BUS SELs
     reg bus_main_ram_sel;
+    reg bus_main2_ram_sel;
     reg bus_priv_ram_sel;
     reg bus_vga_ram_sel;
     reg bus_mmio_sel;
     reg bus_rom_sel;
+
     always @(*) begin
         // optimized selectors...
-        bus_main_ram_sel = ~cpu_bus_addr[15];
-        bus_priv_ram_sel = cpu_bus_addr[15:11] == 5'b10000;
-        bus_vga_ram_sel  = cpu_bus_addr[15:12] == 4'hE;
-        bus_mmio_sel     = cpu_bus_addr[15:11] == 5'b11110;
-        bus_rom_sel      = cpu_bus_addr[15:11] == 5'b11111;
+        bus_main_ram_sel  = ~cpu_bus_addr[15];                      // 0000..7FFF
+        bus_main2_ram_sel = cpu_bus_addr[15:14] == 2'b10;           // 8000..BFFF
+        bus_priv_ram_sel  = cpu_bus_addr[15:11] == 5'b11011;        // D800..DFFF
+        bus_vga_ram_sel   = cpu_bus_addr[15:12] == 4'hE;            // E000..EFFF
+        bus_mmio_sel      = cpu_bus_addr[15:11] == 5'b11110;        // F000..F7FF
+        bus_rom_sel       = cpu_bus_addr[15:11] == 5'b11111;        // F800..FFFF
 /*
         bus_main_ram_sel      = 0;
         bus_vga_ram_sel       = 0;
@@ -149,9 +155,9 @@ module timmy65_soc #(
 
     cpu_65c02 #(
         .CPU65C02_TCI(CPU65C02_TCI),
-        .IRQ_VECTOR(16'h7FFA),   // IRQ at 7FFA.7FFB
-        .RESET_VECTOR(16'h7FF8), // RESET at 7FF8.7FF9
-        .NMI_VECTOR(16'h7FF6)    // NMI at 7FF6.7FF7
+        .IRQ_VECTOR(16'hBFFA),   // IRQ at BFFA.BFFB
+        .RESET_VECTOR(16'hBFF8), // RESET at BFF8.BFF9
+        .NMI_VECTOR(16'hBFF6)    // NMI at BFF6.BFF7
     ) mrpeddle_brother(
         .clk(cpu_clk),
         .rst_n(scpu_rst_n),
@@ -164,14 +170,17 @@ module timmy65_soc #(
     );
 
     // 2nd CPU BUS SELs
-    reg sbus_priv_ram_sel;
     reg sbus_main_ram_sel;
+    reg sbus_main2_ram_sel;
+    reg sbus_priv_ram_sel;
     reg sbus_mmio_sel;
+
     always @(*) begin
-        sbus_main_ram_sel    = ~scpu_bus_addr[15] & |scpu_bus_addr[14:11];
-        sbus_priv_ram_sel    = ~|scpu_bus_addr[15:11];
-        sbus_mmio_sel        = scpu_bus_addr[15:11] == 5'b11110;
-/*
+        sbus_main_ram_sel  = ~scpu_bus_addr[15] & |scpu_bus_addr[14:11]; // 0800..7FFF
+        sbus_main2_ram_sel = scpu_bus_addr[15:14] == 2'b10;             // 8000..BFFF
+        sbus_priv_ram_sel  = ~|scpu_bus_addr[15:11];                    // 0000..07FF (comment fixed)
+        sbus_mmio_sel      = scpu_bus_addr[15:11] == 5'b11110;          // F000..F7FF
+    /*
         sbus_main_ram_sel    = 0;
         sbus_priv_ram_sel    = 0;
         sbus_mmio_sel        = 0;
@@ -204,6 +213,25 @@ module timmy65_soc #(
             main_ram[scpu_bus_addr[14:0]] <= scpu_bus_din;
         end
         smain_ram_addr <= scpu_bus_addr[14:0];
+    end
+
+    // MAIN2 RAM (16KB TDP BRAM)
+    wire       main2_ram_wr_en  = bus_main2_ram_sel  ? cpu_bus_wr_en  : 1'b0;
+    wire       smain2_ram_wr_en = sbus_main2_ram_sel ? scpu_bus_wr_en : 1'b0;
+    reg [7:0]  main2_ram[0:16383];
+    reg [14:0] main2_ram_addr;
+    reg [14:0] smain2_ram_addr;
+    wire [7:0] main2_ram_out    = main2_ram[main2_ram_addr];
+    wire [7:0] smain2_ram_out   = main2_ram[smain2_ram_addr];
+    always @(posedge ram_clk) begin
+        if (main2_ram_wr_en) begin
+            main2_ram[cpu_bus_addr[14:0]] <= cpu_bus_din;
+        end
+        main2_ram_addr <= cpu_bus_addr[14:0];
+        if (smain2_ram_wr_en) begin
+            main2_ram[scpu_bus_addr[14:0]] <= scpu_bus_din;
+        end
+        smain2_ram_addr <= scpu_bus_addr[14:0];
     end
 
     // 2nd CPU private RAM (2 KB)
@@ -454,12 +482,14 @@ module timmy65_soc #(
     reg [7:0] int_pending_next;
     always @(*) begin
         cpu_bus_dout = ({8{bus_main_ram_sel}} & main_ram_out) |
+                       ({8{bus_main2_ram_sel}} & main2_ram_out) |
                        ({8{bus_priv_ram_sel}} & priv_ram_out) |
                        ({8{bus_vga_ram_sel}}  & vga_ram_out) |
                        ({8{bus_mmio_sel}}     & mmio_out) |
                        ({8{bus_rom_sel}}      & rom_out);
 
         scpu_bus_dout = ({8{sbus_main_ram_sel}} & smain_ram_out) |
+                        ({8{sbus_main2_ram_sel}} & smain2_ram_out) |
                         ({8{sbus_priv_ram_sel}} & spriv_ram_out);
 
         int_pending_next = 8'h00;

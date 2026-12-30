@@ -44,7 +44,7 @@ woz: $(TARGET).bin $(TARGET2).bin
 	@python3 -c 'import sys; \
 		dump = lambda fn, a: [print(f"{a+i:04X}: " + " ".join(f"{b:02X}" for b in d[i:i+16])) for d in [open(fn,"rb").read()] for i in range(0,len(d),16)]; \
 		a1, a2 = int(sys.argv[2], 0), int(sys.argv[4], 0); \
-		dump(sys.argv[3], a2 + 0x8000); \
+		dump(sys.argv[3], a2 + 0xD800); \
 		dump(sys.argv[1], a1); \
 		print(f"{a1:04X}R")' $(TARGET).bin $(LOAD) $(TARGET2).bin $(LOAD2) > $(TARGET).woz
 	@echo "Wrote $(TARGET).woz (core2: $$(wc -c < $(TARGET2).bin) bytes, core1: $$(wc -c < $(TARGET).bin) bytes)"

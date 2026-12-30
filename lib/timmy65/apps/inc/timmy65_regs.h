@@ -7,8 +7,8 @@
  * Memory Map
  * ============================================================================ */
 #define MAIN_MEM_BASE       0x0000u
-#define MAIN_MEM_END        0x7FFFu
-#define MAIN_MEM_SIZE       0x8000u  /* 32 KB */
+#define MAIN_MEM_END        0xBFFFu
+#define MAIN_MEM_SIZE       0xC000u  /* 48 KB */
 
 #define VGA_MEM_BASE        0xE000u  // 4KB memory for textmode, in tilemode this is free for use
 #define VGA_MEM_END         0xEFFFu
@@ -180,7 +180,7 @@
  * ============================================================================ */
 #define TIMER_LO            MMIO_REG(TIMER_LO_ADDR)
 #define TIMER_HI            MMIO_REG(TIMER_HI_ADDR)
-#define CPU_FREQ_KHZ        10000UL
+#define CPU_FREQ_KHZ        17500UL
 #define CPU_FREQ_HZ         (CPU_FREQ_KHZ * 1000UL)
 
 /* Helper: write LO first, then HI (HI write reloads timer_counter and clears IRQ) */
@@ -251,9 +251,9 @@
 #define SCPU_CTRL_IRQ_N  0x02                       // active low IRQ
 #define SCPU_CTRL_NMI_N  0x04                       // active low NMI
 
-#define SCPU_NMI_VECTOR   0x7FF6                    // 2nd core's NMI   vector location
-#define SCPU_RESET_VECTOR 0x7FF8                    // 2nd core's RESET vector location
-#define SCPU_IRQ_VECTOR   0x7FFA                    // 2nd core's IRQ   vector location
+#define SCPU_NMI_VECTOR   0xBFF6                    // 2nd core's NMI   vector location
+#define SCPU_RESET_VECTOR 0xBFF8                    // 2nd core's RESET vector location
+#define SCPU_IRQ_VECTOR   0xBFFA                    // 2nd core's IRQ   vector location
 
 // program the reset vector typically to jump to the start of the STARTUP section
 // at $0200
