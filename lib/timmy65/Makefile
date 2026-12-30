@@ -1,8 +1,17 @@
+all: bios_rom.vh wozbios_rom.vh
+
 bios_rom.vh: bios/bios.bin
 	make -C tools
-	cd bios ; ../tools/mkromhex ; mv -vf bios_rom.vh .. ; cd ..
+	cd bios ; ../tools/mkromhex bios.bin > ../bios_rom.vh
+
+wozbios_rom.vh: bios/wozbios.bin
+	make -C tools
+	cd bios ; ../tools/mkromhex wozbios.bin > ../wozbios_rom.vh
 
 bios/bios.bin: bios/bios.s
+	make -C bios
+
+bios/wozbios.bin: bios/wozbios.s
 	make -C bios
 
 .PHONY: sim

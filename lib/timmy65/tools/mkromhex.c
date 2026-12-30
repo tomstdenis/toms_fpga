@@ -11,8 +11,8 @@ int main(int argc, char **argv)
     int in_fd;
     int x;
 
-    in_fd = open("bios.bin", O_RDONLY);
-    out_fd = fopen("bios_rom.vh", "w");
+    in_fd = open(argv[1], O_RDONLY);
+    out_fd = stdout;
 
     for (x = 0; x < 2048; x++) {
         read(in_fd, &buf, 1);
