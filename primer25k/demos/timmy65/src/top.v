@@ -1,7 +1,7 @@
 `default_nettype none
 
 // use Wozbios?
-// `define WOZBIOS
+//`define WOZBIOS
 
 module timmy65
 (

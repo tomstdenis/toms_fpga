@@ -95,7 +95,7 @@
 /* ============================================================================
  * Core2 Register Address List
  * ============================================================================ */
-#define CORE2_DOORBELL_ADDR      (MMIO_BASE + 0x000u)     // Write anything to trigger doorbell
+#define CORE2_DOORBELL_ADDR      (MMIO_BASE + 0x02Cu)     // Write anything to trigger doorbell
 
 /* ============================================================================
  * UART
@@ -226,8 +226,9 @@
  * Nothing you intend it to work on can be in the either core's $0000.$07FF range because it cannot
  * see it.
  * 
- * The 2nd CPU also does not have access to the BIOS ROM, VGA memory, nor MMIO.  It's mostly useful
- * for number crunching.
+ * The 2nd CPU also does not have access to the BIOS ROM nor VGA memory.  It can access MMIO but only
+ * in cycles where core1 isn't.  If core2 tries to use mmio (other than the doorbell) while core1 is
+ * the action will be silently dropped.
  *
  * Use timmy65_core1.cfg/timmy65_core2.cfg for the main and 2nd CPU respectively.  These memory
  * maps force the first CPU's task to fit in $0800..$77FF and the 2nd cpu must fit in $200.$7FF.
@@ -240,9 +241,11 @@
  * ------------------------------------------------------------------------------------------------------
  * | Memory Region | Core1 (main core) | Core2 (scpu) | Notes                                           |
  * | $0000 - $07FF | Private           | Private      | Each core sees their own version                |
- * | $0800 - $7FFF | Shared            | Shared       | Both cores can read/write this memory           |
- * | $8000 - $87FF | Private           | N/C          | Core1's map into Core2's private memory         |
- * | $E000 - $FFFF | Private           | N/C          | Only Core1 can see the VGA, MMIO, and ROM memory|
+ * | $0800 - $BFFF | Shared            | Shared       | Both cores can read/write this memory           |
+ * | $D800 - $DFFF | Private           | N/C          | Core1's map into Core2's private memory         |
+ * | $E000 - $EFFF | Private           | N/C          | Only Core1 can see the VGA                      |
+ * | $F000 - $F7FF | Primary           | Secondary    | Core1 has priority over Core2                   |
+ * | $F800 - $FFFF | Private           | N/C          | Only Core1 can see the ROM                      |
  * ------------------------------------------------------------------------------------------------------
  */
 
