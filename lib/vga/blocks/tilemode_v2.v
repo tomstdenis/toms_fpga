@@ -725,7 +725,9 @@ module tilemode #(
         if (active) begin
             rnd_bg_cnt <= rnd_bg_cnt + 1'b1;    // multi cycle counter for FSM steps
             case (rnd_bg_fsm_state)
-            FSM_INIT: begin                     // fetch layer control + BG control bytes
+            // Initialize the tile layer pass
+            // fetch layer control + BG control bytes
+            FSM_INIT: begin
                 case (rnd_bg_cnt)
                     0: begin // address layer control byte
                         rnd_bg_addr          <= VRAM_ADDR_LAYER_CONTROL;
@@ -789,6 +791,9 @@ module tilemode #(
                     end
                 endcase
             end
+            // Tile Top State (loops upto 33 tiles)
+            // Fetch the next tile data and attribute bytes and
+            // getting ready to jump to the DRAW state
             FSM_TILE_TOP: begin
                 case (rnd_bg_cnt)
                     0: begin // fetch tile byte
@@ -835,7 +840,9 @@ module tilemode #(
                     end
                 endcase
             end
-            FSM_TILE_DRAW: begin // draw 8 pixels to scanout in a row honouring 0xE3 byte
+            // Tile Draw Loop (upto 8 times)
+            // Draws upto 8 pixels to scanout stops at the end of a tile art boundary.
+            FSM_TILE_DRAW: begin
                 // render at this point rnd_buf_rd_data should hold the current byte of the scan buffer
                 rnd_bg_addr      <= (rnd_bg_tile_data[TILE_DATA_X_FLIP] ? (rnd_bg_addr - 1'b1) : (rnd_bg_addr + 1'b1));
 
@@ -862,7 +869,9 @@ module tilemode #(
                     rnd_buf_rd_addr  <= rnd_buf_rd_addr + 1'b1;
                 end
             end
-            FSM_CLEAR: begin  // BG is disabled so just fill the scanline with default color
+            // Tile Clear Scanbuf State
+            // BG is disabled so just fill the scanline with default color
+            FSM_CLEAR: begin
                 rnd_buf_wr_en        <= 1'b1;
                 rnd_buf_wr_data      <= rnd_bg_def_color;
                 rnd_buf_wr_addr      <= rnd_buf_wr_addr + 1'b1;
@@ -870,6 +879,8 @@ module tilemode #(
                     rnd_bg_fsm_state <= FSM_RETIRE;
                 end
             end
+            // Tile Retire
+            // We're done rendering the tile pass, jump to the next sprite pass
             FSM_RETIRE: begin
                 // move to the next FSM state
                 rnd_active_fsm       <= {rnd_active_fsm[0], rnd_active_fsm[1]};
