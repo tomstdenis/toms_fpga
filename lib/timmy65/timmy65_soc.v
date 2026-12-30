@@ -219,19 +219,19 @@ module timmy65_soc #(
     wire       main2_ram_wr_en  = bus_main2_ram_sel  ? cpu_bus_wr_en  : 1'b0;
     wire       smain2_ram_wr_en = sbus_main2_ram_sel ? scpu_bus_wr_en : 1'b0;
     reg [7:0]  main2_ram[0:16383];
-    reg [14:0] main2_ram_addr;
-    reg [14:0] smain2_ram_addr;
+    reg [13:0] main2_ram_addr;
+    reg [13:0] smain2_ram_addr;
     wire [7:0] main2_ram_out    = main2_ram[main2_ram_addr];
     wire [7:0] smain2_ram_out   = main2_ram[smain2_ram_addr];
     always @(posedge ram_clk) begin
         if (main2_ram_wr_en) begin
-            main2_ram[cpu_bus_addr[14:0]] <= cpu_bus_din;
+            main2_ram[cpu_bus_addr[13:0]] <= cpu_bus_din;
         end
-        main2_ram_addr <= cpu_bus_addr[14:0];
+        main2_ram_addr <= cpu_bus_addr[13:0];
         if (smain2_ram_wr_en) begin
-            main2_ram[scpu_bus_addr[14:0]] <= scpu_bus_din;
+            main2_ram[scpu_bus_addr[13:0]] <= scpu_bus_din;
         end
-        smain2_ram_addr <= scpu_bus_addr[14:0];
+        smain2_ram_addr <= scpu_bus_addr[13:0];
     end
 
     // 2nd CPU private RAM (2 KB)
