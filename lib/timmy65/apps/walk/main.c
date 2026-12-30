@@ -762,6 +762,13 @@ int main(void)
         prepare_scroll();
         if (xray != behind) { queue_cell(behind); queue_cell(xray); }
         new_tod = 0;
+
+        // SEL+START == quit
+        if ((pressed & (NES_BTN_START | NES_BTN_SELECT)) == (NES_BTN_START | NES_BTN_SELECT)) {
+            VIDEO_CTRL = 0;
+            return 0;
+        }
+
         if (pressed & NES_BTN_SELECT) {
             if (++tod == 3) tod = 0;
             new_tod = 1;
