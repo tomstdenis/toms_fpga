@@ -493,24 +493,39 @@ module tilemode #(
         bit_spr_layer      = rnd_spr_oam3[5];
         bit_spr_compositor = rnd_spr_oam3[7:6];
 
-        spr_y_top      = $signed({{2{bit_spr_y8}}, rnd_spr_oam2});
-        spr_y_bottom   = spr_y_top + $signed({5'b0, bit_spr_dim});
-        target_y_s     = $signed({2'b00, rnd_target_y});
-        spr_row_s      = target_y_s - spr_y_top;
-
-        spr_x_left     = $signed({{2{bit_spr_x8}}, rnd_spr_oam1});
-        spr_x_right    = spr_x_left + $signed({5'b0, bit_spr_dim});
+        // 10-bit signed sprite top
+        spr_y_top          = $signed({{2{bit_spr_y8}}, rnd_spr_oam2});
+        // 10-bit signed sprite bottom
+         spr_y_bottom       = spr_y_top + $signed({5'b0, bit_spr_dim});
+        // 10-bit signed render y target
+        target_y_s         = $signed({2'b00, rnd_target_y});
+        // 10-bit signed row of sprite to render (not account for y flip)
+        spr_row_s          = target_y_s - spr_y_top;
+        // 10-bit signed sprite left margin
+        spr_x_left         = $signed({{2{bit_spr_x8}}, rnd_spr_oam1});
+        // 10-bit signed sprite right margin
+        spr_x_right        = spr_x_left + $signed({5'b0, bit_spr_dim});
 
         if ((spr_x_right <= 10'sd0) || (spr_x_left >= 10'sd256)) begin
+            // entire sprite is outside the viewport
             rnd_spr_x_skip   = 5'd0;
             rnd_spr_draw_max = 5'd0;
         end else begin
+            // the width of the sprite is partially visible let's figure out how many
+            // pixels to skip and how many to draw as a result
+
+            // skip is how many pixels to the left of 0 are we
             rnd_spr_x_skip   = (spr_x_left < 10'sd0) ? (-spr_x_left[4:0]) : 5'd0;
             if (spr_x_right > 10'sd256) begin
+                // sprite goes past the right margin of the viewport so only
+                // draw as many pixels as there are between the sprite left and viewport margin
                 rnd_spr_draw_max = 10'sd256 - spr_x_left;
             end else if (spr_x_left < 10'sd0) begin
+                // sprite goes past the left margin of the viewport so only draw
+                // as many pixels as the right margin of the sprite
                 rnd_spr_draw_max = spr_x_right[4:0]; // bit_spr_dim - rnd_spr_x_skip
             end else begin
+                // sprite is fully on the screen so use the sprite dimension
                 rnd_spr_draw_max = bit_spr_dim;
             end
         end
@@ -765,12 +780,12 @@ module tilemode #(
                         end else begin
                             rnd_bg_fsm_state <= bit_bg_layer_bg_enable ? FSM_TILE_TOP : FSM_CLEAR;
                         end
-                        rnd_buf_wr_addr        <= 8'hFF; // since we pre-increment in the write phase
+                        rnd_buf_wr_addr      <= 8'hFF; // since we pre-increment in the write phase
                         rnd_bg_tile_y        <= rnd_scrolled_y >> 3; // tile_y based on scan row + fine scroll
                         rnd_bg_tile_x        <= 0;
 
                         // schedule scanbuf read first pixel
-                        rnd_buf_rd_addr <= 0;
+                        rnd_buf_rd_addr      <= 0;
                     end
                 endcase
             end
@@ -816,7 +831,7 @@ module tilemode #(
                         rnd_bg_cnt         <= (rnd_bg_tile_x == 0) ?  bit_bg_fine_scroll_x : 0; // offset the first tile
                         rnd_bg_fsm_state   <= FSM_TILE_DRAW;
                         // schedule scanbuf read next pixel
-                        rnd_buf_rd_addr <= rnd_buf_rd_addr + 1'b1;
+                        rnd_buf_rd_addr    <= rnd_buf_rd_addr + 1'b1;
                     end
                 endcase
             end
@@ -844,13 +859,13 @@ module tilemode #(
                     // schedule scanbuf read next pixel
                     // (we do this here because TILE_TOP also increments the address so
                     //  if we always incremented it we would skip a byte between tiles)
-                    rnd_buf_rd_addr <= rnd_buf_rd_addr + 1'b1;
+                    rnd_buf_rd_addr  <= rnd_buf_rd_addr + 1'b1;
                 end
             end
             FSM_CLEAR: begin  // BG is disabled so just fill the scanline with default color
-                rnd_buf_wr_en   <= 1'b1;
-                rnd_buf_wr_data <= rnd_bg_def_color;
-                rnd_buf_wr_addr    <= rnd_buf_wr_addr + 1'b1;
+                rnd_buf_wr_en        <= 1'b1;
+                rnd_buf_wr_data      <= rnd_bg_def_color;
+                rnd_buf_wr_addr      <= rnd_buf_wr_addr + 1'b1;
                 if (rnd_buf_wr_addr == 8'hFE) begin
                     rnd_bg_fsm_state <= FSM_RETIRE;
                 end
