@@ -24,8 +24,8 @@
 #define ROM_END             0xFFFFu
 
 /* User RAM indirect interrupt vectors (installed by BIOS) */
-#define NMI_VECTOR          (*(volatile uint16_t *)0x7FFCu)
-#define IRQ_VECTOR          (*(volatile uint16_t *)0x7FFEu)
+#define NMI_VECTOR          (*(volatile uint16_t *)0xBFFCu)
+#define IRQ_VECTOR          (*(volatile uint16_t *)0xBFFEu)
 
 /* ============================================================================
  * Register Helper
