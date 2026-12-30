@@ -1,20 +1,22 @@
 # Makefile template for single core applications
 
-TARGET  ?= app
-LOAD    ?= 0x0300
+TARGET    ?= app
+LOAD      ?= 0x0800
+DISK_BASE ?= 0x0200
+MAX_IMG   ?= 48640
 
-CL65    ?= cl65
-CA65    ?= ca65
-CPU     ?= 65c02
-CFG     ?= ../timmy65.cfg
+CL65      ?= cl65
+CA65      ?= ca65
+CPU       ?= 65c02
+CFG       ?= ../timmy65.cfg
 
-CFLAGS  ?= -t none --cpu $(CPU) -Oirs -I../inc/
-ASFLAGS ?= -t none --cpu $(CPU)
-LDFLAGS ?= -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
+CFLAGS    ?= -t none --cpu $(CPU) -Oirs -I../inc/
+ASFLAGS   ?= -t none --cpu $(CPU)
+LDFLAGS   ?= -t none --cpu $(CPU) -C $(CFG) -m $(TARGET).map
 
-OBJS    ?= main.o ../lib/timmy65.a
+OBJS      ?= main.o ../lib/timmy65.a
 
-.PHONY: all woz clean
+.PHONY: all bin woz clean
 
 default: woz
 
@@ -32,6 +34,16 @@ $(TARGET).bin: $(OBJS) $(CFG)
 %.o: %.s
 	$(CA65) $(ASFLAGS) $< -o $@
 
+bin: $(TARGET).bin
+	@python3 -c 'import sys; d=open(sys.argv[1],"rb").read(); \
+		pad=int(sys.argv[2],0)-int(sys.argv[3],0); \
+		assert pad >= 0, "LOAD < DISK_BASE"; \
+		out=bytes(pad)+d; \
+		assert len(out) <= int(sys.argv[4],0), f"Image too large ({len(out)} > {sys.argv[4]})"; \
+		open(sys.argv[5],"wb").write(out); \
+		print(f"Wrote {sys.argv[5]} ({len(out)} bytes: 0x{pad:X} pad + {len(d)} bin, {(len(out)+511)//512}/95 sectors)")' \
+		$(TARGET).bin $(LOAD) $(DISK_BASE) $(MAX_IMG) $(TARGET).img
+
 woz: $(TARGET).bin
 	@python3 -c 'import sys; d=open(sys.argv[1],"rb").read(); a=int(sys.argv[2],0); \
 		[print(f"{a+i:04X}: " + " ".join(f"{b:02X}" for b in d[i:i+16])) for i in range(0,len(d),16)]; \
@@ -39,4 +51,4 @@ woz: $(TARGET).bin
 	@echo "Wrote $(TARGET).woz ($$(wc -c < $(TARGET).bin) bytes)"
 
 clean:
-	rm -f $(OBJS) $(TARGET).bin $(TARGET).map $(TARGET).woz
+	rm -f $(OBJS) $(TARGET).bin $(TARGET).img $(TARGET).map $(TARGET).woz
