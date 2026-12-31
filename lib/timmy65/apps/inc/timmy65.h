@@ -14,5 +14,6 @@
 // some C lib helpers
 int strcmp(char *a, char *b);
 void memcpy(void *dst, void *src, int len);
+void memset(void *dst, int v, int n);
 
 #endif
