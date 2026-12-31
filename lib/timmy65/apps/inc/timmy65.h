@@ -9,5 +9,9 @@
 #include "timmy65_controller.h"
 #include "timmy65_tile.h"
 #include "timmy65_sd.h"
+#include "timmy65_disk.h"
+
+// some C lib helpers
+int strcmp(char *a, char *b);
 
 #endif
