@@ -244,19 +244,24 @@
  * | $0800 - $BFFF | Shared            | Shared       | Both cores can read/write this memory           |
  * | $D800 - $DFFF | Private           | N/C          | Core1's map into Core2's private memory         |
  * | $E000 - $EFFF | Private           | N/C          | Only Core1 can see the VGA                      |
- * | $F000 - $F7FF | Primary           | Secondary    | Core1 has priority over Core2                   |
+ * | $F000 - $F7FF | Primary           | Secondary    | (Optional) Core1 has priority over Core2                   |
  * | $F800 - $FFFF | Private           | N/C          | Only Core1 can see the ROM                      |
  * ------------------------------------------------------------------------------------------------------
+ * 
+ * Dual Core MMIO is a bit LUT expensive so it's disabled by default meaning only Core1 can access MMIO
+ * (except for the doorbell).
  */
 
-#define SCPU_CTRL        MMIO_REG(SCPU_CTRL_ADDR)
-#define SCPU_CTRL_RST_N  0x01                       // active low reset
-#define SCPU_CTRL_IRQ_N  0x02                       // active low IRQ
-#define SCPU_CTRL_NMI_N  0x04                       // active low NMI
+#define SCPU_CTRL               MMIO_REG(SCPU_CTRL_ADDR)
+#define SCPU_CTRL_RST_N         0x01                       // active low reset
+#define SCPU_CTRL_IRQ_N         0x02                       // active low IRQ
+#define SCPU_CTRL_NMI_N         0x04                       // active low NMI
+#define SCPU_CTRL_DUALCORE_EN   0x08                       // (1) when Core2 is available
+#define SCPU_CTRL_DUALMMIO_EN   0x10                       // (1) when Core2 has access to MMIO
 
-#define SCPU_NMI_VECTOR   0xBFF6                    // 2nd core's NMI   vector location
-#define SCPU_RESET_VECTOR 0xBFF8                    // 2nd core's RESET vector location
-#define SCPU_IRQ_VECTOR   0xBFFA                    // 2nd core's IRQ   vector location
+#define SCPU_NMI_VECTOR         0xBFF6                    // 2nd core's NMI   vector location
+#define SCPU_RESET_VECTOR       0xBFF8                    // 2nd core's RESET vector location
+#define SCPU_IRQ_VECTOR         0xBFFA                    // 2nd core's IRQ   vector location
 
 // program the reset vector typically to jump to the start of the STARTUP section
 // at $0200

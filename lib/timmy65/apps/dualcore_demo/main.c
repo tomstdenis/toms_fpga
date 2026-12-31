@@ -129,6 +129,26 @@ static void draw_status(uint8_t online, uint16_t jobs_done, uint16_t doorbells)
     c_put_hex8(SHARED_BUF[3]);
 }
 
+static uint8_t detect(void)
+{
+    uint8_t scpu = SCPU_CTRL;
+
+    c_clear(' ');
+    c_puts("SCPU_CTRL: 0x");
+    c_put_hex8(scpu);
+    c_puts("\r\n");
+
+    if (!(scpu & SCPU_CTRL_DUALCORE_EN)) {
+        c_puts("ERROR: Single-core bitstream (Core2 not present)\r\n");
+        return 0;
+    }
+
+    c_puts("Core2: PRESENT, Dual-MMIO: ");
+    c_puts((scpu & SCPU_CTRL_DUALMMIO_EN) ? "ENABLED\r\n" : "DISABLED\r\n");    
+
+    return 1;
+}
+
 int main(void)
 {
     uint8_t online;
@@ -137,6 +157,8 @@ int main(void)
     uint16_t jobs_done = 0;
     uint16_t doorbells = 0;
     uint16_t add_seed = 0x1000u;
+
+    if (!detect()) return 0;
 
     init_shared_buf();
     draw_header();

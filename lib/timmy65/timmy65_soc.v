@@ -3,11 +3,12 @@
 `timescale 1ns/1ps
 
 module timmy65_soc #(
-    parameter CPU_FREQ_KHZ     = 10_000,
+    parameter CPU_FREQ_KHZ     = 10_000,            // 65C02 effective clock rate
     parameter UART_BAUD        = 115_200,
-    parameter TEXTMODE_CLK_REG = 1'b1,
-    parameter DUALCORE         = 1'b0,
-    parameter CPU65C02_TCI     = 1'b0
+    parameter TEXTMODE_CLK_REG = 1'b1,              // textmode clocking mode
+    parameter CPU65C02_TCI     = 1'b0,              // Tom's Custom Instructions
+    parameter DUALCORE         = 1'b0,              // 2x 65C02
+    parameter DUALCORE_MMIO    = 1'b0               // Allow core2 to access MMIO
 ) (
     input wire vga_clk,
     input wire cpu_clk,
@@ -135,7 +136,7 @@ module timmy65_soc #(
     wire        tscpu_bus_wr_en;
     wire        tscpu_bus_oe;
     wire        scpu_phase;
-    reg [7:0]   scpu_ctrl;
+    reg [2:0]   scpu_ctrl;
 
     always @(*) begin
         if (DUALCORE == 1'b1) begin
@@ -539,33 +540,36 @@ module timmy65_soc #(
             MMIO_TILE_ADDR_HI:      mmio_out = tile_addr[15:8];
             MMIO_TILE_ADDR_STRIDE:  mmio_out = tile_stride;
             MMIO_TILE_DATA:         mmio_out = tile_data_out;
-            MMIO_SCPU_CTRL:         mmio_out = scpu_ctrl;
+            MMIO_SCPU_CTRL:         mmio_out = {3'b0, DUALCORE_MMIO, DUALCORE, scpu_ctrl[2:0]};
             default:                mmio_out = 8'h00;
         endcase
 
-        case (smmio_addr)
-            MMIO_UART_DATA:         smmio_out = uart_rx_byte;
-            MMIO_UART_STATUS:       smmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, latched_uart[2]};
-            MMIO_GPIO_DATA0, MMIO_GPIO_DATA0_W1T, MMIO_GPIO_DATA0_W1S, MMIO_GPIO_DATA0_W1C: smmio_out = gpio_in[7:0];
-            MMIO_GPIO_DATA1, MMIO_GPIO_DATA1_W1T, MMIO_GPIO_DATA1_W1S, MMIO_GPIO_DATA1_W1C: smmio_out = gpio_in[15:8];
-            MMIO_GPIO_DATA2, MMIO_GPIO_DATA2_W1T, MMIO_GPIO_DATA2_W1S, MMIO_GPIO_DATA2_W1C: smmio_out = gpio_in[23:16];
-            MMIO_GPIO_DATA3, MMIO_GPIO_DATA3_W1T, MMIO_GPIO_DATA3_W1S, MMIO_GPIO_DATA3_W1C: smmio_out = gpio_in[31:24];
-            MMIO_GPIO_DIR0,  MMIO_GPIO_DIR0_W1T,  MMIO_GPIO_DIR0_W1S,  MMIO_GPIO_DIR0_W1C:  smmio_out = gpio_oe[7:0];
-            MMIO_GPIO_DIR1,  MMIO_GPIO_DIR1_W1T,  MMIO_GPIO_DIR1_W1S,  MMIO_GPIO_DIR1_W1C:  smmio_out = gpio_oe[15:8];
-            MMIO_GPIO_DIR2,  MMIO_GPIO_DIR2_W1T,  MMIO_GPIO_DIR2_W1S,  MMIO_GPIO_DIR2_W1C:  smmio_out = gpio_oe[23:16];
-            MMIO_GPIO_DIR3,  MMIO_GPIO_DIR3_W1T,  MMIO_GPIO_DIR3_W1S,  MMIO_GPIO_DIR3_W1C:  smmio_out = gpio_oe[31:24];
-            MMIO_INT_ENABLE:        smmio_out = int_enable;
-            MMIO_INT_PENDING:       smmio_out = int_pending;
-            MMIO_TIMER_LO:          smmio_out = timer_reload[7:0];
-            MMIO_TIMER_HI:          smmio_out = timer_reload[15:8];
-            MMIO_VIDEO_CTRL:        smmio_out = video_ctrl;
-            MMIO_TILE_ADDR_LO:      smmio_out = tile_addr[7:0];
-            MMIO_TILE_ADDR_HI:      smmio_out = tile_addr[15:8];
-            MMIO_TILE_ADDR_STRIDE:  smmio_out = tile_stride;
-            MMIO_TILE_DATA:         smmio_out = tile_data_out;
-            MMIO_SCPU_CTRL:         smmio_out = scpu_ctrl;
-            default:                smmio_out = 8'h00;
-        endcase
+        smmio_out = 0;
+        if (DUALCORE_MMIO) begin
+            case (smmio_addr)
+                MMIO_UART_DATA:         smmio_out = uart_rx_byte;
+                MMIO_UART_STATUS:       smmio_out = {uart_tx_fifo_empty, uart_tx_fifo_full, 5'b0, latched_uart[2]};
+                MMIO_GPIO_DATA0, MMIO_GPIO_DATA0_W1T, MMIO_GPIO_DATA0_W1S, MMIO_GPIO_DATA0_W1C: smmio_out = gpio_in[7:0];
+                MMIO_GPIO_DATA1, MMIO_GPIO_DATA1_W1T, MMIO_GPIO_DATA1_W1S, MMIO_GPIO_DATA1_W1C: smmio_out = gpio_in[15:8];
+                MMIO_GPIO_DATA2, MMIO_GPIO_DATA2_W1T, MMIO_GPIO_DATA2_W1S, MMIO_GPIO_DATA2_W1C: smmio_out = gpio_in[23:16];
+                MMIO_GPIO_DATA3, MMIO_GPIO_DATA3_W1T, MMIO_GPIO_DATA3_W1S, MMIO_GPIO_DATA3_W1C: smmio_out = gpio_in[31:24];
+                MMIO_GPIO_DIR0,  MMIO_GPIO_DIR0_W1T,  MMIO_GPIO_DIR0_W1S,  MMIO_GPIO_DIR0_W1C:  smmio_out = gpio_oe[7:0];
+                MMIO_GPIO_DIR1,  MMIO_GPIO_DIR1_W1T,  MMIO_GPIO_DIR1_W1S,  MMIO_GPIO_DIR1_W1C:  smmio_out = gpio_oe[15:8];
+                MMIO_GPIO_DIR2,  MMIO_GPIO_DIR2_W1T,  MMIO_GPIO_DIR2_W1S,  MMIO_GPIO_DIR2_W1C:  smmio_out = gpio_oe[23:16];
+                MMIO_GPIO_DIR3,  MMIO_GPIO_DIR3_W1T,  MMIO_GPIO_DIR3_W1S,  MMIO_GPIO_DIR3_W1C:  smmio_out = gpio_oe[31:24];
+                MMIO_INT_ENABLE:        smmio_out = int_enable;
+                MMIO_INT_PENDING:       smmio_out = int_pending;
+                MMIO_TIMER_LO:          smmio_out = timer_reload[7:0];
+                MMIO_TIMER_HI:          smmio_out = timer_reload[15:8];
+                MMIO_VIDEO_CTRL:        smmio_out = video_ctrl;
+                MMIO_TILE_ADDR_LO:      smmio_out = tile_addr[7:0];
+                MMIO_TILE_ADDR_HI:      smmio_out = tile_addr[15:8];
+                MMIO_TILE_ADDR_STRIDE:  smmio_out = tile_stride;
+                MMIO_TILE_DATA:         smmio_out = tile_data_out;
+                MMIO_SCPU_CTRL:         smmio_out = {3'b0, DUALCORE_MMIO, DUALCORE, scpu_ctrl[2:0]};
+                default:                smmio_out = 8'h00;
+            endcase
+        end
 
     end
 
@@ -661,7 +665,7 @@ module timmy65_soc #(
                         tile_data_in <= cpu_bus_din_l;
                         tile_wr_en   <= 1'b1;
                     end
-                    MMIO_SCPU_CTRL:        scpu_ctrl       <= cpu_bus_din_l;
+                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]  <= cpu_bus_din_l[2:0];
                     endcase
                 end else if (cpu_bus_oe_l) begin // CPU reads
                     case (mmio_addr)
@@ -678,8 +682,7 @@ module timmy65_soc #(
             end // Core1 MMIO
         end
 
-
-        if (scpu_phase) begin
+        if (DUALCORE_MMIO & scpu_phase) begin
             // handle Core2 MMIO
             if (sbus_mmio_sel & ~bus_mmio_sel) begin                                            // core2 can access MMIO only when core1 isn't
                 if (scpu_bus_wr_en_l) begin // CPU writes
@@ -739,7 +742,7 @@ module timmy65_soc #(
                         tile_data_in <= scpu_bus_din_l;
                         tile_wr_en   <= 1'b1;
                     end
-                    MMIO_SCPU_CTRL:        scpu_ctrl       <= scpu_bus_din_l;
+                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]  <= scpu_bus_din_l[2:0];
                     endcase
                 end else if (scpu_bus_oe_l) begin // CPU reads
                     case (smmio_addr)
