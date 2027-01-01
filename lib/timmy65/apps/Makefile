@@ -32,4 +32,5 @@ clean:
 	make -C walk clean
 	make -C sdcard clean
 	make -C upload clean
+	make -C nano clean
 	rm -f *.o

@@ -37,7 +37,7 @@ uint32_t disk_find_disk(const char *name)
     uint32_t sector;
     uint32_t start = region_start(name);
     uint32_t limit = region_limit(name);
-    uint8_t  want_free = (name[0] == '\0') ? 1u : 0u;
+    uint8_t  want_free = (name[0] == '\0' || (name[0] == '~' && name[1] == 0)) ? 1u : 0u;
 
     for (sector = start; sector < limit; sector += DISK_SECTORS) {
         sd_read_sector(disk_bank, sector, diskbuf);
@@ -65,7 +65,7 @@ uint32_t disk_create_disk(const char *name)
 
     if (!name || !name[0]) return DISK_INVALID_SECTOR;
 
-    sector = disk_find_disk("");
+    sector = disk_find_disk(name[0] == '~' ? "~" : "");
     if (sector == DISK_INVALID_SECTOR) return DISK_INVALID_SECTOR;
 
     /* disk_find_disk("") left the candidate sector in diskbuf */

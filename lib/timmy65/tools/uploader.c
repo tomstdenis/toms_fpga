@@ -621,6 +621,7 @@ static int do_delete(int fd, const char *name, bool verify)
     memset(tomb, 0, sizeof(tomb));
     tomb[0] = 0xE5; /* deleted tombstone */
 
+retry:
     for (uint32_t slot = start_slot; slot < end_slot; slot++) {
         uint32_t sec = slot * DISK_SECTORS;
         printf("\rScanning %s slot %u (sector %u)...",
@@ -644,6 +645,10 @@ static int do_delete(int fd, const char *name, bool verify)
                    name, slot, sec);
             return 0;
         }
+    }
+    if (start_slot != 0) {
+        start_slot = 0;
+        goto retry;
     }
     printf("\r\033[K");
     fprintf(stderr, "Error: disk '%s' not found\n", name);
