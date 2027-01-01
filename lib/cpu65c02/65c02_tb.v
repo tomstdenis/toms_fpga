@@ -4,6 +4,7 @@
 module cpu65c02_tb;
     reg         clk;
     reg         clk2x;
+    reg         mem_clk;
     reg         rst_n;
     reg         nmi_n;
     reg         irq_n;
@@ -16,14 +17,16 @@ module cpu65c02_tb;
 
     // 64 KB flat memory
     reg [7:0] mem [0:65535];
+    reg [15:0] mem_read_addr;
 
     // Async read, sync write (matches your live-bus <10 MHz assumption)
-    assign bus_dout = bus_oe ? mem[bus_addr] : 8'hFF;
+    assign bus_dout = bus_oe ? mem[mem_read_addr] : 8'h00;
 
-    always @(posedge clk) begin
+    always @(posedge mem_clk) begin
         if (bus_wr_en) begin
             mem[bus_addr] <= bus_din;
         end
+        mem_read_addr <= bus_addr;
     end
 
     // DUT
@@ -39,28 +42,22 @@ module cpu65c02_tb;
         .bus_oe    (bus_oe)
     );
 
-    // Clock: 100 ns period (10 MHz)
-`ifndef CPU65C02_DUALCLOCK
+    // SoC clocks 20MHz
     initial begin
-        $display("CLOCK: 1x mode");
-        clk = 1'b0;
+        clk2x = 1'b0;
+        forever #25 clk2x = ~clk2x;
+    end
+    // mem is 90 degrees out of phase
+    initial begin
+        mem_clk = 1'b0;
+        #12.5;
+        forever #25 mem_clk = ~mem_clk;
+    end
+    // CPU "FSM" tick rate is half the SoC clock rate, starts out of phase
+    initial begin
+        clk = 1'b1;
         forever #50 clk = ~clk;
     end
-    always @(*) begin
-        clk2x = clk;
-    end
-`else
-    // for when the core is double clocked
-    initial begin
-        $display("CLOCK: 2x pumped mode");
-        clk2x = 1'b0;
-        clk   = 1'b1;
-        forever begin
-            #50 clk2x = ~clk2x;
-            if (clk2x) clk = ~clk;
-        end
-    end
-`endif
 
     integer i;
     integer fails;
@@ -88,7 +85,7 @@ module cpu65c02_tb;
             repeat (2) @(posedge clk);
             @(negedge clk);
             rst_n = 1'b1;
-            repeat (2) @(posedge dut.phase);
+            repeat (1) @(posedge dut.phase);
             if (cycles) begin
                 if (test_A  !== 8'hxx) begin dut.cpu_A  = test_A;  dut.ncpu_A  = test_A;  end
                 if (test_X  !== 8'hxx) begin dut.cpu_X  = test_X;  dut.ncpu_X  = test_X;  end
