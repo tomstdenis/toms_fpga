@@ -25,7 +25,7 @@ enum {
   RETIRE_BIT,
   RETIRE_BRANCH,
   RETIRE_CMP,
-  RETIRE_INCDEC,
+  RETIRE_INCDEC_RMW,
   RETIRE_EOR,
   RETIRE_LOAD,
   RETIRE_LSR,
@@ -36,6 +36,7 @@ enum {
   RETIRE_STORE,
   RETIRE_TRBTSB,
   RETIRE_INDJMP,
+  RETIRE_INCDEC,
 
   TOP_BIT
 };
@@ -61,7 +62,7 @@ const char *bitnames[] = {
     "RETIRE_BIT",
     "RETIRE_BRANCH",
     "RETIRE_CMP",
-    "RETIRE_INCDEC",
+    "RETIRE_INCDEC_RMW",
     "RETIRE_EOR",
     "RETIRE_LOAD",
     "RETIRE_LSR",
@@ -72,6 +73,7 @@ const char *bitnames[] = {
     "RETIRE_STORE",
     "RETIRE_TRBTSB",
     "RETIRE_INDJMP",
+    "RETIRE_INCDEC",
 // END
     NULL
 };
@@ -155,15 +157,22 @@ struct {
     { 0xC4, RHS_ZP,     RETIRE_CMP, 2 }, // CPY $zp
     { 0xCC, RHS_ABS16,  RETIRE_CMP, 2 }, // CPY $oper
 
-    { 0xC6, RHS_ZP,     RETIRE_INCDEC, 1 }, // DEC $zp
-    { 0xD6, RHS_ZPX,    RETIRE_INCDEC, 1 }, // DEC zp,y
-    { 0xCE, RHS_ABS16,  RETIRE_INCDEC, 1 }, // DEC $oper
-    { 0xDE, RHS_ABSX,   RETIRE_INCDEC, 2+1 }, // DEC $oper,X
+    { 0xC6, RHS_ZP,     RETIRE_INCDEC_RMW, 1 }, // DEC $zp
+    { 0xD6, RHS_ZPX,    RETIRE_INCDEC_RMW, 1 }, // DEC zp,y
+    { 0xCE, RHS_ABS16,  RETIRE_INCDEC_RMW, 1 }, // DEC $oper
+    { 0xDE, RHS_ABSX,   RETIRE_INCDEC_RMW, 2+1 }, // DEC $oper,X
 
-    { 0xE6, RHS_ZP,     RETIRE_INCDEC, 0 }, // INC $zp
-    { 0xF6, RHS_ZPX,    RETIRE_INCDEC, 0 }, // INC zp,y
-    { 0xEE, RHS_ABS16,  RETIRE_INCDEC, 0 }, // INC $oper
-    { 0xFE, RHS_ABSX,   RETIRE_INCDEC, 2 }, // INC $oper,X
+    { 0xE6, RHS_ZP,     RETIRE_INCDEC_RMW, 0 }, // INC $zp
+    { 0xF6, RHS_ZPX,    RETIRE_INCDEC_RMW, 0 }, // INC zp,y
+    { 0xEE, RHS_ABS16,  RETIRE_INCDEC_RMW, 0 }, // INC $oper
+    { 0xFE, RHS_ABSX,   RETIRE_INCDEC_RMW, 2 }, // INC $oper,X
+
+    { 0x3A,        0,   RETIRE_INCDEC, 0 }, // DEC A
+    { 0xCA,        0,   RETIRE_INCDEC, 0 }, // DEX
+    { 0x88,        0,   RETIRE_INCDEC, 0 }, // DEY
+    { 0x1A,        0,   RETIRE_INCDEC, 0 }, // INC A
+    { 0xE8,        0,   RETIRE_INCDEC, 0 }, // INX
+    { 0xC8,        0,   RETIRE_INCDEC, 0 }, // INY
 
     { 0x52, RHS_ZP_IND, RETIRE_EOR, 0 }, // EOR ($zp)
     { 0x49, RHS_IMM,    RETIRE_EOR, 0 }, // EOR #imm

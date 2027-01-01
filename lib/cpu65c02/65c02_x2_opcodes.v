@@ -141,49 +141,8 @@
 //                    8'hC4: begin rhs_zp();     retire_cmp(cpu_Y); end // CPY $zp
 //                    8'hCC: begin rhs_abs16();  retire_cmp(cpu_Y); end // CPY $oper
 
-        // DEC/INCs
-            8'h3A: begin // DEC A
-                incdec_tmp <= cpu_A - 1'b1;
-                if (bus_cycle == 1) begin
-                    ncpu_A  <= incdec_tmp;
-                    retire_incdec();
-                end
-            end
-            8'hCA: begin // DEX
-                incdec_tmp <= cpu_X - 1'b1;
-                if (bus_cycle == 1) begin
-                    ncpu_X  <= incdec_tmp;
-                    retire_incdec();
-                end
-            end
-            8'h88: begin // DEY
-                incdec_tmp <= cpu_Y - 1'b1;
-                if (bus_cycle == 1) begin
-                    ncpu_Y  <= incdec_tmp;
-                    retire_incdec();
-                end
-            end
-            8'h1A: begin // INC A
-                incdec_tmp <= cpu_A + 1'b1;
-                if (bus_cycle == 1) begin
-                    ncpu_A  <= incdec_tmp;
-                    retire_incdec();
-                end
-            end
-            8'hE8: begin // INX
-                incdec_tmp <= cpu_X + 1'b1;
-                if (bus_cycle == 1) begin
-                    ncpu_X  <= incdec_tmp;
-                    retire_incdec();
-                end
-            end
-            8'hC8: begin // INY
-                incdec_tmp <= cpu_Y + 1'b1;
-                if (bus_cycle == 1) begin
-                    ncpu_Y  <= incdec_tmp;
-                    retire_incdec();
-                end
-            end
+        // DEC/INCs in retire
+        
 //                    8'hC6: begin rhs_zp();    retire_incdec_rmw(0, 8'hFF); end // DEC $zp
 //                    8'hD6: begin rhs_zpx();   retire_incdec_rmw(0, 8'hFF); end // DEC $zp,X
 //                    8'hCE: begin rhs_abs16(); retire_incdec_rmw(0, 8'hFF); end // DEC $oper

@@ -20,7 +20,7 @@
         if (decoder_vector[`DECODER_RETIRE_BBRBBS])  retire_bbrbbs();
         if (decoder_vector[`DECODER_RETIRE_BIT])     retire_bit(decoder_op3);
         if (decoder_vector[`DECODER_RETIRE_CMP])     retire_cmp(decoder_op3);
-        if (decoder_vector[`DECODER_RETIRE_INCDEC])  retire_incdec_rmw(decoder_op3);
+        if (decoder_vector[`DECODER_RETIRE_INCDEC_RMW])  retire_incdec_rmw(decoder_op3);
         if (decoder_vector[`DECODER_RETIRE_BRANCH])  retire_branch();
         if (decoder_vector[`DECODER_RETIRE_EOR])     retire_eor();
         if (decoder_vector[`DECODER_RETIRE_LOAD])    retire_load(decoder_op3);
@@ -32,5 +32,6 @@
         if (decoder_vector[`DECODER_RETIRE_STORE])   retire_store(decoder_op3);
         if (decoder_vector[`DECODER_RETIRE_TRBTSB])  retire_trbtsb(decoder_op3);
         if (decoder_vector[`DECODER_RETIRE_INDJMP])  retire_indirect_jmp();
+        if (decoder_vector[`DECODER_RETIRE_INCDEC])  retire_incdec();
     end
     endtask
