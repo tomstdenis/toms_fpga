@@ -32,6 +32,6 @@
         if (decoder_vector[`DECODER_RETIRE_STORE])   retire_store(decoder_op3);
         if (decoder_vector[`DECODER_RETIRE_TRBTSB])  retire_trbtsb(decoder_op3);
         if (decoder_vector[`DECODER_RETIRE_INDJMP])  retire_indirect_jmp();
-        if (decoder_vector[`DECODER_RETIRE_INCDEC])  retire_incdec();
+        if (decoder_vector[`DECODER_RETIRE_INCDEC])  retire_incdec(decoder_op3);
     end
     endtask

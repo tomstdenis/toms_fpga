@@ -178,39 +178,40 @@
 
     // retire reg based INC/DEC
     task retire_incdec;
+    input [2:0] op3;
     begin
-        case (opcode_l)
-            8'h3A: begin // DEC A
+        case (op3)
+        3'd0: begin // DEC A
             incdec_tmp <= cpu_A - 1'b1;
             if (bus_cycle == 1) begin
                 ncpu_A  <= incdec_tmp;
             end
         end
-        8'hCA: begin // DEX
+        3'd1: begin // DEX
             incdec_tmp <= cpu_X - 1'b1;
             if (bus_cycle == 1) begin
                 ncpu_X  <= incdec_tmp;
             end
         end
-        8'h88: begin // DEY
+        3'd2: begin // DEY
             incdec_tmp <= cpu_Y - 1'b1;
             if (bus_cycle == 1) begin
                 ncpu_Y  <= incdec_tmp;
             end
         end
-        8'h1A: begin // INC A
+        3'd3: begin // INC A
             incdec_tmp <= cpu_A + 1'b1;
             if (bus_cycle == 1) begin
                 ncpu_A  <= incdec_tmp;
             end
         end
-        8'hE8: begin // INX
+        3'd4: begin // INX
             incdec_tmp <= cpu_X + 1'b1;
             if (bus_cycle == 1) begin
                 ncpu_X  <= incdec_tmp;
             end
         end
-        8'hC8: begin // INY
+        3'd5: begin // INY
             incdec_tmp <= cpu_Y + 1'b1;
             if (bus_cycle == 1) begin
                 ncpu_Y  <= incdec_tmp;

@@ -168,11 +168,11 @@ struct {
     { 0xFE, RHS_ABSX,   RETIRE_INCDEC_RMW, 2 }, // INC $oper,X
 
     { 0x3A,        0,   RETIRE_INCDEC, 0 }, // DEC A
-    { 0xCA,        0,   RETIRE_INCDEC, 0 }, // DEX
-    { 0x88,        0,   RETIRE_INCDEC, 0 }, // DEY
-    { 0x1A,        0,   RETIRE_INCDEC, 0 }, // INC A
-    { 0xE8,        0,   RETIRE_INCDEC, 0 }, // INX
-    { 0xC8,        0,   RETIRE_INCDEC, 0 }, // INY
+    { 0xCA,        0,   RETIRE_INCDEC, 1 }, // DEX
+    { 0x88,        0,   RETIRE_INCDEC, 2 }, // DEY
+    { 0x1A,        0,   RETIRE_INCDEC, 3 }, // INC A
+    { 0xE8,        0,   RETIRE_INCDEC, 4 }, // INX
+    { 0xC8,        0,   RETIRE_INCDEC, 5 }, // INY
 
     { 0x52, RHS_ZP_IND, RETIRE_EOR, 0 }, // EOR ($zp)
     { 0x49, RHS_IMM,    RETIRE_EOR, 0 }, // EOR #imm
