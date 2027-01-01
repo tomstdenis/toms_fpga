@@ -320,8 +320,6 @@ module cpu_65c02
             // we're in reset so we effective start a JMP opcode at $FFFB reading the 
             // abs16 from $FFFC.$FFFD
             opcode_l         <= 8'h4C;             // JMP abs16
-            addr_done        <= 1'b0;
-            rhs_done         <= 1'b0;
             cpu_A            <= 8'h00;             // A = 0
             cpu_X            <= 8'h00;             // X = 0
             cpu_Y            <= 8'h00;             // Y = 0
@@ -346,7 +344,9 @@ module cpu_65c02
             bbr_tmp          <= 8'h00;
             cmp_tmp          <= 8'h00;
             incdec_tmp       <= 8'h00;
+            addr_done        <= 1'b0;
             addr_type        <= 0;
+            rhs_done         <= 1'b0;
             branch_taken     <= 0;
         end
     end
