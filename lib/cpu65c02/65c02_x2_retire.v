@@ -235,7 +235,7 @@
             incdec_rmw_cycle <= incdec_rmw_cycle + 1'b1;
             if (incdec_rmw_cycle == 3) begin
                 fetch_next();
-            end else  if (incdec_rmw_cycle == 2 && ~op3[1]) begin
+            end else if (incdec_rmw_cycle == 2 && op3[1]) begin
                 fetch_next();
             end else if (incdec_rmw_cycle == 1) begin
                 // update flags 

@@ -157,15 +157,15 @@ struct {
     { 0xC4, RHS_ZP,     RETIRE_CMP, 2 }, // CPY $zp
     { 0xCC, RHS_ABS16,  RETIRE_CMP, 2 }, // CPY $oper
 
-    { 0xC6, RHS_ZP,     RETIRE_INCDEC_RMW, 1 }, // DEC $zp
-    { 0xD6, RHS_ZPX,    RETIRE_INCDEC_RMW, 1 }, // DEC zp,y
-    { 0xCE, RHS_ABS16,  RETIRE_INCDEC_RMW, 1 }, // DEC $oper
-    { 0xDE, RHS_ABSX,   RETIRE_INCDEC_RMW, 2+1 }, // DEC $oper,X
+    { 0xC6, RHS_ZP,     RETIRE_INCDEC_RMW, 2+1 }, // DEC $zp
+    { 0xD6, RHS_ZPX,    RETIRE_INCDEC_RMW, 2+1 }, // DEC zp,y
+    { 0xCE, RHS_ABS16,  RETIRE_INCDEC_RMW, 2+1 }, // DEC $oper
+    { 0xDE, RHS_ABSX,   RETIRE_INCDEC_RMW, 1 }, // DEC $oper,X
 
-    { 0xE6, RHS_ZP,     RETIRE_INCDEC_RMW, 0 }, // INC $zp
-    { 0xF6, RHS_ZPX,    RETIRE_INCDEC_RMW, 0 }, // INC zp,y
-    { 0xEE, RHS_ABS16,  RETIRE_INCDEC_RMW, 0 }, // INC $oper
-    { 0xFE, RHS_ABSX,   RETIRE_INCDEC_RMW, 2 }, // INC $oper,X
+    { 0xE6, RHS_ZP,     RETIRE_INCDEC_RMW, 2 }, // INC $zp
+    { 0xF6, RHS_ZPX,    RETIRE_INCDEC_RMW, 2 }, // INC zp,y
+    { 0xEE, RHS_ABS16,  RETIRE_INCDEC_RMW, 2 }, // INC $oper
+    { 0xFE, RHS_ABSX,   RETIRE_INCDEC_RMW, 0 }, // INC $oper,X
 
     { 0x3A,        0,   RETIRE_INCDEC, 0 }, // DEC A
     { 0xCA,        0,   RETIRE_INCDEC, 1 }, // DEX

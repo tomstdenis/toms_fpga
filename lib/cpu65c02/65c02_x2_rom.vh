@@ -197,7 +197,7 @@ initial begin
 	decoder_rom[195] = 32'h00000000;
 	decoder_rom[196] = 32'h40010004;
 	decoder_rom[197] = 32'h00010004;
-	decoder_rom[198] = 32'h20020004;
+	decoder_rom[198] = 32'h60020004;
 	decoder_rom[199] = 32'h00400000;
 	decoder_rom[200] = 32'hb0000000;
 	decoder_rom[201] = 32'h00010002;
@@ -205,7 +205,7 @@ initial begin
 	decoder_rom[203] = 32'h00000000;
 	decoder_rom[204] = 32'h40010020;
 	decoder_rom[205] = 32'h00010020;
-	decoder_rom[206] = 32'h20020020;
+	decoder_rom[206] = 32'h60020020;
 	decoder_rom[207] = 32'h00002000;
 	decoder_rom[208] = 32'h00008002;
 	decoder_rom[209] = 32'h00010200;
@@ -213,7 +213,7 @@ initial begin
 	decoder_rom[211] = 32'h00000000;
 	decoder_rom[212] = 32'h00000000;
 	decoder_rom[213] = 32'h00010008;
-	decoder_rom[214] = 32'h20020008;
+	decoder_rom[214] = 32'h60020008;
 	decoder_rom[215] = 32'h00400000;
 	decoder_rom[216] = 32'h00000000;
 	decoder_rom[217] = 32'h00010080;
@@ -221,7 +221,7 @@ initial begin
 	decoder_rom[219] = 32'h00000000;
 	decoder_rom[220] = 32'h00000000;
 	decoder_rom[221] = 32'h00010040;
-	decoder_rom[222] = 32'h60020040;
+	decoder_rom[222] = 32'h20020040;
 	decoder_rom[223] = 32'h00002000;
 	decoder_rom[224] = 32'h20010002;
 	decoder_rom[225] = 32'h00800100;
@@ -229,7 +229,7 @@ initial begin
 	decoder_rom[227] = 32'h00000000;
 	decoder_rom[228] = 32'h20010004;
 	decoder_rom[229] = 32'h00800004;
-	decoder_rom[230] = 32'h00020004;
+	decoder_rom[230] = 32'h40020004;
 	decoder_rom[231] = 32'h00400000;
 	decoder_rom[232] = 32'h90000000;
 	decoder_rom[233] = 32'h00800002;
@@ -237,7 +237,7 @@ initial begin
 	decoder_rom[235] = 32'h00000000;
 	decoder_rom[236] = 32'h20010020;
 	decoder_rom[237] = 32'h00800020;
-	decoder_rom[238] = 32'h00020020;
+	decoder_rom[238] = 32'h40020020;
 	decoder_rom[239] = 32'h00002000;
 	decoder_rom[240] = 32'h00008002;
 	decoder_rom[241] = 32'h00800200;
@@ -245,7 +245,7 @@ initial begin
 	decoder_rom[243] = 32'h00000000;
 	decoder_rom[244] = 32'h00000000;
 	decoder_rom[245] = 32'h00800008;
-	decoder_rom[246] = 32'h00020008;
+	decoder_rom[246] = 32'h40020008;
 	decoder_rom[247] = 32'h00400000;
 	decoder_rom[248] = 32'h00000000;
 	decoder_rom[249] = 32'h00800080;
@@ -253,6 +253,6 @@ initial begin
 	decoder_rom[251] = 32'h00000000;
 	decoder_rom[252] = 32'h00000000;
 	decoder_rom[253] = 32'h00800040;
-	decoder_rom[254] = 32'h40020040;
+	decoder_rom[254] = 32'h00020040;
 	decoder_rom[255] = 32'h00002000;
 end
