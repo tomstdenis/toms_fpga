@@ -205,14 +205,6 @@
 //                    8'h51: begin rhs_indy();   retire_eor(); end // EOR ($oper),Y
 
         // *** JUMPS ***
-            8'h7C: begin // JMP (abs,X)
-//                        rhs_absx(1);
-                retire_indirect_jmp();
-            end
-            8'h6C: begin // JMP ($oper)
-                //rhs_abs16();
-                retire_indirect_jmp();
-            end
             8'h4C: begin // JMP abs16
                 rhs_jmp16();
                 if (rhs_done) begin

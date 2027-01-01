@@ -35,6 +35,7 @@ enum {
   RETIRE_STACK,
   RETIRE_STORE,
   RETIRE_TRBTSB,
+  RETIRE_INDJMP,
 
   TOP_BIT
 };
@@ -70,6 +71,7 @@ const char *bitnames[] = {
     "RETIRE_STACK", 
     "RETIRE_STORE",
     "RETIRE_TRBTSB",
+    "RETIRE_INDJMP",
 // END
     NULL
 };
@@ -284,8 +286,8 @@ struct {
     { 0x04, RHS_ZP,     RETIRE_TRBTSB, 0 }, // TSB $zp
 
 // opcodes using RHS_ macros
-    { 0x7C, RHS_ABSX,               0, 0 }, // JMP (abs,X)
-    { 0x6C, RHS_ABS16,              0, 0 }, // JMP ($oper)
+    { 0x7C, RHS_ABSX,   RETIRE_INDJMP, 0 }, // JMP (abs,X)
+    { 0x6C, RHS_ABS16,  RETIRE_INDJMP, 0 }, // JMP ($oper)
 
 };
 

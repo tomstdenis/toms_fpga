@@ -499,6 +499,7 @@
     begin
         if (addr_done) begin
             store_rmw_cycle <= store_rmw_cycle + 1'b1;
+            bus_oe          <= 1'b0;                    // store uses rhs_*() tasks which fetch the byte
             case (store_rmw_cycle)
             0: begin // 
                 bus_wr_en <= 1'b1;
