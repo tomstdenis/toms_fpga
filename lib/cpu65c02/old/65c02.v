@@ -668,8 +668,8 @@ module cpu_65c02(
         end            
     end
 
-`include "cpu65c02/65c02_retire.v"
-`include "cpu65c02/65c02_rhs.v"
+`include "cpu65c02/old/65c02_retire.v"
+`include "cpu65c02/old/65c02_rhs.v"
 
     // fetch the next opcode (advances PC as well)
     task fetch_next;
