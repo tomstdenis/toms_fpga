@@ -54,7 +54,6 @@ module cpu_65c02
     // FSM state
     reg [2:0]  bus_cycle;           // which cycle of the opcode are we
     reg [7:0]  opcode_l;            // latched opcode
-    reg [7:0]  opcode_ea;           // effective opcode (cycle 0 uses bus_dout)
     reg [15:0] opcode_addr;         // addr produced during opcode
     reg        addr_done;           // full 8 or 16 bit address is now available
                                     // for 16-bit addressing you need to add {bus_dout, 8'h00} to
@@ -90,10 +89,6 @@ module cpu_65c02
     reg [7:0]  alu_bit_flags;       // SR output
     reg [7:0]  alu_lsr_out;         // A output
     reg [7:0]  alu_lsr_flags;       // SR output
-    reg [7:0]  alu_rol_out;         // A output
-    reg [7:0]  alu_rol_flags;       // SR output
-    reg [7:0]  alu_ror_out;         // A output
-    reg [7:0]  alu_ror_flags;       // SR output
     reg [4:0]  bcd_lo;
     reg [4:0]  bcd_hi;
     reg        borrow_in;
@@ -101,7 +96,6 @@ module cpu_65c02
 
     reg [8:0]  alu_tmp;
     reg [7:0]  bbr_tmp;
-    reg [7:0]  rmb_tmp;
     reg [7:0]  cmp_tmp;
     reg [7:0]  incdec_tmp;
     reg        branch_taken;
@@ -116,17 +110,10 @@ module cpu_65c02
         FLAGS_Z = 1,
         FLAGS_C = 0;
 
-    // drive opcode_ea
-    always @(*) begin
-        opcode_ea = opcode_l;
-        if (~phase && bus_cycle == 0) begin
-            opcode_ea = bus_dout;
-        end
-    end
-
     // decoder vector
     reg [31:0] decoder_rom[0:255];
     reg [31:0] decoder_vector;
+    reg [7:0]  decoder_addr;
     reg [2:0]  decoder_op3;
 
 `include "cpu65c02/65c02_x2_rom.vh"
@@ -134,15 +121,16 @@ module cpu_65c02
 
     always @(posedge clk) begin
         if (~phase && bus_cycle == 0) begin
-            decoder_vector <= decoder_rom[bus_dout];
+            decoder_addr <= bus_dout;
         end
         if (~rst_n) begin
-            decoder_vector <= 0;
+            decoder_addr <= 8'h4C; // JMP opcode
         end
     end
 
     always @(*) begin
-        decoder_op3 = decoder_vector[31:29];
+        decoder_vector = decoder_rom[decoder_addr];
+        decoder_op3    = decoder_vector[31:29];
     end
 
     // **** ALU *****
@@ -844,6 +832,8 @@ module cpu_65c02
             trbtsb_rmw_cycle <= 0;
             mul_cycle        <= 0;
             bbr_tmp          <= 8'h00;
+            cmp_tmp          <= 8'h00;
+            incdec_tmp       <= 8'h00;
             addr_type        <= 0;
             branch_taken     <= 0;
         end
