@@ -104,24 +104,6 @@ module timmy65_soc #(
         bus_vga_ram_sel   = cpu_bus_addr[15:12] == 4'hE;            // E000..EFFF
         bus_mmio_sel      = cpu_bus_addr[15:11] == 5'b11110;        // F000..F7FF
         bus_rom_sel       = cpu_bus_addr[15:11] == 5'b11111;        // F800..FFFF
-/*
-        bus_main_ram_sel      = 0;
-        bus_vga_ram_sel       = 0;
-        bus_mmio_sel          = 0;
-        bus_rom_sel           = 0;
-        bus_priv_ram_sel     = 0;
-        if (cpu_bus_addr >= MEM_REGION_MAIN_MEM_START && cpu_bus_addr <= MEM_REGION_MAIN_MEM_END) begin
-            bus_main_ram_sel  = 1;
-        end else if (cpu_bus_addr >= MEM_REGION_SPRIV_START && cpu_bus_addr <= MEM_REGION_SPRIV_END) begin
-            bus_priv_ram_sel = 1;
-        end else if (cpu_bus_addr >= MEM_REGION_VGA_MEM_START && cpu_bus_addr <= MEM_REGION_VGA_MEM_END) begin
-            bus_vga_ram_sel   = 1;
-        end else if (cpu_bus_addr >= MEM_REGION_MMIO_START && cpu_bus_addr <= MEM_REGION_MMIO_END) begin
-            bus_mmio_sel      = 1;
-        end else if (cpu_bus_addr >= MEM_REGION_ROM_START && cpu_bus_addr <= MEM_REGION_ROM_END) begin
-            bus_rom_sel       = 1;
-        end
-*/
     end
 
     // 2nd CPU cuz I'm mad with power
@@ -192,23 +174,9 @@ module timmy65_soc #(
 
     always @(*) begin
         sbus_main_ram_sel  = ~scpu_bus_addr[15] & |scpu_bus_addr[14:11]; // 0800..7FFF
-        sbus_main2_ram_sel = scpu_bus_addr[15:14] == 2'b10;             // 8000..BFFF
-        sbus_priv_ram_sel  = ~|scpu_bus_addr[15:11];                    // 0000..07FF (comment fixed)
-        sbus_mmio_sel      = scpu_bus_addr[15:11] == 5'b11110;          // F000..F7FF
-    /*
-        sbus_main_ram_sel    = 0;
-        sbus_priv_ram_sel    = 0;
-        sbus_mmio_sel        = 0;
-        if (scpu_bus_addr <= 16'h07FF) begin
-            // first 2KB is private to this core
-            sbus_priv_ram_sel = 1;
-        end else if (scpu_bus_addr >= 16'h0800 && scpu_bus_addr <= MEM_REGION_MAIN_MEM_END) begin
-            // rest of main ram is shared
-            sbus_main_ram_sel = 1;
-        end else if (scpu_bus_addr >= 16'hF000 && scpu_bus_addr <= 16'hF7FF) begin
-            sbus_mmio_sel     = 1;
-        end
-*/
+        sbus_main2_ram_sel = scpu_bus_addr[15:14] == 2'b10;              // 8000..BFFF
+        sbus_priv_ram_sel  = ~|scpu_bus_addr[15:11];                     // 0000..07FF (comment fixed)
+        sbus_mmio_sel      = scpu_bus_addr[15:11] == 5'b11110;           // F000..F7FF
     end
 
     // MAIN RAM (32 KB True Dual-Port BSRAM)
