@@ -94,32 +94,32 @@
 
     task retire_branch;
     begin
-        case (opcode_l)
-        8'h80: begin // BRA
+        case (opcode_l[7:4])
+        4'h8: begin // BRA
             branch_taken <= 1'b1;
         end
-        8'h90: begin // BCC
+        4'h9: begin // BCC
             branch_taken <= ~cpu_SR[FLAGS_C];
         end
-        8'hB0: begin // BCS
+        4'hB: begin // BCS
             branch_taken <= cpu_SR[FLAGS_C];
         end
-        8'hF0: begin // BEQ
+        4'hF: begin // BEQ
             branch_taken <= cpu_SR[FLAGS_Z];
         end
-        8'hD0: begin // BNE
+        4'hD: begin // BNE
             branch_taken <= ~cpu_SR[FLAGS_Z];
         end
-        8'h30: begin // BMI
+        4'h3: begin // BMI
             branch_taken <= cpu_SR[FLAGS_N];
         end
-        8'h10: begin // BPL
+        4'h1: begin // BPL
             branch_taken <= ~cpu_SR[FLAGS_N];
         end
-        8'h70: begin // BVS
+        4'h7: begin // BVS
             branch_taken <= cpu_SR[FLAGS_V];
         end
-        8'h50: begin // BVC
+        4'h5: begin // BVC
             branch_taken <= ~cpu_SR[FLAGS_V];
         end
         endcase
@@ -324,7 +324,7 @@
     endtask
 
 // *** JSR ***
-    // when this is active dout has the lo byte of the destination
+    // when this is active dout has the hi byte of the destination
     task retire_jsr;
     begin
         if (addr_done) begin
@@ -332,13 +332,13 @@
             case (jsr_rmw_cycle)
                 0: begin  // latch hi, push hi PC (we advanced one byte to read lo already)
                     opcode_addr <= {bus_dout, opcode_addr[7:0]};
-                    bus_addr    <= 16'h0100 + cpu_SP;
+                    bus_addr    <= { 8'h01, cpu_SP };
                     bus_wr_en   <= 1;
                     bus_din     <= cpu_PC[15:8];
                     ncpu_SP     <= cpu_SP - 1'b1;
                 end
                 1: begin // push lo PC
-                    bus_addr    <= 16'h0100 + cpu_SP;
+                    bus_addr    <= { 8'h01, cpu_SP };
                     bus_wr_en   <= 1;
                     bus_din     <= cpu_PC[7:0];
                     ncpu_SP     <= cpu_SP - 1'b1;
@@ -417,7 +417,7 @@
             // PUSH
             case (bus_cycle)
                 0: begin // write val out
-                    bus_addr  <= 16'h0100 + cpu_SP;
+                    bus_addr  <= { 8'h01, cpu_SP };
                     case (op3[1:0])
                         2'b00: bus_din <= cpu_A;
                         2'b01: bus_din <= cpu_SR | (1<<FLAGS_B) | 8'h20;
@@ -440,7 +440,7 @@
                     ncpu_SP <= cpu_SP + 1'b1;
                 end
                 1: begin // issue read
-                    bus_addr <= 16'h0100 + cpu_SP;
+                    bus_addr <= { 8'h01, cpu_SP };
                     bus_oe   <= 1'b1;
                 end
                 2: begin
@@ -471,7 +471,7 @@
             ncpu_SP     <= cpu_SP + 1'b1;
         end
         1: begin // fetch lo byte 
-            bus_addr    <= 16'h0100 + cpu_SP;
+            bus_addr    <= { 8'h01, cpu_SP };
             bus_oe      <= 1'b1;
             ncpu_SP     <= cpu_SP + 1'b1;
         end
@@ -499,7 +499,7 @@
             ncpu_SP     <= cpu_SP + 1'b1;
         end
         1: begin // fetch flags
-            bus_addr    <= 16'h0100 + cpu_SP;
+            bus_addr    <= { 8'h01, cpu_SP };
             bus_oe      <= 1'b1;
             ncpu_SP     <= cpu_SP + 1'b1;
         end
@@ -589,19 +589,19 @@
             opcode_addr     <= cpu_PC + 2'd2;
         end
         1: begin // write hi PC
-            bus_addr        <= 16'h0100 + cpu_SP;
+            bus_addr        <= { 8'h01, cpu_SP };
             bus_din         <= opcode_addr[15:8];
             bus_wr_en       <= 1'b1;
             ncpu_SP         <= cpu_SP - 1'b1;
         end
         2: begin // write lo PC
-            bus_addr        <= 16'h0100 + cpu_SP;
+            bus_addr        <= { 8'h01, cpu_SP };
             bus_din         <= opcode_addr[7:0];
             bus_wr_en       <= 1'b1;
             ncpu_SP         <= cpu_SP - 1'b1;
         end
         3: begin // write SR | 0x20|0x10
-            bus_addr        <= 16'h0100 + cpu_SP;
+            bus_addr        <= { 8'h01, cpu_SP };
             bus_din         <= cpu_SR | 8'b0011_0000;
             bus_wr_en       <= 1'b1;
             ncpu_SP          <= cpu_SP - 1'b1;

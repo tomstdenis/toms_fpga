@@ -55,30 +55,11 @@
         // **** BRK ****
             8'h00: begin retire_brk(); end // BRK
 
-            8'h18: begin // CLC
-                ncpu_SR[FLAGS_C] <= 1'b0;
-                if (bus_cycle == 1) begin
-                    fetch_next();
-                end
-            end
-            8'hD8: begin // CLD
-                ncpu_SR[FLAGS_D] <= 1'b0;
-                if (bus_cycle == 1) begin
-                    fetch_next();
-                end
-            end
-            8'h58: begin // CLI
-                ncpu_SR[FLAGS_I] <= 1'b0;
-                if (bus_cycle == 1) begin
-                    fetch_next();
-                end
-            end
-            8'hB8: begin // CLV
-                ncpu_SR[FLAGS_V] <= 1'b0;
-                if (bus_cycle == 1) begin
-                    fetch_next();
-                end
-            end
+        // **** Clear Flags ****
+            8'h18: begin ncpu_SR[FLAGS_C] <= 1'b0; if (bus_cycle == 1) begin fetch_next(); end end // CLC
+            8'hD8: begin ncpu_SR[FLAGS_D] <= 1'b0; if (bus_cycle == 1) begin fetch_next(); end end // CLD
+            8'h58: begin ncpu_SR[FLAGS_I] <= 1'b0; if (bus_cycle == 1) begin fetch_next(); end end // CLI
+            8'hB8: begin ncpu_SR[FLAGS_V] <= 1'b0; if (bus_cycle == 1) begin fetch_next(); end end // CLV
 
         // *** JUMPS ***
             8'h4C: begin // JMP abs16
