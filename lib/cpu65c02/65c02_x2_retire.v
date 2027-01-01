@@ -94,6 +94,35 @@
 
     task retire_branch;
     begin
+        case (opcode_l)
+        8'h80: begin // BRA
+            branch_taken <= 1'b1;
+        end
+        8'h90: begin // BCC
+            branch_taken <= ~cpu_SR[FLAGS_C];
+        end
+        8'hB0: begin // BCS
+            branch_taken <= cpu_SR[FLAGS_C];
+        end
+        8'hF0: begin // BEQ
+            branch_taken <= cpu_SR[FLAGS_Z];
+        end
+        8'hD0: begin // BNE
+            branch_taken <= ~cpu_SR[FLAGS_Z];
+        end
+        8'h30: begin // BMI
+            branch_taken <= cpu_SR[FLAGS_N];
+        end
+        8'h10: begin // BPL
+            branch_taken <= ~cpu_SR[FLAGS_N];
+        end
+        8'h70: begin // BVS
+            branch_taken <= cpu_SR[FLAGS_V];
+        end
+        8'h50: begin // BVC
+            branch_taken <= ~cpu_SR[FLAGS_V];
+        end
+        endcase
         if (rhs_done) begin
             if (bus_cycle == 1) begin
                 if (~branch_taken) begin
