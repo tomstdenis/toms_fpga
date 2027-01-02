@@ -37,7 +37,7 @@
 #define MAX_ROCKS       28
 #define MAX_SHOTS       4
 #define MAX_UFO_SHOTS   2
-#define MAX_SPARKS      8
+#define MAX_SPARKS      16
 
 /* ============================================================================
  * RGB332 Atari-2600-inspired Palette (0xE3 is hardware transparent)
@@ -378,6 +378,24 @@ static uint16_t rng_state;
 static uint8_t  oam_buf[256];
 static uint8_t  oam_idx;
 
+/* Display FX: full-frame flash/fade, screen shake, drifting starfield */
+#define BG_SPAN_X       (33u * 8u * 16u)   /* map wrap, 1/16 px */
+#define BG_SPAN_Y       (29u * 8u * 16u)
+
+static const uint8_t flash_white[3] = { 0x24u, 0x49u, 0x92u };
+static const uint8_t flash_red[3]   = { 0x40u, 0x80u, 0xE0u };
+static const uint8_t fade_lvl[4]    = { 0x24u, 0x6Du, 0xB6u, 0xFFu };
+
+static const uint8_t *flash_tab = flash_white;
+static uint8_t  flash_t, shake_t, fade_t;
+static int8_t   shake_x, shake_y;
+static uint16_t bg_px, bg_py;
+
+static void fx_flash(const uint8_t *tab) {
+    flash_tab = tab;
+    flash_t   = 12u;
+}
+
 /* ============================================================================
  * Helpers: RNG, VRAM, VSync, Input
  * ============================================================================ */
@@ -698,7 +716,7 @@ static void fg_draw_box(uint8_t x0, uint8_t y0, uint8_t w, uint8_t h) {
         uint16_t off = (uint16_t)(y0 + y) * 33u + (uint16_t)x0;
         vram_set_addr((uint16_t)(VRAM_FG_TILE_MAP + off), 1u);
         for (x = 0; x < w; ++x) {
-            uint8_t t = FTILE_PANEL;
+            uint8_t t = FTILE_EMPTY;
             if ((y == 0u || y == h - 1u) && (x == 0u || x == w - 1u)) {
                 t = FTILE_CORNER;
             } else if (y == 0u || y == h - 1u) {
@@ -707,6 +725,11 @@ static void fg_draw_box(uint8_t x0, uint8_t y0, uint8_t w, uint8_t h) {
                 t = FTILE_BORDER_V;
             }
             TILE_DATA = TILE_PACK(t, 0, 0);
+        }
+        vram_set_addr((uint16_t)(VRAM_FG_TILE_ATTR + off), 1u);
+        for (x = 0; x < w; ++x) {
+            TILE_DATA = (y == 0u || y == h - 1u || x == 0u || x == w - 1u)
+                        ? TILE_ATTR_COMP_SATADD : TILE_ATTR_COMP_COPY;
         }
     }
 }
@@ -795,7 +818,7 @@ static void oam_begin(void) {
 }
 
 static void oam_push(uint8_t art, int16_t x, int16_t y, uint8_t size16,
-                     uint8_t fx, uint8_t fy) {
+                     uint8_t fx, uint8_t fy, uint8_t attr) {
     int16_t dim;
     uint8_t off, oam3;
 
@@ -803,12 +826,14 @@ static void oam_push(uint8_t art, int16_t x, int16_t y, uint8_t size16,
         return;
     }
     dim = size16 ? 16 : 8;
+    x += shake_x;
+    y += shake_y;
     if (x <= -dim || x >= SCREEN_W || y <= -dim || y >= SCREEN_H) {
         return;
     }
 
-    /* Layer 1 (behind FG HUD/Pause), copy compositing */
-    oam3 = OAM3_PACK(size16, fx, fy, (x < 0), (y < 0), 0u, OAM3_COMP_COPY);
+    /* attr selects sprite layer and compositing mode */
+    oam3 = OAM3_PACK(size16, fx, fy, (x < 0), (y < 0), 0u, attr);
 
     off = (uint8_t)(oam_idx << 2);
     oam_buf[off + 0u] = OAM0_PACK(1u, art);
@@ -957,11 +982,14 @@ static void start_new_game(void) {
 
     fg_clear_rect(0u, 1u, 32u, 27u);
     draw_hud();
+    fade_t     = 16u;
     game_state = STATE_PLAYING;
 }
 
 static void kill_player(void) {
     spawn_explosion(plr_x, plr_y);
+    fx_flash(flash_red);
+    shake_t     = 24u;
     plr_alive   = 0u;
     plr_respawn = 90u;
     if (lives > 0u) {
@@ -983,6 +1011,7 @@ static void split_rock(uint8_t idx) {
     spawn_explosion(rx, ry);
 
     if (sz == 3u) {
+        shake_t = 8u;
         add_score(2u);  /* 20 pts */
         spawn_rock(2u, rx, ry, 0u);
         spawn_rock(2u, rx, ry, 0u);
@@ -1027,6 +1056,11 @@ static void update_player(void) {
     /* Thrust (UP or B) */
     if (pad1_state & (NES_BTN_UP | NES_BTN_B)) {
         plr_thrusting = 1u;
+        if ((frame_cnt & 3u) == 0u) {    /* exhaust trail */
+            spawn_spark(plr_x - (dir_x[plr_ang] << 1), plr_y - (dir_y[plr_ang] << 1),
+                        (int8_t)(-(dir_x[plr_ang] / 4)),
+                        (int8_t)(-(dir_y[plr_ang] / 4)), 0u);
+        }
         if ((frame_cnt & 1u) == 0u) {
             int16_t nvx = (int16_t)plr_vx + (dir_x[plr_ang] >> 4);
             int16_t nvy = (int16_t)plr_vy + (dir_y[plr_ang] >> 4);
@@ -1067,6 +1101,7 @@ static void update_player(void) {
 
     /* Hyperspace (DOWN) */
     if ((pad1_state & NES_BTN_DOWN) && !(pad1_prev & NES_BTN_DOWN) && plr_hyper_cd == 0u) {
+        fx_flash(flash_white);
         spawn_spark(plr_x, plr_y, 0, 0, 0u);
         plr_x        = (int16_t)((16u + (rng8() % 224u)) << FP_SHIFT);
         plr_y        = (int16_t)((24u + (rng8() % 184u)) << FP_SHIFT);
@@ -1225,6 +1260,8 @@ static void update_world(void) {
                 ufo_active      = 0u;
                 ufo_spawn_timer = 520u;
                 spawn_explosion(ufo_x, ufo_y);
+                fx_flash(flash_white);
+                shake_t = 12u;
                 add_score(20u); /* 200 pts */
             }
         }
@@ -1287,7 +1324,7 @@ static void render_sprites(void) {
 
     /* Player ship */
     if (game_state != STATE_TITLE && plr_alive) {
-        if (plr_invuln == 0u || ((frame_cnt & 4u) == 0u)) {
+        {
             uint8_t base = ship_ang_base[plr_ang];
             uint8_t art  = (uint8_t)((plr_thrusting && (frame_cnt & 2u))
                                      ? (SPR_SHIP_THR_BASE + (base << 2))
@@ -1295,7 +1332,8 @@ static void render_sprites(void) {
             oam_push(art,
                      (plr_x >> FP_SHIFT) - 8,
                      (plr_y >> FP_SHIFT) - 8,
-                     1u, ship_ang_fx[plr_ang], ship_ang_fy[plr_ang]);
+                     1u, ship_ang_fx[plr_ang], ship_ang_fy[plr_ang],
+                     plr_invuln ? OAM3_COMP_BLEND : OAM3_COMP_COPY);
         }
     }
 
@@ -1305,7 +1343,7 @@ static void render_sprites(void) {
         oam_push(art,
                  (ufo_x >> FP_SHIFT) - 8,
                  (ufo_y >> FP_SHIFT) - 8,
-                 1u, 0u, 0u);
+                 1u, 0u, 0u, OAM3_COMP_COPY);
     }
 
     /* Player shots */
@@ -1314,7 +1352,7 @@ static void render_sprites(void) {
         oam_push(SPR_SHOT_PLR,
                  (shots[i].x >> FP_SHIFT) - 4,
                  (shots[i].y >> FP_SHIFT) - 4,
-                 0u, 0u, 0u);
+                 0u, 0u, 0u, OAM3_COMP_SATADD);
     }
 
     /* UFO shots */
@@ -1323,7 +1361,7 @@ static void render_sprites(void) {
         oam_push(SPR_SHOT_UFO,
                  (ufo_shots[i].x >> FP_SHIFT) - 4,
                  (ufo_shots[i].y >> FP_SHIFT) - 4,
-                 0u, 0u, 0u);
+                 0u, 0u, 0u, OAM3_COMP_SATADD);
     }
 
     /* Explosions & sparks */
@@ -1335,12 +1373,12 @@ static void render_sprites(void) {
             oam_push(art,
                      (sparks[i].x >> FP_SHIFT) - 8,
                      (sparks[i].y >> FP_SHIFT) - 8,
-                     1u, 0u, 0u);
+                     1u, 0u, 0u, OAM3_LAYER2 | OAM3_COMP_SATADD);
         } else {
             oam_push(SPR_SPARK,
                      (sparks[i].x >> FP_SHIFT) - 4,
                      (sparks[i].y >> FP_SHIFT) - 4,
-                     0u, 0u, 0u);
+                     0u, 0u, 0u, OAM3_COMP_SATADD);
         }
     }
 
@@ -1366,7 +1404,78 @@ static void render_sprites(void) {
         oam_push(art,
                  (rocks[i].x >> FP_SHIFT) - half,
                  (rocks[i].y >> FP_SHIFT) - half,
-                 sz16, (uint8_t)((v >> 2) & 1u), (uint8_t)((v >> 3) & 1u));
+                 sz16, (uint8_t)((v >> 2) & 1u), (uint8_t)((v >> 3) & 1u),
+                 OAM3_COMP_COPY);
+    }
+}
+
+/* ============================================================================
+ * Display FX: fx_tick() computes during the frame, fx_flush() writes in vblank
+ * ============================================================================ */
+static void fx_tick(void) {
+    int16_t x, y;
+    int8_t mag;
+
+    shake_x = 0;
+    shake_y = 0;
+    if (game_state == STATE_PAUSED) {
+        return;
+    }
+
+    /* Starfield drifts, and slides against the ship's motion */
+    x = (int16_t)bg_px + 1;
+    y = (int16_t)bg_py;
+    if (game_state == STATE_PLAYING && plr_alive) {
+        x += plr_vx / 4;
+        y += plr_vy / 4;
+    }
+    if (x < 0) x += BG_SPAN_X;
+    if (x >= (int16_t)BG_SPAN_X) x -= BG_SPAN_X;
+    if (y < 0) y += BG_SPAN_Y;
+    if (y >= (int16_t)BG_SPAN_Y) y -= BG_SPAN_Y;
+    bg_px = (uint16_t)x;
+    bg_py = (uint16_t)y;
+
+    if (shake_t) {
+        --shake_t;
+        mag = (shake_t > 12u) ? 3 : ((shake_t > 4u) ? 2 : 1);
+        shake_x = (shake_t & 2u) ? mag : -mag;
+        shake_y = (shake_t & 1u) ? mag : -mag;
+    }
+    if (flash_t) --flash_t;
+    if (fade_t)  --fade_t;
+}
+
+static void fx_flush(void) {
+    /* Lit pixel offset and colour for each of the 4 star tiles */
+    static const uint8_t star_off[4] = { 26u, 53u, 14u, 41u };
+    static const uint8_t star_col[4] = { COL_DGRAY, COL_BLUE, COL_GRAY, COL_GOLD };
+    uint16_t x = (uint16_t)((bg_px >> 4) + BG_SPAN_X / 16u + shake_x) % (BG_SPAN_X / 16u);
+    uint16_t y = (uint16_t)((bg_py >> 4) + BG_SPAN_Y / 16u + shake_y) % (BG_SPAN_Y / 16u);
+    uint8_t add = flash_t ? flash_tab[(flash_t - 1u) >> 2] : 0u;
+    uint8_t sub = fade_t ? fade_lvl[(fade_t - 1u) >> 2] : 0u;
+    uint8_t k, n;
+
+    if (game_state == STATE_PAUSED) {
+        add = 0u;
+        sub = 0x49u;    /* dim the frozen frame */
+    }
+
+    vram_set_addr(VRAM_BG_FINE_SCROLL, 1u);
+    TILE_DATA = FINE_SCROLL_PACK(x, y);
+    vram_set_addr(VRAM_BG_OFF_X, 1u);
+    TILE_DATA = (uint8_t)(x >> 3);
+    TILE_DATA = (uint8_t)(y >> 3);
+    vram_set_addr(VRAM_BG_SAT_ADD, 1u);
+    TILE_DATA = add;
+    TILE_DATA = sub;
+
+    /* Twinkle: dim or restore one star tile every 16 frames */
+    if ((frame_cnt & 15u) == 0u) {
+        k = (uint8_t)((frame_cnt >> 4) & 7u);
+        n = (uint8_t)(k & 3u);
+        vram_set_addr((uint16_t)(VRAM_BG_TILE_ART + ((uint16_t)(n + 1u) << 6) + star_off[n]), 1u);
+        TILE_DATA = (k & 4u) ? COL_DBLUE : star_col[n];
     }
 }
 
@@ -1422,6 +1531,7 @@ int main(void) {
     while (running) {
         wait_vsync();
         oam_flush();
+        fx_flush();
         ++frame_cnt;
 
         controller_poll_update(NES_BANK);
@@ -1458,6 +1568,7 @@ int main(void) {
             }
         }
 
+        fx_tick();
         render_sprites();
     }
 
