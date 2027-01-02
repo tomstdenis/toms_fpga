@@ -42,8 +42,6 @@ module timmy65_dma(
         FSM_RETIRE=3;
 
     always @(posedge clk) begin
-        bus_wr_en <= 1'b0;
-        bus_oe    <= 1'b0;
         done      <= 1'b0;
 
         if (go | ~idle) begin
@@ -53,6 +51,8 @@ module timmy65_dma(
         end
 
         if (phase) begin
+            bus_wr_en <= 1'b0;
+            bus_oe    <= 1'b0;
             case (fsm_state)
                 FSM_IDLE: begin
                     dma_ctrl_l <= dma_ctrl;
@@ -822,6 +822,83 @@ module timmy65_soc #(
         // next pending
         int_pending <= int_pending | int_pending_next;
 
+        if (DUALCORE_MMIO & sbus_phase) begin
+            // handle Core2 MMIO
+            if (sbus_mmio_sel) begin                                            // core2 can access MMIO only when core1 isn't
+                if (sbus_wr_en_l) begin // CPU writes
+                    case (smmio_addr)
+                    MMIO_UART_DATA: begin
+                        // writing to UART
+                        if (~uart_tx_fifo_full) begin
+                            uart_tx_start   <= 1'b1;
+                            uart_tx_data_in <= sbus_din_l;
+                        end
+                    end
+                    MMIO_GPIO_DATA0:     gpio_out[7:0]   <= sbus_din_l;
+                    MMIO_GPIO_DATA1:     gpio_out[15:8]  <= sbus_din_l;
+                    MMIO_GPIO_DATA2:     gpio_out[23:16] <= sbus_din_l;
+                    MMIO_GPIO_DATA3:     gpio_out[31:24] <= sbus_din_l;
+                    MMIO_GPIO_DATA0_W1C: gpio_out[7:0]   <= gpio_out[7:0] & ~sbus_din_l;
+                    MMIO_GPIO_DATA1_W1C: gpio_out[15:8]  <= gpio_out[15:8] & ~sbus_din_l;
+                    MMIO_GPIO_DATA2_W1C: gpio_out[23:16] <= gpio_out[23:16] & ~sbus_din_l;
+                    MMIO_GPIO_DATA3_W1C: gpio_out[31:24] <= gpio_out[31:24] & ~sbus_din_l;
+                    MMIO_GPIO_DATA0_W1S: gpio_out[7:0]   <= gpio_out[7:0] | sbus_din_l;
+                    MMIO_GPIO_DATA1_W1S: gpio_out[15:8]  <= gpio_out[15:8] | sbus_din_l;
+                    MMIO_GPIO_DATA2_W1S: gpio_out[23:16] <= gpio_out[23:16] | sbus_din_l;
+                    MMIO_GPIO_DATA3_W1S: gpio_out[31:24] <= gpio_out[31:24] | sbus_din_l;
+                    MMIO_GPIO_DATA0_W1T: gpio_out[7:0]   <= gpio_out[7:0] ^ sbus_din_l;
+                    MMIO_GPIO_DATA1_W1T: gpio_out[15:8]  <= gpio_out[15:8] ^ sbus_din_l;
+                    MMIO_GPIO_DATA2_W1T: gpio_out[23:16] <= gpio_out[23:16] ^ sbus_din_l;
+                    MMIO_GPIO_DATA3_W1T: gpio_out[31:24] <= gpio_out[31:24] ^ sbus_din_l;
+                    MMIO_GPIO_DIR0:      gpio_oe[7:0]   <= sbus_din_l;
+                    MMIO_GPIO_DIR1:      gpio_oe[15:8]  <= sbus_din_l;
+                    MMIO_GPIO_DIR2:      gpio_oe[23:16] <= sbus_din_l;
+                    MMIO_GPIO_DIR3:      gpio_oe[31:24] <= sbus_din_l; 
+                    MMIO_GPIO_DIR0_W1C:  gpio_oe[7:0]   <= gpio_oe[7:0] & ~sbus_din_l;
+                    MMIO_GPIO_DIR1_W1C:  gpio_oe[15:8]  <= gpio_oe[15:8] & ~sbus_din_l;
+                    MMIO_GPIO_DIR2_W1C:  gpio_oe[23:16] <= gpio_oe[23:16] & ~sbus_din_l;
+                    MMIO_GPIO_DIR3_W1C:  gpio_oe[31:24] <= gpio_oe[31:24] & ~sbus_din_l; 
+                    MMIO_GPIO_DIR0_W1S:  gpio_oe[7:0]   <= gpio_oe[7:0] | sbus_din_l;
+                    MMIO_GPIO_DIR1_W1S:  gpio_oe[15:8]  <= gpio_oe[15:8] | sbus_din_l;
+                    MMIO_GPIO_DIR2_W1S:  gpio_oe[23:16] <= gpio_oe[23:16] | sbus_din_l;
+                    MMIO_GPIO_DIR3_W1S:  gpio_oe[31:24] <= gpio_oe[31:24] | sbus_din_l; 
+                    MMIO_GPIO_DIR0_W1T:  gpio_oe[7:0]   <= gpio_oe[7:0] ^ sbus_din_l;
+                    MMIO_GPIO_DIR1_W1T:  gpio_oe[15:8]  <= gpio_oe[15:8] ^ sbus_din_l;
+                    MMIO_GPIO_DIR2_W1T:  gpio_oe[23:16] <= gpio_oe[23:16] ^ sbus_din_l;
+                    MMIO_GPIO_DIR3_W1T:  gpio_oe[31:24] <= gpio_oe[31:24] ^ sbus_din_l; 
+                    MMIO_INT_ENABLE:     int_enable     <= sbus_din_l;
+                    MMIO_INT_PENDING:    int_pending    <= (int_pending & ~sbus_din_l) | int_pending_next;
+                    MMIO_TIMER_LO:       timer_reload[7:0]      <= sbus_din_l;
+                    MMIO_TIMER_HI: begin
+                        timer_reload[15:8]     <= sbus_din_l;
+                        timer_counter          <= {sbus_din, timer_reload[7:0]};
+                        int_pending[INT_TIMER] <= 1'b0;
+                    end
+                    MMIO_VIDEO_CTRL:       video_ctrl      <= sbus_din_l;
+                    MMIO_TILE_ADDR_LO:     tile_addr[7:0]  <= sbus_din_l;
+                    MMIO_TILE_ADDR_HI:     tile_addr[15:8] <= sbus_din_l;
+                    MMIO_TILE_ADDR_STRIDE: tile_stride     <= sbus_din_l;
+                    MMIO_TILE_DATA: begin
+                        tile_data_in <= sbus_din_l;
+                        tile_wr_en   <= 1'b1;
+                    end
+                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]  <= sbus_din_l[2:0];
+                    endcase
+                end else if (sbus_oe_l) begin // CPU reads
+                    case (smmio_addr)
+                    MMIO_UART_DATA: begin
+                        if (latched_uart[2]) begin
+                            latched_uart <= 3'b000;
+                        end
+                    end
+                    MMIO_TILE_DATA: begin
+                        tile_addr       <= tile_addr + tile_stride;
+                    end
+                    endcase
+                end
+            end // Core2 MMIO
+        end
+
         if (cpu_phase) begin
             // timer counter
             timer_counter <= timer_counter - 1'b1;
@@ -917,83 +994,6 @@ module timmy65_soc #(
                     endcase
                 end
             end // Core1 MMIO
-        end
-
-        if (DUALCORE_MMIO & sbus_phase) begin
-            // handle Core2 MMIO
-            if (sbus_mmio_sel & ~bus_mmio_sel) begin                                            // core2 can access MMIO only when core1 isn't
-                if (sbus_wr_en_l) begin // CPU writes
-                    case (smmio_addr)
-                    MMIO_UART_DATA: begin
-                        // writing to UART
-                        if (~uart_tx_fifo_full) begin
-                            uart_tx_start   <= 1'b1;
-                            uart_tx_data_in <= sbus_din_l;
-                        end
-                    end
-                    MMIO_GPIO_DATA0:     gpio_out[7:0]   <= sbus_din_l;
-                    MMIO_GPIO_DATA1:     gpio_out[15:8]  <= sbus_din_l;
-                    MMIO_GPIO_DATA2:     gpio_out[23:16] <= sbus_din_l;
-                    MMIO_GPIO_DATA3:     gpio_out[31:24] <= sbus_din_l;
-                    MMIO_GPIO_DATA0_W1C: gpio_out[7:0]   <= gpio_out[7:0] & ~sbus_din_l;
-                    MMIO_GPIO_DATA1_W1C: gpio_out[15:8]  <= gpio_out[15:8] & ~sbus_din_l;
-                    MMIO_GPIO_DATA2_W1C: gpio_out[23:16] <= gpio_out[23:16] & ~sbus_din_l;
-                    MMIO_GPIO_DATA3_W1C: gpio_out[31:24] <= gpio_out[31:24] & ~sbus_din_l;
-                    MMIO_GPIO_DATA0_W1S: gpio_out[7:0]   <= gpio_out[7:0] | sbus_din_l;
-                    MMIO_GPIO_DATA1_W1S: gpio_out[15:8]  <= gpio_out[15:8] | sbus_din_l;
-                    MMIO_GPIO_DATA2_W1S: gpio_out[23:16] <= gpio_out[23:16] | sbus_din_l;
-                    MMIO_GPIO_DATA3_W1S: gpio_out[31:24] <= gpio_out[31:24] | sbus_din_l;
-                    MMIO_GPIO_DATA0_W1T: gpio_out[7:0]   <= gpio_out[7:0] ^ sbus_din_l;
-                    MMIO_GPIO_DATA1_W1T: gpio_out[15:8]  <= gpio_out[15:8] ^ sbus_din_l;
-                    MMIO_GPIO_DATA2_W1T: gpio_out[23:16] <= gpio_out[23:16] ^ sbus_din_l;
-                    MMIO_GPIO_DATA3_W1T: gpio_out[31:24] <= gpio_out[31:24] ^ sbus_din_l;
-                    MMIO_GPIO_DIR0:      gpio_oe[7:0]   <= sbus_din_l;
-                    MMIO_GPIO_DIR1:      gpio_oe[15:8]  <= sbus_din_l;
-                    MMIO_GPIO_DIR2:      gpio_oe[23:16] <= sbus_din_l;
-                    MMIO_GPIO_DIR3:      gpio_oe[31:24] <= sbus_din_l; 
-                    MMIO_GPIO_DIR0_W1C:  gpio_oe[7:0]   <= gpio_oe[7:0] & ~sbus_din_l;
-                    MMIO_GPIO_DIR1_W1C:  gpio_oe[15:8]  <= gpio_oe[15:8] & ~sbus_din_l;
-                    MMIO_GPIO_DIR2_W1C:  gpio_oe[23:16] <= gpio_oe[23:16] & ~sbus_din_l;
-                    MMIO_GPIO_DIR3_W1C:  gpio_oe[31:24] <= gpio_oe[31:24] & ~sbus_din_l; 
-                    MMIO_GPIO_DIR0_W1S:  gpio_oe[7:0]   <= gpio_oe[7:0] | sbus_din_l;
-                    MMIO_GPIO_DIR1_W1S:  gpio_oe[15:8]  <= gpio_oe[15:8] | sbus_din_l;
-                    MMIO_GPIO_DIR2_W1S:  gpio_oe[23:16] <= gpio_oe[23:16] | sbus_din_l;
-                    MMIO_GPIO_DIR3_W1S:  gpio_oe[31:24] <= gpio_oe[31:24] | sbus_din_l; 
-                    MMIO_GPIO_DIR0_W1T:  gpio_oe[7:0]   <= gpio_oe[7:0] ^ sbus_din_l;
-                    MMIO_GPIO_DIR1_W1T:  gpio_oe[15:8]  <= gpio_oe[15:8] ^ sbus_din_l;
-                    MMIO_GPIO_DIR2_W1T:  gpio_oe[23:16] <= gpio_oe[23:16] ^ sbus_din_l;
-                    MMIO_GPIO_DIR3_W1T:  gpio_oe[31:24] <= gpio_oe[31:24] ^ sbus_din_l; 
-                    MMIO_INT_ENABLE:     int_enable     <= sbus_din_l;
-                    MMIO_INT_PENDING:    int_pending    <= (int_pending & ~sbus_din_l) | int_pending_next;
-                    MMIO_TIMER_LO:       timer_reload[7:0]      <= sbus_din_l;
-                    MMIO_TIMER_HI: begin
-                        timer_reload[15:8]     <= sbus_din_l;
-                        timer_counter          <= {sbus_din, timer_reload[7:0]};
-                        int_pending[INT_TIMER] <= 1'b0;
-                    end
-                    MMIO_VIDEO_CTRL:       video_ctrl      <= sbus_din_l;
-                    MMIO_TILE_ADDR_LO:     tile_addr[7:0]  <= sbus_din_l;
-                    MMIO_TILE_ADDR_HI:     tile_addr[15:8] <= sbus_din_l;
-                    MMIO_TILE_ADDR_STRIDE: tile_stride     <= sbus_din_l;
-                    MMIO_TILE_DATA: begin
-                        tile_data_in <= sbus_din_l;
-                        tile_wr_en   <= 1'b1;
-                    end
-                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]  <= sbus_din_l[2:0];
-                    endcase
-                end else if (sbus_oe_l) begin // CPU reads
-                    case (smmio_addr)
-                    MMIO_UART_DATA: begin
-                        if (latched_uart[2]) begin
-                            latched_uart <= 3'b000;
-                        end
-                    end
-                    MMIO_TILE_DATA: begin
-                        tile_addr       <= tile_addr + tile_stride;
-                    end
-                    endcase
-                end
-            end // Core2 MMIO
         end
 
         if (~rst_n) begin

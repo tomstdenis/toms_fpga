@@ -62,7 +62,7 @@ module timmy65
         .CPU_FREQ_KHZ(10_000),
         .CPU65C02_TCI(1'b1),
         .DUALCORE(1'b1),
-        .DUALCORE_MMIO(1'b0)
+        .DUALCORE_MMIO(1'b1)
     ) eightbit (
         .vga_clk(vga_clk), .cpu_clk(cpu_clk), .ram_clk(ram_clk), .rst_n(rst_n), .vrst_n(vrst_n),
         .uart_tx(uart_tx), .uart_rx(uart_rx),
