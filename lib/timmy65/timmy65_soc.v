@@ -36,10 +36,11 @@ module timmy65_dma(
     reg [2:0] fsm_state;
 
     localparam
-        FSM_IDLE=0,
-        FSM_WORK_READ=1,
-        FSM_WORK_WRITE=2,
-        FSM_RETIRE=3;
+        FSM_IDLE       = 0,
+        FSM_WORK_READ  = 1,
+        FSM_WORK_WRITE = 2,
+        FSM_RETIRE     = 3,
+        FSM_SPIN       = 4;
 
     always @(posedge clk) begin
         done      <= 1'b0;
@@ -77,9 +78,12 @@ module timmy65_dma(
                     if (cmd_len_l != 0) begin
                         fsm_state <= FSM_WORK_READ;
                     end else begin
-                        done      <= 1'b1;
-                        fsm_state <= FSM_RETIRE;
+                        fsm_state <= FSM_SPIN;
                     end
+                end
+                FSM_SPIN: begin                     // burn a cycle
+                    done      <= 1'b1;
+                    fsm_state <= FSM_RETIRE;
                 end
                 FSM_RETIRE: begin
                     if (~go) begin
