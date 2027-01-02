@@ -99,7 +99,9 @@
 #define DMA_DST_ADDR_LO_ADDR          (MMIO_BASE + 0x030u)
 #define DMA_CMD_LEN_HI_ADDR           (MMIO_BASE + 0x031u)
 #define DMA_CMD_LEN_LO_ADDR           (MMIO_BASE + 0x032u)
-#define DMA_CTRL_ADDR                 (MMIO_BASE + 0x033u)
+#define DMA_SRC_STRIDE_ADDR           (MMIO_BASE + 0x033u)
+#define DMA_DST_STRIDE_ADDR           (MMIO_BASE + 0x034u)
+#define DMA_CTRL_ADDR                 (MMIO_BASE + 0x035u)
 
 /* ============================================================================
  * Core2 Register Address List
@@ -305,6 +307,8 @@
 #define DMA_DST_ADDR_LO   MMIO_REG(DMA_DST_ADDR_LO_ADDR)
 #define DMA_CMD_LEN_HI    MMIO_REG(DMA_CMD_LEN_HI_ADDR)
 #define DMA_CMD_LEN_LO    MMIO_REG(DMA_CMD_LEN_LO_ADDR)
+#define DMA_SRC_STRIDE    MMIO_REG(DMA_SRC_STRIDE_ADDR)
+#define DMA_DST_STRIDE    MMIO_REG(DMA_DST_STRIDE_ADDR)
 #define DMA_CTRL          MMIO_REG(DMA_CTRL_ADDR)
 
 // reg reads these bits

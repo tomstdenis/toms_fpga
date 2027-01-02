@@ -9,7 +9,9 @@ module timmy65_dma(
     output reg        phase,
 
     input wire [15:0] src_addr,
+    input wire [7:0]  src_stride,
     input wire [15:0] dst_addr,
+    input wire [7:0]  dst_stride,
     input wire [15:0] cmd_len,
     input wire [7:0]  dma_ctrl,
 
@@ -25,7 +27,9 @@ module timmy65_dma(
 );
 
     reg [15:0] src_addr_l;
+    reg [7:0]  src_stride_l;
     reg [15:0] dst_addr_l;
+    reg [7:0]  dst_stride_l;
     reg [15:0] cmd_len_l;
     reg [7:0]  dma_ctrl_l;
 
@@ -56,17 +60,19 @@ module timmy65_dma(
             bus_oe    <= 1'b0;
             case (fsm_state)
                 FSM_IDLE: begin
-                    dma_ctrl_l <= dma_ctrl;
-                    src_addr_l <= src_addr;
-                    dst_addr_l <= dst_addr;
-                    cmd_len_l  <= cmd_len;
-                    fsm_state  <= FSM_WORK_READ;
-                    idle       <= 1'b0;
+                    dma_ctrl_l   <= dma_ctrl;
+                    src_addr_l   <= src_addr;
+                    dst_addr_l   <= dst_addr;
+                    src_stride_l <= src_stride;
+                    dst_stride_l <= dst_stride;
+                    cmd_len_l    <= cmd_len;
+                    fsm_state    <= FSM_WORK_READ;
+                    idle         <= 1'b0;
                 end
                 FSM_WORK_READ: begin
                     bus_addr   <= src_addr_l;
                     bus_oe     <= 1'b1;
-                    src_addr_l <= src_addr_l + dma_ctrl_l[DMA_CTRL_SRCINC];
+                    src_addr_l <= dma_ctrl_l[DMA_CTRL_SRCINC] ? (src_addr_l + src_stride_l) : src_addr_l;
                     fsm_state  <= FSM_WORK_WRITE;
                     cmd_len_l  <= cmd_len_l - 1'b1;
                 end
@@ -74,7 +80,7 @@ module timmy65_dma(
                     bus_addr   <= dst_addr_l;
                     bus_wr_en  <= 1'b1;
                     bus_din    <= bus_dout;
-                    dst_addr_l <= dst_addr_l + dma_ctrl_l[DMA_CTRL_DSTINC];
+                    dst_addr_l <= dma_ctrl_l[DMA_CTRL_DSTINC] ? (dst_addr_l + dst_stride_l) : dst_addr_l;
                     if (cmd_len_l != 0) begin
                         fsm_state <= FSM_WORK_READ;
                     end else begin
@@ -95,18 +101,20 @@ module timmy65_dma(
         end
 
         if (~rst_n) begin
-            phase      <= 1'b0;
-            src_addr_l <= 0;
-            dst_addr_l <= 0;
-            cmd_len_l  <= 0;
-            dma_ctrl_l <= 0;
-            fsm_state  <= FSM_IDLE;
-            idle       <= 1'b1;
-            done       <= 1'b0;
-            bus_addr   <= 0;
-            bus_din    <= 0;
-            bus_wr_en  <= 1'b0;
-            bus_oe     <= 1'b0;
+            phase        <= 1'b0;
+            src_addr_l   <= 0;
+            dst_addr_l   <= 0;
+            cmd_len_l    <= 0;
+            dma_ctrl_l   <= 0;
+            src_stride_l <= 0;
+            dst_stride_l <= 0;
+            fsm_state    <= FSM_IDLE;
+            idle         <= 1'b1;
+            done         <= 1'b0;
+            bus_addr     <= 0;
+            bus_din      <= 0;
+            bus_wr_en    <= 1'b0;
+            bus_oe       <= 1'b0;
         end
     end
 endmodule
@@ -283,7 +291,9 @@ module timmy65_soc #(
     // timmy65 dma also uses 2nd bus port
     wire       dma_phase;
     reg [15:0] dma_src_addr;
+    reg [7:0]  dma_src_stride;
     reg [15:0] dma_dst_addr;
+    reg [7:0]  dma_dst_stride;
     reg [15:0] dma_cmd_len;
     reg [7:0]  dma_ctrl;
     reg        dma_go;
@@ -310,6 +320,7 @@ module timmy65_soc #(
     timmy65_dma MrMove(
         .clk(cpu_clk), .rst_n(rst_n), .phase(dma_phase),
         .src_addr(dma_src_addr), .dst_addr(dma_dst_addr), .cmd_len(dma_cmd_len), .dma_ctrl(dma_ctrl),
+        .src_stride(dma_src_stride), .dst_stride(dma_dst_stride),
         .bus_addr(dma_bus_addr), .bus_din(dma_bus_din), .bus_wr_en(dma_bus_wr_en), .bus_oe(dma_bus_oe),
         .bus_dout(sbus_dout),
         .idle(dma_idle), .done(dma_done), .go(dma_go)
@@ -616,7 +627,9 @@ module timmy65_soc #(
         MMIO_DMA_DSTLO       = 11'h030,
         MMIO_DMA_LENHI       = 11'h031,
         MMIO_DMA_LENLO       = 11'h032,
-        MMIO_DMA_CTRL        = 11'h033;
+        MMIO_DMA_SRC_STRIDE  = 11'h033,
+        MMIO_DMA_DST_STRIDE  = 11'h034,
+        MMIO_DMA_CTRL        = 11'h035;
 
     reg [10:0] mmio_addr;
     reg [10:0] smmio_addr;
@@ -724,6 +737,8 @@ module timmy65_soc #(
             MMIO_DMA_DSTLO:         mmio_out = dma_dst_addr[7:0];
             MMIO_DMA_LENHI:         mmio_out = dma_cmd_len[15:8];
             MMIO_DMA_LENLO:         mmio_out = dma_cmd_len[7:0];
+            MMIO_DMA_SRC_STRIDE:    mmio_out = dma_src_stride;
+            MMIO_DMA_DST_STRIDE:    mmio_out = dma_dst_stride;
             MMIO_DMA_CTRL:          mmio_out = dma_ctrl_reg;
 
             default:                mmio_out = 8'h00;
@@ -976,6 +991,8 @@ module timmy65_soc #(
                     MMIO_DMA_DSTLO:        dma_dst_addr[7:0]  <= cpu_bus_din_l;
                     MMIO_DMA_LENHI:        dma_cmd_len[15:8]  <= cpu_bus_din_l;
                     MMIO_DMA_LENLO:        dma_cmd_len[7:0]   <= cpu_bus_din_l;
+                    MMIO_DMA_SRC_STRIDE:   dma_src_stride     <= cpu_bus_din_l;
+                    MMIO_DMA_DST_STRIDE:   dma_dst_stride     <= cpu_bus_din_l;
                     MMIO_DMA_CTRL: begin
                         if (handoff_state == HANDOFF_STATE_REST && dma_idle) begin
                             handoff_state  <= HANDOFF_STATE_SYNC;
@@ -1021,6 +1038,8 @@ module timmy65_soc #(
             scpu_rdy        <= 1'b1;         // 2nd CPU is ready
             sbus_sel        <= 0;            // 2nd port of BUS maps to 2nd CPU by default
             dma_go          <= 1'b0;
+            dma_src_stride  <= 1;
+            dma_dst_stride  <= 1;
             handoff_state   <= HANDOFF_STATE_REST;
         end
     end
