@@ -31,6 +31,7 @@ module cpu65c02_tb;
 
     // DUT
     cpu_65c02 dut (
+        .rdy       (1'b1),
         .clk       (clk2x),
         .rst_n     (rst_n),
         .nmi_n     (nmi_n),

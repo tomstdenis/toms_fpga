@@ -19,6 +19,8 @@ module cpu_65c02
 (
     input wire clk,
 
+    input wire rdy,                 // When rdy==0 the CPU sits in phase==0
+                                    // asserting rdy==0 should be done when phase==1
     output reg phase,               // used to determine which phase we're in the
                                     // 65C02 FSM advances on odd phase, even
                                     // phases in bus_cycle==0 are used to latch the opcode
@@ -280,7 +282,13 @@ module cpu_65c02
     reg nmi_prev;
     reg nmi_pending;
     always @(posedge clk) begin
-        phase    <= ~phase;
+        if (~phase & rdy) begin
+            // only go to phase==1 when rdy
+            phase <= 1'b1;
+        end if (phase) begin
+            // always go from phase to phase==0
+            phase <= 1'b0;
+        end
         nmi_prev <= nmi_n;
         if (nmi_prev & ~nmi_n) begin
             nmi_pending <= 1'b1;

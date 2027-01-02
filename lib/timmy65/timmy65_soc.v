@@ -2,6 +2,111 @@
 `default_nettype none
 `timescale 1ns/1ps
 
+module timmy65_dma(
+    input wire clk,
+    input wire rst_n,
+
+    output reg        phase,
+
+    input wire [15:0] src_addr,
+    input wire [15:0] dst_addr,
+    input wire [15:0] cmd_len,
+    input wire [7:0]  dma_ctrl,
+
+    output reg [15:0] bus_addr,
+    output reg [7:0]  bus_din,
+    output reg        bus_wr_en,
+    output reg        bus_oe,
+    input wire [7:0]  bus_dout,
+
+    input  wire       go,
+    output reg        idle,
+    output reg        done
+);
+
+    reg [15:0] src_addr_l;
+    reg [15:0] dst_addr_l;
+    reg [15:0] cmd_len_l;
+    reg [7:0]  dma_ctrl_l;
+
+    localparam
+        DMA_CTRL_SRCINC = 0,
+        DMA_CTRL_DSTINC = 1;
+
+    reg [2:0] fsm_state;
+
+    localparam
+        FSM_IDLE=0,
+        FSM_WORK_READ=1,
+        FSM_WORK_WRITE=2,
+        FSM_RETIRE=3;
+
+    always @(posedge clk) begin
+        bus_wr_en <= 1'b0;
+        bus_oe    <= 1'b0;
+        done      <= 1'b0;
+
+        if (go | ~idle) begin
+            phase <= ~phase;
+        end else begin
+            phase <= 1'b0;
+        end
+
+        if (phase) begin
+            case (fsm_state)
+                FSM_IDLE: begin
+                    dma_ctrl_l <= dma_ctrl;
+                    src_addr_l <= src_addr;
+                    dst_addr_l <= dst_addr;
+                    cmd_len_l  <= cmd_len;
+                    fsm_state  <= FSM_WORK_READ;
+                    idle       <= 1'b0;
+                end
+                FSM_WORK_READ: begin
+                    bus_addr   <= src_addr_l;
+                    bus_oe     <= 1'b1;
+                    src_addr_l <= src_addr_l + dma_ctrl_l[DMA_CTRL_SRCINC];
+                    fsm_state  <= FSM_WORK_WRITE;
+                    cmd_len_l  <= cmd_len_l - 1'b1;
+                end
+                FSM_WORK_WRITE: begin
+                    bus_addr   <= dst_addr_l;
+                    bus_wr_en  <= 1'b1;
+                    bus_din    <= bus_dout;
+                    dst_addr_l <= dst_addr_l + dma_ctrl_l[DMA_CTRL_DSTINC];
+                    if (cmd_len_l != 0) begin
+                        fsm_state <= FSM_WORK_READ;
+                    end else begin
+                        done      <= 1'b1;
+                        fsm_state <= FSM_RETIRE;
+                    end
+                end
+                FSM_RETIRE: begin
+                    if (~go) begin
+                        fsm_state <= FSM_IDLE;
+                        idle      <= 1'b1;
+                    end
+                end
+            endcase
+        end
+
+        if (~rst_n) begin
+            phase      <= 1'b0;
+            src_addr_l <= 0;
+            dst_addr_l <= 0;
+            cmd_len_l  <= 0;
+            dma_ctrl_l <= 0;
+            fsm_state  <= FSM_IDLE;
+            idle       <= 1'b1;
+            done       <= 1'b0;
+            bus_addr   <= 0;
+            bus_din    <= 0;
+            bus_wr_en  <= 1'b0;
+            bus_oe     <= 1'b0;
+        end
+    end
+endmodule
+
 module timmy65_soc #(
     parameter CPU_FREQ_KHZ     = 10_000,            // 65C02 effective clock rate
     parameter UART_BAUD        = 115_200,
@@ -77,6 +182,7 @@ module timmy65_soc #(
     cpu_65c02 #(
         .CPU65C02_TCI(CPU65C02_TCI)
     ) mrpeddle (
+        .rdy(1'b1),
         .clk(cpu_clk),
         .rst_n(rst_n),
         .phase(cpu_phase),
@@ -106,19 +212,22 @@ module timmy65_soc #(
         bus_rom_sel       = cpu_bus_addr[15:11] == 5'b11111;        // F800..FFFF
     end
 
+    // 2nd port's data out
+    reg  [7:0]  sbus_dout;
+
     // 2nd CPU cuz I'm mad with power
     reg         scpu_nmi_n;
     reg         scpu_irq_n;
     reg         scpu_rst_n;
     wire [15:0] scpu_bus_addr;
     wire [7:0]  scpu_bus_din;
-    reg  [7:0]  scpu_bus_dout;
     reg         scpu_bus_wr_en;
     reg         scpu_bus_oe;
     wire        tscpu_bus_wr_en;
     wire        tscpu_bus_oe;
     wire        scpu_phase;
     reg [2:0]   scpu_ctrl;
+    reg         scpu_rdy;
 
     always @(*) begin
         if (DUALCORE == 1'b1) begin
@@ -156,32 +265,116 @@ module timmy65_soc #(
         .RESET_VECTOR(16'hBFF8), // RESET at BFF8.BFF9
         .NMI_VECTOR(16'hBFF6)    // NMI at BFF6.BFF7
     ) mrpeddle_brother(
+        .rdy(scpu_rdy),
         .clk(cpu_clk),
         .rst_n(scpu_rst_n),
         .phase(scpu_phase),
         .nmi_n(scpu_nmi_n),
         .irq_n(scpu_irq_n),
         .bus_addr(scpu_bus_addr), .bus_din(scpu_bus_din),
-        .bus_dout(scpu_bus_dout), .bus_wr_en(tscpu_bus_wr_en),
+        .bus_dout(sbus_dout), .bus_wr_en(tscpu_bus_wr_en),
         .bus_oe(tscpu_bus_oe)
     );
 
-    // 2nd CPU BUS SELs
+    // timmy65 dma also uses 2nd bus port
+    wire       dma_phase;
+    reg [15:0] dma_src_addr;
+    reg [15:0] dma_dst_addr;
+    reg [15:0] dma_cmd_len;
+    reg [7:0]  dma_ctrl;
+    reg        dma_go;
+    wire       dma_idle;
+    wire       dma_done;
+
+    wire [15:0] dma_bus_addr;
+    wire [7:0]  dma_bus_din;
+    wire        dma_bus_wr_en;
+    wire        dma_bus_oe;
+    reg  [15:0] dma_bus_addr_l;
+    reg  [7:0]  dma_bus_din_l;
+    reg         dma_bus_wr_en_l;
+    reg         dma_bus_oe_l;
+    reg [7:0]   dma_ctrl_reg;
+
+    always @(posedge cpu_clk) begin
+        dma_bus_addr_l  <= dma_bus_addr;
+        dma_bus_din_l   <= dma_bus_din;
+        dma_bus_wr_en_l <= dma_bus_wr_en;
+        dma_bus_oe_l    <= dma_bus_oe;
+    end
+
+    timmy65_dma MrMove(
+        .clk(cpu_clk), .rst_n(rst_n), .phase(dma_phase),
+        .src_addr(dma_src_addr), .dst_addr(dma_dst_addr), .cmd_len(dma_cmd_len), .dma_ctrl(dma_ctrl),
+        .bus_addr(dma_bus_addr), .bus_din(dma_bus_din), .bus_wr_en(dma_bus_wr_en), .bus_oe(dma_bus_oe),
+        .bus_dout(sbus_dout),
+        .idle(dma_idle), .done(dma_done), .go(dma_go)
+    );
+
+    // 2nd bus port muxing
+    reg        sbus_sel;
+    reg [15:0] sbus_addr;
+    reg        sbus_wr_en;
+    reg        sbus_oe;
+    reg [7:0]  sbus_din;
+    reg [15:0] sbus_addr_l;
+    reg [7:0]  sbus_din_l;
+    reg        sbus_wr_en_l;
+    reg        sbus_oe_l;
+    reg        sbus_phase;
+
+    always @(*) begin
+        sbus_addr    = 0;
+        sbus_wr_en   = 0;
+        sbus_oe      = 0;
+        sbus_din     = 0;
+        sbus_addr_l  = 0;
+        sbus_din_l   = 0;
+        sbus_wr_en_l = 0;
+        sbus_oe_l    = 0;
+        sbus_phase   = 0;
+        case (sbus_sel)
+            0: begin
+                sbus_addr    = scpu_bus_addr;
+                sbus_wr_en   = scpu_bus_wr_en;
+                sbus_oe      = scpu_bus_oe;
+                sbus_din     = scpu_bus_din;
+                sbus_addr_l  = scpu_bus_addr_l;
+                sbus_din_l   = scpu_bus_din_l;
+                sbus_wr_en_l = scpu_bus_wr_en_l;
+                sbus_oe_l    = scpu_bus_oe_l;
+                sbus_phase   = scpu_phase;
+            end
+            1: begin
+                sbus_addr    = dma_bus_addr;
+                sbus_wr_en   = dma_bus_wr_en;
+                sbus_oe      = dma_bus_oe;
+                sbus_din     = dma_bus_din;
+                sbus_addr_l  = dma_bus_addr_l;
+                sbus_din_l   = dma_bus_din_l;
+                sbus_wr_en_l = dma_bus_wr_en_l;
+                sbus_oe_l    = dma_bus_oe_l;
+                sbus_phase   = dma_phase;
+            end
+        endcase
+    end
+
+    // 2nd port BUS SELs
     reg sbus_main_ram_sel;
     reg sbus_main2_ram_sel;
     reg sbus_priv_ram_sel;
     reg sbus_mmio_sel;
 
     always @(*) begin
-        sbus_main_ram_sel  = ~scpu_bus_addr[15] & |scpu_bus_addr[14:11]; // 0800..7FFF
-        sbus_main2_ram_sel = scpu_bus_addr[15:14] == 2'b10;              // 8000..BFFF
-        sbus_priv_ram_sel  = ~|scpu_bus_addr[15:11];                     // 0000..07FF (comment fixed)
-        sbus_mmio_sel      = scpu_bus_addr[15:11] == 5'b11110;           // F000..F7FF
+        sbus_main_ram_sel  = ~sbus_addr[15] & |sbus_addr[14:11];     // 0800..7FFF
+        sbus_main2_ram_sel = sbus_addr[15:14] == 2'b10;              // 8000..BFFF
+        sbus_priv_ram_sel  = ~|sbus_addr[15:11];                     // 0000..07FF (comment fixed)
+        sbus_mmio_sel      = sbus_addr[15:11] == 5'b11110;           // F000..F7FF
     end
 
     // MAIN RAM (32 KB True Dual-Port BSRAM)
-    wire       main_ram_wr_en  = bus_main_ram_sel  ? cpu_bus_wr_en  : 1'b0;
-    wire       smain_ram_wr_en = sbus_main_ram_sel ? scpu_bus_wr_en : 1'b0;
+    wire       main_ram_wr_en  = bus_main_ram_sel  ? cpu_bus_wr_en : 1'b0;
+    wire       smain_ram_wr_en = sbus_main_ram_sel ? sbus_wr_en : 1'b0;
     reg [7:0]  main_ram[0:32767];
     reg [14:0] main_ram_addr;
     reg [14:0] smain_ram_addr;
@@ -193,14 +386,14 @@ module timmy65_soc #(
         end
         main_ram_addr <= cpu_bus_addr[14:0];
         if (smain_ram_wr_en) begin
-            main_ram[scpu_bus_addr[14:0]] <= scpu_bus_din;
+            main_ram[sbus_addr[14:0]] <= sbus_din;
         end
-        smain_ram_addr <= scpu_bus_addr[14:0];
+        smain_ram_addr <= sbus_addr[14:0];
     end
 
     // MAIN2 RAM (16KB TDP BRAM)
     wire       main2_ram_wr_en  = bus_main2_ram_sel  ? cpu_bus_wr_en  : 1'b0;
-    wire       smain2_ram_wr_en = sbus_main2_ram_sel ? scpu_bus_wr_en : 1'b0;
+    wire       smain2_ram_wr_en = sbus_main2_ram_sel ? sbus_wr_en : 1'b0;
     reg [7:0]  main2_ram[0:16383];
     reg [13:0] main2_ram_addr;
     reg [13:0] smain2_ram_addr;
@@ -212,14 +405,14 @@ module timmy65_soc #(
         end
         main2_ram_addr <= cpu_bus_addr[13:0];
         if (smain2_ram_wr_en) begin
-            main2_ram[scpu_bus_addr[13:0]] <= scpu_bus_din;
+            main2_ram[sbus_addr[13:0]] <= sbus_din;
         end
-        smain2_ram_addr <= scpu_bus_addr[13:0];
+        smain2_ram_addr <= sbus_addr[13:0];
     end
 
-    // 2nd CPU private RAM (2 KB)
+    // 2nd port private RAM (2 KB)
     wire       priv_ram_wr_en  = bus_priv_ram_sel ? cpu_bus_wr_en : 1'b0;
-    wire       spriv_ram_wr_en = sbus_priv_ram_sel ? scpu_bus_wr_en : 1'b0;
+    wire       spriv_ram_wr_en = sbus_priv_ram_sel ? sbus_wr_en : 1'b0;
     reg [7:0]  priv_ram[0:2047];
     reg [10:0] priv_ram_addr;
     reg [10:0] spriv_ram_addr;
@@ -231,9 +424,9 @@ module timmy65_soc #(
         end
         priv_ram_addr <= cpu_bus_addr[10:0];
         if (spriv_ram_wr_en) begin
-            priv_ram[scpu_bus_addr[10:0]] <= scpu_bus_din;
+            priv_ram[sbus_addr[10:0]] <= sbus_din;
         end
-        spriv_ram_addr <= scpu_bus_addr[10:0];
+        spriv_ram_addr <= sbus_addr[10:0];
     end
 
     // ROM
@@ -358,7 +551,8 @@ module timmy65_soc #(
         INT_TIMER          = 1,
         INT_VGA_VSYNC      = 2,
         INT_VGA_HSYNC      = 3,
-        INT_CORE2_DOORBELL = 4;
+        INT_CORE2_DOORBELL = 4,
+        INT_DMA            = 5;
 
     reg [7:0] int_enable;
     reg [7:0] int_pending;
@@ -411,13 +605,20 @@ module timmy65_soc #(
         MMIO_TILE_ADDR_STRIDE= 11'h029,     // address will auto increment by this amount on each read/write
         MMIO_TILE_DATA       = 11'h02A,
         MMIO_SCPU_CTRL       = 11'h02B,
-        CORE2_MMIO_DOORBELL  = 11'h02C;     // Write anything to trigger INT_CORE2_DOORBELL
+        CORE2_MMIO_DOORBELL  = 11'h02C,     // Write anything to trigger INT_CORE2_DOORBELL
+        MMIO_DMA_SRCHI       = 11'h02D,
+        MMIO_DMA_SRCLO       = 11'h02E,
+        MMIO_DMA_DSTHI       = 11'h02F,
+        MMIO_DMA_DSTLO       = 11'h030,
+        MMIO_DMA_LENHI       = 11'h031,
+        MMIO_DMA_LENLO       = 11'h032,
+        MMIO_DMA_CTRL        = 11'h033;
 
     reg [10:0] mmio_addr;
     reg [10:0] smmio_addr;
     always @(*) begin
         mmio_addr  = cpu_bus_addr_l[10:0];
-        smmio_addr = scpu_bus_addr_l[10:0];
+        smmio_addr = sbus_addr_l[10:0];
     end
 
     // latch VGA signals
@@ -473,7 +674,7 @@ module timmy65_soc #(
                        ({8{bus_mmio_sel}}     & mmio_out) |
                        ({8{bus_rom_sel}}      & rom_out);
 
-        scpu_bus_dout = ({8{sbus_main_ram_sel}} & smain_ram_out) |
+        sbus_dout = ({8{sbus_main_ram_sel}} & smain_ram_out) |
                         ({8{sbus_main2_ram_sel}} & smain2_ram_out) |
                         ({8{sbus_mmio_sel}}     & smmio_out) |
                         ({8{sbus_priv_ram_sel}} & spriv_ram_out);
@@ -484,6 +685,9 @@ module timmy65_soc #(
         int_pending_next[INT_VGA_VSYNC]      = ~vga_vsync_l[2] & vga_vsync_l[1];
         int_pending_next[INT_VGA_HSYNC]      = ~vga_hsync_l[2] & vga_hsync_l[1];
         int_pending_next[INT_CORE2_DOORBELL] = scpu_phase & sbus_mmio_sel & scpu_bus_wr_en & (smmio_addr == CORE2_MMIO_DOORBELL ? 1'b1 : 1'b0);
+        int_pending_next[INT_DMA]            = dma_done;
+
+        dma_ctrl_reg = { 6'b0, int_pending[INT_DMA] | dma_done, dma_idle };
     end
 
     // Combinational MMIO read mux (avoids 1-cycle zeroing)
@@ -509,6 +713,15 @@ module timmy65_soc #(
             MMIO_TILE_ADDR_STRIDE:  mmio_out = tile_stride;
             MMIO_TILE_DATA:         mmio_out = tile_data_out;
             MMIO_SCPU_CTRL:         mmio_out = {3'b0, DUALCORE_MMIO, DUALCORE, scpu_ctrl[2:0]};
+
+            MMIO_DMA_SRCHI:         mmio_out = dma_src_addr[15:8];
+            MMIO_DMA_SRCLO:         mmio_out = dma_src_addr[7:0];
+            MMIO_DMA_DSTHI:         mmio_out = dma_dst_addr[15:8];
+            MMIO_DMA_DSTLO:         mmio_out = dma_dst_addr[7:0];
+            MMIO_DMA_LENHI:         mmio_out = dma_cmd_len[15:8];
+            MMIO_DMA_LENLO:         mmio_out = dma_cmd_len[7:0];
+            MMIO_DMA_CTRL:          mmio_out = dma_ctrl_reg;
+
             default:                mmio_out = 8'h00;
         endcase
 
@@ -542,7 +755,49 @@ module timmy65_soc #(
     end
 
     // BUS fabric
+    reg [1:0] handoff_state;
+    reg       handoff_target;
+
+    localparam
+        HANDOFF_STATE_SYNC = 0, // sync to scpu_phase == 1
+        HANDOFF_STATE_WAIT = 1, // wait for done signal from corresponding target
+        HANDOFF_STATE_REST = 2; // assert RDY on 2nd cpu
+
     always @(posedge cpu_clk) begin
+        dma_go <= 1'b0;
+
+        // run handoff FSM for 2nd port on BUS
+        case (handoff_state)
+            HANDOFF_STATE_REST: begin
+                scpu_rdy <= 1'b1;
+                sbus_sel <= 0;
+            end
+            HANDOFF_STATE_SYNC: begin
+                // wait for scpu_phase == 1
+                if (scpu_phase) begin
+                    scpu_rdy      <= 1'b0;
+                    sbus_sel      <= handoff_target;
+                    handoff_state <= HANDOFF_STATE_WAIT;
+                    case (handoff_target)
+                        1: begin
+                            dma_go <= 1'b1;
+                        end
+                    endcase
+                end
+            end
+            HANDOFF_STATE_WAIT: begin
+                // wait for done
+                case (handoff_target)
+                    1: begin
+                        if (dma_done) begin
+                            sbus_sel      <= 0;
+                            handoff_state <= HANDOFF_STATE_REST;
+                        end
+                    end
+                endcase
+            end
+        endcase
+
         uart_tx_start <= 1'b0;
         uart_rx_read  <= 1'b0;
         latched_uart  <= {latched_uart[2] | latched_uart[1], latched_uart[0], 1'b0};
@@ -633,7 +888,21 @@ module timmy65_soc #(
                         tile_data_in <= cpu_bus_din_l;
                         tile_wr_en   <= 1'b1;
                     end
-                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]  <= cpu_bus_din_l[2:0];
+                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]     <= cpu_bus_din_l[2:0];
+                    MMIO_DMA_SRCHI:        dma_src_addr[15:8] <= cpu_bus_din_l;
+                    MMIO_DMA_SRCLO:        dma_src_addr[7:0]  <= cpu_bus_din_l;
+                    MMIO_DMA_DSTHI:        dma_dst_addr[15:8] <= cpu_bus_din_l;
+                    MMIO_DMA_DSTLO:        dma_dst_addr[7:0]  <= cpu_bus_din_l;
+                    MMIO_DMA_LENHI:        dma_cmd_len[15:8]  <= cpu_bus_din_l;
+                    MMIO_DMA_LENLO:        dma_cmd_len[7:0]   <= cpu_bus_din_l;
+                    MMIO_DMA_CTRL: begin
+                        if (handoff_state == HANDOFF_STATE_REST && dma_idle) begin
+                            handoff_state  <= HANDOFF_STATE_SYNC;
+                            handoff_target <= 1; // DMA
+                            dma_ctrl       <= cpu_bus_din_l;
+                        end
+                    end
+
                     endcase
                 end else if (cpu_bus_oe_l) begin // CPU reads
                     case (mmio_addr)
@@ -650,69 +919,69 @@ module timmy65_soc #(
             end // Core1 MMIO
         end
 
-        if (DUALCORE_MMIO & scpu_phase) begin
+        if (DUALCORE_MMIO & sbus_phase) begin
             // handle Core2 MMIO
             if (sbus_mmio_sel & ~bus_mmio_sel) begin                                            // core2 can access MMIO only when core1 isn't
-                if (scpu_bus_wr_en_l) begin // CPU writes
+                if (sbus_wr_en_l) begin // CPU writes
                     case (smmio_addr)
                     MMIO_UART_DATA: begin
                         // writing to UART
                         if (~uart_tx_fifo_full) begin
                             uart_tx_start   <= 1'b1;
-                            uart_tx_data_in <= scpu_bus_din_l;
+                            uart_tx_data_in <= sbus_din_l;
                         end
                     end
-                    MMIO_GPIO_DATA0:     gpio_out[7:0]   <= scpu_bus_din_l;
-                    MMIO_GPIO_DATA1:     gpio_out[15:8]  <= scpu_bus_din_l;
-                    MMIO_GPIO_DATA2:     gpio_out[23:16] <= scpu_bus_din_l;
-                    MMIO_GPIO_DATA3:     gpio_out[31:24] <= scpu_bus_din_l;
-                    MMIO_GPIO_DATA0_W1C: gpio_out[7:0]   <= gpio_out[7:0] & ~scpu_bus_din_l;
-                    MMIO_GPIO_DATA1_W1C: gpio_out[15:8]  <= gpio_out[15:8] & ~scpu_bus_din_l;
-                    MMIO_GPIO_DATA2_W1C: gpio_out[23:16] <= gpio_out[23:16] & ~scpu_bus_din_l;
-                    MMIO_GPIO_DATA3_W1C: gpio_out[31:24] <= gpio_out[31:24] & ~scpu_bus_din_l;
-                    MMIO_GPIO_DATA0_W1S: gpio_out[7:0]   <= gpio_out[7:0] | scpu_bus_din_l;
-                    MMIO_GPIO_DATA1_W1S: gpio_out[15:8]  <= gpio_out[15:8] | scpu_bus_din_l;
-                    MMIO_GPIO_DATA2_W1S: gpio_out[23:16] <= gpio_out[23:16] | scpu_bus_din_l;
-                    MMIO_GPIO_DATA3_W1S: gpio_out[31:24] <= gpio_out[31:24] | scpu_bus_din_l;
-                    MMIO_GPIO_DATA0_W1T: gpio_out[7:0]   <= gpio_out[7:0] ^ scpu_bus_din_l;
-                    MMIO_GPIO_DATA1_W1T: gpio_out[15:8]  <= gpio_out[15:8] ^ scpu_bus_din_l;
-                    MMIO_GPIO_DATA2_W1T: gpio_out[23:16] <= gpio_out[23:16] ^ scpu_bus_din_l;
-                    MMIO_GPIO_DATA3_W1T: gpio_out[31:24] <= gpio_out[31:24] ^ scpu_bus_din_l;
-                    MMIO_GPIO_DIR0:      gpio_oe[7:0]   <= scpu_bus_din_l;
-                    MMIO_GPIO_DIR1:      gpio_oe[15:8]  <= scpu_bus_din_l;
-                    MMIO_GPIO_DIR2:      gpio_oe[23:16] <= scpu_bus_din_l;
-                    MMIO_GPIO_DIR3:      gpio_oe[31:24] <= scpu_bus_din_l; 
-                    MMIO_GPIO_DIR0_W1C:  gpio_oe[7:0]   <= gpio_oe[7:0] & ~scpu_bus_din_l;
-                    MMIO_GPIO_DIR1_W1C:  gpio_oe[15:8]  <= gpio_oe[15:8] & ~scpu_bus_din_l;
-                    MMIO_GPIO_DIR2_W1C:  gpio_oe[23:16] <= gpio_oe[23:16] & ~scpu_bus_din_l;
-                    MMIO_GPIO_DIR3_W1C:  gpio_oe[31:24] <= gpio_oe[31:24] & ~scpu_bus_din_l; 
-                    MMIO_GPIO_DIR0_W1S:  gpio_oe[7:0]   <= gpio_oe[7:0] | scpu_bus_din_l;
-                    MMIO_GPIO_DIR1_W1S:  gpio_oe[15:8]  <= gpio_oe[15:8] | scpu_bus_din_l;
-                    MMIO_GPIO_DIR2_W1S:  gpio_oe[23:16] <= gpio_oe[23:16] | scpu_bus_din_l;
-                    MMIO_GPIO_DIR3_W1S:  gpio_oe[31:24] <= gpio_oe[31:24] | scpu_bus_din_l; 
-                    MMIO_GPIO_DIR0_W1T:  gpio_oe[7:0]   <= gpio_oe[7:0] ^ scpu_bus_din_l;
-                    MMIO_GPIO_DIR1_W1T:  gpio_oe[15:8]  <= gpio_oe[15:8] ^ scpu_bus_din_l;
-                    MMIO_GPIO_DIR2_W1T:  gpio_oe[23:16] <= gpio_oe[23:16] ^ scpu_bus_din_l;
-                    MMIO_GPIO_DIR3_W1T:  gpio_oe[31:24] <= gpio_oe[31:24] ^ scpu_bus_din_l; 
-                    MMIO_INT_ENABLE:     int_enable     <= scpu_bus_din_l;
-                    MMIO_INT_PENDING:    int_pending    <= (int_pending & ~scpu_bus_din_l) | int_pending_next;
-                    MMIO_TIMER_LO:       timer_reload[7:0]      <= scpu_bus_din_l;
+                    MMIO_GPIO_DATA0:     gpio_out[7:0]   <= sbus_din_l;
+                    MMIO_GPIO_DATA1:     gpio_out[15:8]  <= sbus_din_l;
+                    MMIO_GPIO_DATA2:     gpio_out[23:16] <= sbus_din_l;
+                    MMIO_GPIO_DATA3:     gpio_out[31:24] <= sbus_din_l;
+                    MMIO_GPIO_DATA0_W1C: gpio_out[7:0]   <= gpio_out[7:0] & ~sbus_din_l;
+                    MMIO_GPIO_DATA1_W1C: gpio_out[15:8]  <= gpio_out[15:8] & ~sbus_din_l;
+                    MMIO_GPIO_DATA2_W1C: gpio_out[23:16] <= gpio_out[23:16] & ~sbus_din_l;
+                    MMIO_GPIO_DATA3_W1C: gpio_out[31:24] <= gpio_out[31:24] & ~sbus_din_l;
+                    MMIO_GPIO_DATA0_W1S: gpio_out[7:0]   <= gpio_out[7:0] | sbus_din_l;
+                    MMIO_GPIO_DATA1_W1S: gpio_out[15:8]  <= gpio_out[15:8] | sbus_din_l;
+                    MMIO_GPIO_DATA2_W1S: gpio_out[23:16] <= gpio_out[23:16] | sbus_din_l;
+                    MMIO_GPIO_DATA3_W1S: gpio_out[31:24] <= gpio_out[31:24] | sbus_din_l;
+                    MMIO_GPIO_DATA0_W1T: gpio_out[7:0]   <= gpio_out[7:0] ^ sbus_din_l;
+                    MMIO_GPIO_DATA1_W1T: gpio_out[15:8]  <= gpio_out[15:8] ^ sbus_din_l;
+                    MMIO_GPIO_DATA2_W1T: gpio_out[23:16] <= gpio_out[23:16] ^ sbus_din_l;
+                    MMIO_GPIO_DATA3_W1T: gpio_out[31:24] <= gpio_out[31:24] ^ sbus_din_l;
+                    MMIO_GPIO_DIR0:      gpio_oe[7:0]   <= sbus_din_l;
+                    MMIO_GPIO_DIR1:      gpio_oe[15:8]  <= sbus_din_l;
+                    MMIO_GPIO_DIR2:      gpio_oe[23:16] <= sbus_din_l;
+                    MMIO_GPIO_DIR3:      gpio_oe[31:24] <= sbus_din_l; 
+                    MMIO_GPIO_DIR0_W1C:  gpio_oe[7:0]   <= gpio_oe[7:0] & ~sbus_din_l;
+                    MMIO_GPIO_DIR1_W1C:  gpio_oe[15:8]  <= gpio_oe[15:8] & ~sbus_din_l;
+                    MMIO_GPIO_DIR2_W1C:  gpio_oe[23:16] <= gpio_oe[23:16] & ~sbus_din_l;
+                    MMIO_GPIO_DIR3_W1C:  gpio_oe[31:24] <= gpio_oe[31:24] & ~sbus_din_l; 
+                    MMIO_GPIO_DIR0_W1S:  gpio_oe[7:0]   <= gpio_oe[7:0] | sbus_din_l;
+                    MMIO_GPIO_DIR1_W1S:  gpio_oe[15:8]  <= gpio_oe[15:8] | sbus_din_l;
+                    MMIO_GPIO_DIR2_W1S:  gpio_oe[23:16] <= gpio_oe[23:16] | sbus_din_l;
+                    MMIO_GPIO_DIR3_W1S:  gpio_oe[31:24] <= gpio_oe[31:24] | sbus_din_l; 
+                    MMIO_GPIO_DIR0_W1T:  gpio_oe[7:0]   <= gpio_oe[7:0] ^ sbus_din_l;
+                    MMIO_GPIO_DIR1_W1T:  gpio_oe[15:8]  <= gpio_oe[15:8] ^ sbus_din_l;
+                    MMIO_GPIO_DIR2_W1T:  gpio_oe[23:16] <= gpio_oe[23:16] ^ sbus_din_l;
+                    MMIO_GPIO_DIR3_W1T:  gpio_oe[31:24] <= gpio_oe[31:24] ^ sbus_din_l; 
+                    MMIO_INT_ENABLE:     int_enable     <= sbus_din_l;
+                    MMIO_INT_PENDING:    int_pending    <= (int_pending & ~sbus_din_l) | int_pending_next;
+                    MMIO_TIMER_LO:       timer_reload[7:0]      <= sbus_din_l;
                     MMIO_TIMER_HI: begin
-                        timer_reload[15:8]     <= scpu_bus_din_l;
-                        timer_counter          <= {scpu_bus_din, timer_reload[7:0]};
+                        timer_reload[15:8]     <= sbus_din_l;
+                        timer_counter          <= {sbus_din, timer_reload[7:0]};
                         int_pending[INT_TIMER] <= 1'b0;
                     end
-                    MMIO_VIDEO_CTRL:       video_ctrl      <= scpu_bus_din_l;
-                    MMIO_TILE_ADDR_LO:     tile_addr[7:0]  <= scpu_bus_din_l;
-                    MMIO_TILE_ADDR_HI:     tile_addr[15:8] <= scpu_bus_din_l;
-                    MMIO_TILE_ADDR_STRIDE: tile_stride     <= scpu_bus_din_l;
+                    MMIO_VIDEO_CTRL:       video_ctrl      <= sbus_din_l;
+                    MMIO_TILE_ADDR_LO:     tile_addr[7:0]  <= sbus_din_l;
+                    MMIO_TILE_ADDR_HI:     tile_addr[15:8] <= sbus_din_l;
+                    MMIO_TILE_ADDR_STRIDE: tile_stride     <= sbus_din_l;
                     MMIO_TILE_DATA: begin
-                        tile_data_in <= scpu_bus_din_l;
+                        tile_data_in <= sbus_din_l;
                         tile_wr_en   <= 1'b1;
                     end
-                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]  <= scpu_bus_din_l[2:0];
+                    MMIO_SCPU_CTRL:        scpu_ctrl[2:0]  <= sbus_din_l[2:0];
                     endcase
-                end else if (scpu_bus_oe_l) begin // CPU reads
+                end else if (sbus_oe_l) begin // CPU reads
                     case (smmio_addr)
                     MMIO_UART_DATA: begin
                         if (latched_uart[2]) begin
@@ -745,6 +1014,10 @@ module timmy65_soc #(
             uart_tx_start   <= 1'b0;
             uart_rx_read    <= 1'b0;
             scpu_ctrl       <= 8'b0000_0110; // start in reset
+            scpu_rdy        <= 1'b1;         // 2nd CPU is ready
+            sbus_sel        <= 0;            // 2nd port of BUS maps to 2nd CPU by default
+            dma_go          <= 1'b0;
+            handoff_state   <= HANDOFF_STATE_REST;
         end
     end
 

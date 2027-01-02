@@ -92,6 +92,15 @@
 // SMP support
 #define SCPU_CTRL_ADDR           (MMIO_BASE + 0x02Bu)
 
+// DMA (note this starts after DOORBELL)
+#define DMA_SRC_ADDR_HI_ADDR          (MMIO_BASE + 0x02Du)
+#define DMA_SRC_ADDR_LO_ADDR          (MMIO_BASE + 0x02Eu)
+#define DMA_DST_ADDR_HI_ADDR          (MMIO_BASE + 0x02Fu)
+#define DMA_DST_ADDR_LO_ADDR          (MMIO_BASE + 0x030u)
+#define DMA_CMD_LEN_HI_ADDR           (MMIO_BASE + 0x031u)
+#define DMA_CMD_LEN_LO_ADDR           (MMIO_BASE + 0x032u)
+#define DMA_CTRL_ADDR                 (MMIO_BASE + 0x033u)
+
 /* ============================================================================
  * Core2 Register Address List
  * ============================================================================ */
@@ -165,12 +174,15 @@
 #define INT_VGA_VSYNC       2                        /* Vertical blank started */
 #define INT_VGA_HSYNC       3                        /* Horizontal blank started */
 #define INT_CORE2_DOORBELL  4                        /* Core2 wrote to the doorbell IRQ */
+#define INT_DMA             5                        /* DMA Done signalled */
 
 #define INT_UART_RX_MASK        (1u << INT_UART_RX_BIT)        /* 0x01 */
 #define INT_TIMER_MASK          (1u << INT_TIMER_BIT)          /* 0x02 */
 #define INT_VGA_VSYNC_MASK      (1u << INT_VGA_VSYNC)          /* 0x04 */
 #define INT_VGA_HSYNC_MASK      (1u << INT_VGA_HSYNC)          /* 0x08 */
 #define INT_CORE2_DOORBELL_MASK (1u << INT_CORE2_DOORBELL )    /* 0x10 */
+#define INT_DMA_MASK            (1u << INT_DMA )               /* 0x20 */
+
 /* ============================================================================
  * Timer
  *   TIMER_LO (R/W): Reload value low byte
@@ -266,6 +278,42 @@
 // program the reset vector typically to jump to the start of the STARTUP section
 // at $0200
 #define SCPU_SET_RESET_VECTOR(val) do { uint16_t tmp = val; ((uint8_t*)SCPU_RESET_VECTOR)[0] = tmp&0xFF; ((uint8_t*)SCPU_RESET_VECTOR)[1] = tmp>>8;} while (0);
+
+/* ===========================================================================
+ * DMA
+ * Simple DMA, set the source and dest address, then length.  Any write to DMA_CTRL
+ * triggers the DMA.
+ * 
+ * DMA_CTRL reads and writes as different bits.  When you read it:
+ *    [0] = IDLE
+ *    [1] = DONE (same bit from INT_PENDING)
+ * When you write to it (which also starts a DMA job):
+ *    [0] = Increment source address on read
+ *    [1] = Increment destination address on write
+ * 
+ * The DMA operates out of the 2nd bus port so it doesn't have access to the primary
+ * core's $0000.$07FF, VGA memory, nor BIOS.  It does have access to the MMIO space but only
+ * if the first core isn't using it.
+ * 
+ * If the 2nd CPU is out of reset the DMA waits for the CPU to be in phase==1 and then it 
+ * sets it's RDY to 0 and moves the bus over to the DMA.
+ */
+
+#define DMA_SRC_ADDR_HI   MMIO_REG(DMA_SRC_ADDR_HI_ADDR)
+#define DMA_SRC_ADDR_LO   MMIO_REG(DMA_SRC_ADDR_LO_ADDR)
+#define DMA_DST_ADDR_HI   MMIO_REG(DMA_DST_ADDR_HI_ADDR)
+#define DMA_DST_ADDR_LO   MMIO_REG(DMA_DST_ADDR_LO_ADDR)
+#define DMA_CMD_LEN_HI    MMIO_REG(DMA_CMD_LEN_HI_ADDR)
+#define DMA_CMD_LEN_LO    MMIO_REG(DMA_CMD_LEN_LO_ADDR)
+#define DMA_CTRL          MMIO_REG(DMA_CTRL_ADDR)
+
+// reg reads these bits
+#define DMA_CTRL_RD_IDLE  0x01
+#define DMA_CTRL_RD_DONE  0x02
+
+// when you write these are the bits
+#define DMA_CTRL_WR_SRCINC 0x01         // increment src addr on read
+#define DMA_CTRL_WR_DSTINC 0x02         // increment dst addr on write
 
 /* ============================================================================
  * Core2 Doorbell

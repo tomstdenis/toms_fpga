@@ -33,4 +33,6 @@ clean:
 	make -C sdcard clean
 	make -C upload clean
 	make -C nano clean
+	make -C dmademo clean
+
 	rm -f *.o
